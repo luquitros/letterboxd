@@ -1,0 +1,41 @@
+/* Tokens do visual "programa de cinema": um lugar so para cores, fontes e medidas. */
+:root {
+  color-scheme: dark;
+
+  /* superficies */
+  --bg: #0e1116;
+  --surface: #13171d;
+  --surface-2: #1a1f27;
+  --line: #262c35;
+  --track: #1f252e;
+  --bar-dim: #3a4452;
+
+  /* texto */
+  --text: #f2eee6;
+  --text-2: #d5dae0;
+  --text-3: #b8c0c9;
+  --muted: #9aa3ae;
+
+  /* cores de marca: verde Letterboxd como destaque, laranja de apoio, azul para a TMDB */
+  --accent: #00e054;
+  --accent-ink: #08170d;
+  --warm: #ff8a3d;
+  --cool: #5aa9ff;
+
+  /* aviso */
+  --warn: #ffb45e;
+  --warn-bg: #1c1810;
+  --warn-line: #4a3a22;
+  --warn-text: #ebd9b4;
+
+  /* tipografia */
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* medidas */
+  --radius: 16px;
+  --radius-sm: 10px;
+  --gap: 20px;
+  --container: 1280px;
+}

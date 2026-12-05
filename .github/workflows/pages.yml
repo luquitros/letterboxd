@@ -1,0 +1,78 @@
+name: publicar site
+
+# Publica docs/ no GitHub Pages (Settings > Pages > Source: GitHub Actions).
+# Roda quando docs/ ou o front-end mudam na main, depois da atualizacao semanal
+# do dashboard (commits do bot nao disparam push) e manualmente.
+# Antes de publicar, renderiza as paginas de novo a partir de docs/stats.json, para
+# o HTML e docs/static/ sempre baterem com os templates e o CSS/JS do pacote.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - "src/letterboxd/templates/**"
+      - "src/letterboxd/static/**"
+      - "src/letterboxd/site_renderer.py"
+      - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: ["atualizar dashboard"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: montar o site
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: configurar python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: instalar dependencias
+        run: pip install -r requirements.txt -e .
+
+      - name: renderizar paginas a partir de docs/stats.json
+        run: letterboxd-build-site
+
+      - name: configurar pages
+        uses: actions/configure-pages@v5
+
+      - name: enviar docs/
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    name: publicar
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: publicar no github pages
+        id: deployment
+        uses: actions/deploy-pages@v4

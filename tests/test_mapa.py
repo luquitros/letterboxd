@@ -49,3 +49,11 @@ def test_gerar_mapa_escreve_html(workspace_tmp_path):
     gerar_mapa({"Brazil": ["Cidade de Deus"]}, str(out))
     assert out.exists()
     assert "Cidade de Deus" in out.read_text(encoding="utf-8")
+
+
+def test_gerar_mapa_usa_fundo_do_site(workspace_tmp_path):
+    out = workspace_tmp_path / "mapa.html"
+    gerar_mapa({"Japan": ["Akira"]}, str(out))
+    html = out.read_text(encoding="utf-8")
+    assert "background:#0e1116" in html
+    assert html.count("html,body{margin:0") == 1

@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
 [![HTML5](https://img.shields.io/badge/HTML5-templates-orange.svg)](src/letterboxd/templates/)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES%20modules-f7df1e.svg)](src/letterboxd/static/js/)
 [![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC.svg)](tests/)
 [![Lint](https://img.shields.io/badge/lint-ruff-46a758.svg)](https://docs.astral.sh/ruff/)
 [![Type Checked](https://img.shields.io/badge/type%20checked-mypy-2a6db2.svg)](https://mypy-lang.org/)
@@ -96,7 +97,19 @@ O script vai:
 
 - gerar artefatos de dados em `docs/stats.json` e `docs/mapa_cinema.html` (o mapa so na execucao completa)
 - renderizar `docs/index.html`, `docs/dashboard.html` e `docs/wrapped_generator.html` a partir desses artefatos
+- copiar o CSS e o JavaScript de `src/letterboxd/static/` para `docs/static/`
 - abrir o dashboard no navegador usando um servidor local simples
+
+As paginas usam modulos JavaScript (`<script type="module">`), que o navegador bloqueia quando o HTML e aberto direto do disco (`file://`). Use `letterboxd-build-site --open` ou o site publicado.
+
+### Wrapped
+
+`docs/wrapped_generator.html` gera um story 1080x1920 (PNG) do ano escolhido ou do historico todo.
+
+- Abre automaticamente com os dados deste site (o mesmo `stats.json` do dashboard).
+- Aceita o export oficial do Letterboxd de qualquer pessoa: arraste o `.zip` (Settings > Data > Export your data) ou os CSVs soltos (`watched.csv`, `diary.csv`, `ratings.csv`, `profile.csv`).
+- O arquivo e lido so no navegador (com a [fflate](https://github.com/101arrowz/fflate), MIT, em `static/vendor/`): nada e enviado para servidor nenhum.
+- Com o `diary.csv` o card usa as datas reais e conta reassistidos; so com o `watched.csv` ele avisa quando um dia parece importacao em massa.
 
 ## Estrutura Python
 
@@ -120,6 +133,22 @@ Arquitetura atual:
 - `python -m letterboxd` continua funcionando via `src/letterboxd/__main__.py`
 - `src/main.py` continua como wrapper fino para compatibilidade (`python src/main.py`)
 - templates HTML vivem em `src/letterboxd/templates/`
+
+## Estrutura do front-end
+
+CSS e JavaScript puros, sem etapa de build e sem bibliotecas de graficos (barras, linhas e heatmap sao SVG/CSS; o card do Wrapped e desenhado num `<canvas>`):
+
+```text
+src/letterboxd/static/
+  css/      tokens.css (cores e fontes), base.css, components.css, wrapped.css
+  js/
+    lib/      html.js (template com escape), format.js, stats.js, charts.js, motion.js
+    wrapped/  csv.js, export.js (le o .zip), model.js (resumo do ano), card.js (canvas)
+    landing.js, dashboard.js, wrapped.js
+  vendor/   fflate.js (+ licenca)
+```
+
+Os arquivos usam `// @ts-check` e tipos em JSDoc, entao editores como o VS Code apontam erros de tipo sem compilar nada.
 
 ## Qualidade
 
@@ -147,7 +176,13 @@ Para ver cobertura explicitamente:
 python -m pytest -v --cov=letterboxd --cov-report=term-missing
 ```
 
-O projeto agora usa cobertura via `pytest-cov` no CI e ela tambem fica disponivel localmente depois de atualizar as dependencias. O CI tambem inclui scan de segredos com `gitleaks` antes dos testes.
+Testes do JavaScript (leitura do export e resumo do Wrapped), com Node 22+ e sem instalar nada:
+
+```powershell
+node --test "tests/js/*.test.mjs"
+```
+
+O projeto agora usa cobertura via `pytest-cov` no CI e ela tambem fica disponivel localmente depois de atualizar as dependencias. O CI tambem roda os testes do JavaScript e um scan de segredos com `gitleaks` antes dos testes.
 
 ## Testes
 
@@ -161,6 +196,7 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_site_renderer.py`
 - `tests/test_stats.py`
 - `tests/test_tmdb.py`
+- `tests/js/wrapped.test.mjs` (Node: CSV, `.zip` do export e resumo do Wrapped)
 
 Para rodar tudo:
 
@@ -179,6 +215,27 @@ git add -f data/watched.csv data/ratings.csv data/diary.csv data/tmdb_cache.csv
 ```
 
 > Atencao: em repositorio publico, isso deixa seu historico do Letterboxd visivel para qualquer pessoa.
+
+## Publicacao (GitHub Pages)
+
+O workflow `.github/workflows/pages.yml` publica a pasta `docs/` no GitHub Pages. Antes de enviar, ele renderiza as paginas de novo a partir do `docs/stats.json`, entao o HTML e o `docs/static/` publicados sempre batem com os templates e o CSS/JS do pacote.
+
+Ele roda:
+
+- a cada push na `main` que mexa em `docs/`, nos templates, em `static/` ou no `site_renderer`
+- depois de cada execucao bem-sucedida do "atualizar dashboard" (commits do bot nao disparam outros workflows sozinhos)
+- manualmente, em Actions > publicar site > Run workflow
+
+Configuracao unica: em Settings > Pages > Build and deployment, troque **Source** para **GitHub Actions**. Enquanto a fonte for "Deploy from a branch", o GitHub continua publicando direto da pasta `docs/` e o job de publicar falha.
+
+O fluxo para atualizar o site fica:
+
+```powershell
+letterboxd            # gera stats.json, mapa e paginas em docs/
+git add docs
+git commit -m "atualiza dashboard"
+git push              # o Actions publica sozinho
+```
 
 ## Problemas comuns
 

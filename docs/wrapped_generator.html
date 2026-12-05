@@ -2,518 +2,685 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Letterboxd Wrapped Generator</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-
-  body {
-    background:
-      radial-gradient(circle at top left, rgba(0, 224, 84, 0.14), transparent 24%),
-      radial-gradient(circle at bottom right, rgba(52, 120, 255, 0.12), transparent 24%),
-      linear-gradient(180deg, #071018 0%, #0b141d 48%, #081018 100%);
-    color: #99aabb;
-    font-family: 'DM Sans', 'Segoe UI', sans-serif;
-    min-height: 100vh;
-  }
-
-  /* Layout */
-  .app {
-    display: grid;
-    grid-template-columns: 380px 1fr;
-    min-height: 100vh;
-  }
-
-  /* Sidebar */
-  .sidebar {
-    background:
-      linear-gradient(180deg, rgba(18, 29, 40, 0.94), rgba(12, 21, 30, 0.96)),
-      #161b22;
-    border-right: 1px solid rgba(255,255,255,0.08);
-    padding: 40px 32px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    position: sticky;
-    top: 0;
-    min-height: 100vh;
-  }
-
-  .sidebar-header {
-    padding-bottom: 22px;
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-  }
-
-  .sidebar-header .eyebrow {
-    font-size: 10px;
-    color: #b6cadb;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    font-family: 'DM Mono', monospace;
-    margin-bottom: 12px;
-  }
-
-  .sidebar-header h1 {
-    font-size: 28px;
-    font-weight: 700;
-    color: #e8f0f5;
-    margin-bottom: 10px;
-    letter-spacing: -0.04em;
-  }
-
-  .sidebar-header p {
-    font-size: 14px;
-    color: #7f94a8;
-    line-height: 1.7;
-  }
-
-  .section-label {
-    font-size: 11px;
-    color: #4a5568;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    font-family: 'DM Mono', monospace;
-    margin-bottom: 10px;
-  }
-
-  textarea {
-    width: 100%;
-    height: 180px;
-    background: rgba(6, 12, 18, 0.9);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 16px;
-    color: #99aabb;
-    font-family: 'DM Mono', 'Courier New', monospace;
-    font-size: 11px;
-    padding: 12px;
-    resize: vertical;
-    outline: none;
-    transition: border-color 0.2s;
-  }
-  textarea:focus { border-color: #00e054; }
-  textarea::placeholder { color: #2d3d4a; }
-
-  .btn {
-    width: 100%;
-    padding: 14px;
-    border-radius: 14px;
-    border: none;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.18s ease, opacity 0.18s ease, border-color 0.18s ease;
-  }
-  .btn:hover { opacity: 0.92; transform: translateY(-1px); }
-  .btn-primary { background: #00e054; color: #0d1117; }
-  .btn-secondary {
-    background: rgba(255,255,255,0.02);
-    border: 1px solid rgba(255,255,255,0.08);
-    color: #99aabb;
-  }
-
-  .btn-group { display: flex; flex-direction: column; gap: 10px; }
-
-  .sidebar-card {
-    background: rgba(255,255,255,0.03);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 18px;
-    padding: 18px;
-  }
-
-  .sidebar-card-title {
-    font-size: 11px;
-    color: #bfd2e2;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    font-family: 'DM Mono', monospace;
-    margin-bottom: 12px;
-  }
-
-  .mini-stats {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-
-  .mini-stat {
-    border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 14px;
-    padding: 12px;
-    background: rgba(0,0,0,0.12);
-  }
-
-  .mini-stat strong {
-    display: block;
-    font-size: 20px;
-    color: #e8f0f5;
-    letter-spacing: -0.04em;
-    margin-bottom: 4px;
-  }
-
-  .mini-stat span {
-    font-size: 11px;
-    color: #6f8699;
-    line-height: 1.5;
-  }
-
-  .error {
-    font-size: 12px;
-    color: #e05050;
-    background: rgba(224,80,80,0.08);
-    border: 1px solid rgba(224,80,80,0.2);
-    border-radius: 6px;
-    padding: 10px 12px;
-    display: none;
-  }
-
-  .tip {
-    font-size: 12px;
-    color: #4a5568;
-    line-height: 1.7;
-    font-family: 'DM Mono', monospace;
-  }
-  .tip code { color: #00e054; }
-
-  /* Preview area */
-  .preview-area {
-    padding: 48px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 24px;
-    overflow-y: auto;
-    background:
-      radial-gradient(circle at top center, rgba(255,255,255,0.04), transparent 30%),
-      linear-gradient(180deg, rgba(10,18,27,0.8), rgba(8,16,24,0.9));
-  }
-
-  .preview-label {
-    font-size: 11px;
-    color: #4a5568;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    font-family: 'DM Mono', monospace;
-    align-self: flex-start;
-  }
-
-  #preview-wrapper {
-    width: 100%;
-    max-width: 760px;
-  }
-
-  .preview-stage {
-    width: 100%;
-    padding: 26px;
-    border-radius: 28px;
-    border: 1px solid rgba(255,255,255,0.08);
-    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.015));
-    box-shadow: 0 24px 80px rgba(0,0,0,0.24);
-  }
-
-  .empty-state {
-    text-align: center;
-    padding: 92px 20px;
-    color: #425566;
-  }
-  .empty-state .big { font-size: 56px; margin-bottom: 18px; }
-  .empty-state p { font-size: 13px; font-family: 'DM Mono', monospace; }
-  .empty-state .sub { margin-top: 10px; font-family: 'DM Sans', sans-serif; font-size: 15px; color: #76889a; }
-
-  /* Wrapped Card */
-  #wrapped-card {
-    width: 100%;
-    background: linear-gradient(180deg, #0c141d, #0a1118);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 28px;
-    overflow: hidden;
-    padding: 48px;
-    display: none;
-    flex-direction: column;
-    gap: 0;
-    font-family: 'DM Sans', 'Segoe UI', sans-serif;
-    box-shadow: 0 22px 64px rgba(0,0,0,0.32);
-    transform: translateY(8px);
-    opacity: 0;
-    transition: opacity 0.28s ease, transform 0.28s ease;
-  }
-
-  #wrapped-card.ready {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .w-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 40px;
-  }
-  .w-brand { display: flex; align-items: center; gap: 10px; }
-  .w-dot { width: 14px; height: 14px; background: #00e054; border-radius: 50%; }
-  .w-brand-name { font-size: 11px; color: #00e054; letter-spacing: 0.15em; text-transform: uppercase; font-family: 'DM Mono', monospace; }
-  .w-period { font-size: 11px; color: #4a5568; font-family: 'DM Mono', monospace; }
-
-  .w-hero { margin-bottom: 40px; }
-  .w-hero-label { font-size: 11px; color: #4a5568; letter-spacing: 0.12em; text-transform: uppercase; font-family: 'DM Mono', monospace; margin-bottom: 8px; }
-  .w-hero-number { font-size: 80px; font-weight: 700; color: #ffffff; letter-spacing: -4px; line-height: 0.9; }
-  .w-hero-sub { font-size: 16px; font-weight: 300; color: #4a5568; margin-top: 8px; }
-
-  .w-stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-  .w-stat { background: #161b22; padding: 20px; border-radius: 18px; }
-  .w-stat.accent { background: #00e054; }
-  .w-stat-label { font-size: 10px; color: #4a5568; letter-spacing: 0.1em; text-transform: uppercase; font-family: 'DM Mono', monospace; margin-bottom: 6px; }
-  .w-stat.accent .w-stat-label { color: #005a1f; }
-  .w-stat-value { font-size: 32px; font-weight: 700; color: #fff; letter-spacing: -1px; line-height: 1; }
-  .w-stat.accent .w-stat-value { color: #0d1117; }
-  .w-stat-sub { font-size: 11px; color: #4a5568; margin-top: 4px; font-family: 'DM Mono', monospace; }
-  .w-stat.accent .w-stat-sub { color: #005a1f; }
-
-  .w-years { display: flex; gap: 8px; margin-bottom: 10px; }
-  .w-year-block { flex: 1; background: #161b22; padding: 14px 8px; text-align: center; position: relative; overflow: hidden; border-radius: 16px; }
-  .w-year-fill { position: absolute; bottom: 0; left: 0; right: 0; background: #00e054; opacity: 0.12; }
-  .w-year-fill.peak { opacity: 0.3; }
-  .w-year-num { font-size: 15px; font-weight: 700; color: #fff; position: relative; letter-spacing: -0.5px; }
-  .w-year-num.peak { color: #00e054; }
-  .w-year-lbl { font-size: 9px; color: #4a5568; font-family: 'DM Mono', monospace; margin-top: 3px; position: relative; }
-
-  .w-decades { background: #161b22; padding: 20px; margin-bottom: 10px; border-radius: 18px; }
-  .w-decades-title { font-size: 10px; color: #4a5568; letter-spacing: 0.1em; text-transform: uppercase; font-family: 'DM Mono', monospace; margin-bottom: 14px; }
-  .w-decade-row { display: flex; align-items: center; gap: 12px; margin-bottom: 7px; }
-  .w-decade-lbl { width: 40px; font-size: 10px; color: #4a5568; font-family: 'DM Mono', monospace; text-align: right; flex-shrink: 0; }
-  .w-decade-track { flex: 1; height: 3px; background: #0d1117; border-radius: 2px; overflow: hidden; }
-  .w-decade-bar { height: 100%; border-radius: 2px; background: #1e3a2a; }
-  .w-decade-bar.peak { background: #00e054; }
-  .w-decade-cnt { width: 30px; font-size: 10px; color: #4a5568; text-align: right; font-family: 'DM Mono', monospace; }
-  .w-decade-cnt.peak { color: #00e054; }
-
-  .w-marathon { background: #161b22; padding: 20px; display: flex; align-items: center; justify-content: space-between; border-radius: 18px; }
-  .w-marathon-label { font-size: 10px; color: #4a5568; letter-spacing: 0.1em; text-transform: uppercase; font-family: 'DM Mono', monospace; margin-bottom: 4px; }
-  .w-marathon-value { font-size: 40px; font-weight: 700; color: #fff; letter-spacing: -2px; line-height: 1; }
-  .w-marathon-sub { font-size: 11px; color: #4a5568; font-family: 'DM Mono', monospace; margin-top: 4px; }
-  .w-marathon-tag { background: #00e054; color: #0d1117; font-size: 10px; font-family: 'DM Mono', monospace; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 12px; border-radius: 2px; }
-
-  .w-footer { margin-top: 28px; display: flex; justify-content: space-between; }
-
-  @media (max-width: 980px) {
-    .app { grid-template-columns: 1fr; }
-    .sidebar { position: relative; min-height: auto; }
-  }
-
-  @media (max-width: 680px) {
-    .sidebar, .preview-area { padding: 22px 16px; }
-    .preview-stage { padding: 14px; border-radius: 22px; }
-    #wrapped-card { padding: 24px; border-radius: 22px; }
-    .w-stats-grid { grid-template-columns: 1fr; }
-    .w-years { flex-wrap: wrap; }
-    .w-marathon { flex-direction: column; align-items: flex-start; gap: 12px; }
-  }
-  .w-footer span { font-size: 11px; color: #2d3d4a; font-family: 'DM Mono', monospace; }
-</style>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wrapped &middot; luquitros no cinema</title>
+<meta name="description" content="Gere um story do seu ano no cinema a partir do export do Letterboxd, direto no navegador.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="static/css/tokens.css">
+<link rel="stylesheet" href="static/css/base.css">
+<link rel="stylesheet" href="static/css/components.css">
+<link rel="stylesheet" href="static/css/wrapped.css">
 </head>
-<body>
+<body data-user="luquitros">
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href="index.html"><span id="brandLogo"></span>luquitros &middot; cinema</a>
+    <nav class="nav" aria-label="Páginas">
+      <a href="index.html">Início</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="wrapped_generator.html" aria-current="page">Wrapped</a>
+    </nav>
+    <span class="meta">story 1080&times;1920</span>
+  </div>
+</header>
 
-<div class="app">
+<main class="container page">
+  <p class="notice" id="fileWarning" hidden>Abra esta página por um servidor (<code>letterboxd-build-site --open</code>) ou pelo site publicado. Direto do disco, o navegador bloqueia os scripts.</p>
 
-  <!-- Sidebar -->
-  <div class="sidebar">
-    <div class="sidebar-header">
-      <div class="eyebrow">editor visual do seu letterboxd</div>
-      <h1>wrapped generator</h1>
-      <p>Cole o conte&uacute;do do seu <code style="color:#00e054">stats.json</code> abaixo e transforme seus dados em uma pe&ccedil;a visual pronta para compartilhar.</p>
-    </div>
+  <section class="wrapped-intro reveal" aria-labelledby="pageTitle">
+    <p class="eyebrow">wrapped</p>
+    <h1 class="display" id="pageTitle">Seu ano no cinema, pronto para compartilhar.</h1>
+    <p class="lead">Escolha o ano, a cor e baixe o PNG. Quer o de outra pessoa? Arraste o export do Letterboxd dela aqui.</p>
+  </section>
 
-    <div>
-      <div class="section-label">stats.json</div>
-      <textarea id="jsonInput" placeholder='{"total": 1301, "active_years": 8, ...}'></textarea>
-      <div class="error" id="errorMsg">JSON inv&aacute;lido. Verifique o conte&uacute;do antes de gerar o card.</div>
-    </div>
+  <div class="wrapped-layout">
+    <div class="wrapped-controls reveal">
+      <p class="status" id="status" role="status" aria-live="polite">Carregando dados…</p>
 
-    <div class="btn-group">
-      <button class="btn btn-primary" onclick="gerarWrapped()">gerar wrapped</button>
-      <button class="btn btn-secondary" onclick="baixarImagem()" id="btnDownload" style="display:none">baixar PNG</button>
-    </div>
+      <div class="control">
+        <span class="control-label" id="sourceLabel">Usar outro export</span>
+        <label class="dropzone" id="dropzone">
+          <strong>Arraste o .zip do Letterboxd</strong>
+          <span>ou clique para escolher. Também aceita <code>watched.csv</code>, <code>diary.csv</code> e <code>ratings.csv</code> soltos.</span>
+          <input id="exportInput" type="file" accept=".zip,.csv,application/zip,text/csv" multiple aria-describedby="privacyNote">
+        </label>
+        <p class="privacy" id="privacyNote">O arquivo é lido só no seu navegador: nada é enviado para servidor nenhum. No Letterboxd, o export fica em Settings &rsaquo; Data &rsaquo; Export your data.</p>
+        <button type="button" class="btn" id="useSiteData" hidden>Voltar para os dados deste site</button>
+      </div>
 
-    <div class="sidebar-card">
-      <div class="sidebar-card-title">o que sai daqui</div>
-      <div class="mini-stats">
-        <div class="mini-stat"><strong>PNG</strong><span>pronto para baixar e compartilhar</span></div>
-        <div class="mini-stat"><strong>1 click</strong><span>para atualizar depois de colar o JSON</span></div>
+      <div class="control" id="yearControl" hidden>
+        <span class="control-label" id="yearLabel">Período</span>
+        <div id="yearPills" aria-labelledby="yearLabel"></div>
+      </div>
+
+      <fieldset class="control">
+        <legend class="control-label">Cor de destaque</legend>
+        <div class="swatches" id="accentSwatches"></div>
+      </fieldset>
+
+      <div class="control">
+        <label class="control-label" for="cardName">Nome no card</label>
+        <input class="input" id="cardName" type="text" maxlength="40" autocomplete="off">
       </div>
     </div>
 
-    <div>
-      <div class="section-label">fluxo r&aacute;pido</div>
-      <p class="tip">
-        1. Rode <code>letterboxd</code> no seu projeto<br>
-        2. Abra o arquivo <code>stats.json</code> gerado<br>
-        3. Copie todo o conte&uacute;do e cole aqui<br>
-        4. Clique em <code>gerar wrapped</code><br>
-        5. Baixe a imagem PNG
-      </p>
-    </div>
-  </div>
-
-  <!-- Preview -->
-  <div class="preview-area">
-    <div class="preview-label">preview em tempo real</div>
-    <div id="preview-wrapper">
-      <div class="preview-stage">
-        <div class="empty-state" id="emptyState">
-          <div class="big">&#127916;</div>
-          <p>cole seu stats.json para montar o wrapped</p>
-          <div class="sub">o preview ganha vida assim que o JSON for valido.</div>
-        </div>
-
-        <!-- Wrapped Card -->
-        <div id="wrapped-card">
-        <div class="w-header">
-          <div class="w-brand">
-            <div class="w-dot"></div>
-            <span class="w-brand-name">letterboxd wrapped</span>
-          </div>
-          <span class="w-period" id="wPeriod"></span>
-        </div>
-
-        <div class="w-hero">
-          <div class="w-hero-label">total de filmes assistidos</div>
-          <div class="w-hero-number" id="wTotal"></div>
-          <div class="w-hero-sub" id="wHeroSub"></div>
-        </div>
-
-        <div class="w-stats-grid">
-          <div class="w-stat accent">
-            <div class="w-stat-label">ano mais ativo</div>
-            <div class="w-stat-value" id="wBestYear"></div>
-            <div class="w-stat-sub" id="wBestYearSub"></div>
-          </div>
-          <div class="w-stat">
-            <div class="w-stat-label">m&eacute;dia por ano</div>
-            <div class="w-stat-value" id="wAvg"></div>
-            <div class="w-stat-sub">filmes / ano</div>
-          </div>
-          <div class="w-stat">
-            <div class="w-stat-label">anos registrando</div>
-            <div class="w-stat-value" id="wActiveYears"></div>
-            <div class="w-stat-sub" id="wYearRange"></div>
-          </div>
-        </div>
-
-        <div class="w-years" id="wYears"></div>
-
-        <div class="w-decades">
-          <div class="w-decades-title">d&eacute;cadas de lan&ccedil;amento que mais apareceram</div>
-          <div id="wDecades"></div>
-        </div>
-
-        <div class="w-marathon">
-          <div>
-            <div class="w-marathon-label">maior maratona</div>
-            <div class="w-marathon-value" id="wMarathonVal"></div>
-            <div class="w-marathon-sub" id="wMarathonSub"></div>
-          </div>
-          <span class="w-marathon-tag">recorde pessoal</span>
-        </div>
-
-        <div class="w-footer">
-          <span id="wFooterLeft">letterboxd.com</span>
-          <span id="wFooterRight"></span>
-        </div>
-        </div>
+    <div class="wrapped-preview reveal">
+      <canvas id="card" width="1080" height="1920" role="img" aria-label="Prévia do wrapped"></canvas>
+      <div class="actions">
+        <button type="button" class="btn btn--primary" id="download" disabled>Baixar PNG</button>
+        <button type="button" class="btn" id="share" hidden>Compartilhar</button>
       </div>
     </div>
   </div>
+</main>
 
-</div>
+<footer class="site-footer">
+  <div class="container">
+    <span>luquitros &middot; letterboxd.com/luquitros</span>
+    <span>o export é processado localmente, no navegador</span>
+  </div>
+</footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>
-function gerarWrapped() {
-  const raw = document.getElementById('jsonInput').value.trim();
-  const errEl = document.getElementById('errorMsg');
-  errEl.style.display = 'none';
-
-  let s;
-  try { s = JSON.parse(raw); }
-  catch (e) { errEl.style.display = 'block'; return; }
-
-  const years    = Object.keys(s.by_year);
-  const counts   = Object.values(s.by_year);
-  const maxCount = Math.max(...counts);
-  const firstYr  = years[0];
-  const lastYr   = years[years.length - 1];
-
-  const bestYear     = years[counts.indexOf(maxCount)];
-  const bestYearCnt  = maxCount;
-
-  document.getElementById('wPeriod').textContent      = `${firstYr} - ${lastYr}`;
-  document.getElementById('wTotal').textContent       = s.total.toLocaleString('pt-BR');
-  document.getElementById('wHeroSub').textContent     = `filmes desde ${firstYr}`;
-  document.getElementById('wBestYear').textContent    = bestYear;
-  document.getElementById('wBestYearSub').textContent = `${bestYearCnt} filmes neste ano`;
-  document.getElementById('wAvg').textContent         = s.avg_per_year;
-  document.getElementById('wActiveYears').textContent = s.active_years;
-  document.getElementById('wYearRange').textContent   = `${firstYr} ate ${lastYr}`;
-  document.getElementById('wMarathonVal').textContent = s.top_day.count;
-  document.getElementById('wMarathonSub').textContent = `filmes em um unico dia - ${s.top_day.date}`;
-  document.getElementById('wFooterLeft').textContent  = 'letterboxd.com';
-  document.getElementById('wFooterRight').textContent = `watched.csv - ${firstYr} a ${lastYr}`;
-
-  // Anos
-  const yearsEl = document.getElementById('wYears');
-  yearsEl.innerHTML = '';
-  years.forEach((yr, i) => {
-    const cnt  = counts[i];
-    const pct  = Math.round((cnt / maxCount) * 100);
-    const peak = cnt === maxCount;
-    yearsEl.innerHTML += `
-      <div class="w-year-block">
-        <div class="w-year-fill${peak ? ' peak' : ''}" style="height:${Math.max(pct,2)}%"></div>
-        <div class="w-year-num${peak ? ' peak' : ''}">${cnt}</div>
-        <div class="w-year-lbl">${yr}</div>
-      </div>`;
-  });
-
-  // Decadas
-  const decadesEl = document.getElementById('wDecades');
-  decadesEl.innerHTML = '';
-  const decades    = s.by_decade;
-  const maxDecade  = Math.max(...Object.values(decades));
-  const sorted     = Object.entries(decades).sort((a,b) => b[1] - a[1]).slice(0, 7);
-  sorted.forEach(([dec, cnt]) => {
-    const pct  = Math.round((cnt / maxDecade) * 100);
-    const peak = cnt === maxDecade;
-    decadesEl.innerHTML += `
-      <div class="w-decade-row">
-        <div class="w-decade-lbl">${dec}</div>
-        <div class="w-decade-track"><div class="w-decade-bar${peak ? ' peak' : ''}" style="width:${pct}%"></div></div>
-        <div class="w-decade-cnt${peak ? ' peak' : ''}">${cnt}</div>
-      </div>`;
-  });
-
-  document.getElementById('emptyState').style.display   = 'none';
-  const wrappedCard = document.getElementById('wrapped-card');
-  wrappedCard.classList.remove('ready');
-  wrappedCard.style.display = 'flex';
-  requestAnimationFrame(() => wrappedCard.classList.add('ready'));
-  document.getElementById('btnDownload').style.display  = 'block';
-}
-
-function baixarImagem() {
-  const card = document.getElementById('wrapped-card');
-  html2canvas(card, {
-    backgroundColor: '#0d1117',
-    scale: 2,
-    useCORS: true,
-    logging: false,
-  }).then(canvas => {
-    const link = document.createElement('a');
-    link.download = 'letterboxd_wrapped.png';
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-  });
+  if (location.protocol === "file:") document.getElementById("fileWarning").hidden = false;
+</script>
+<script id="embedded-stats" type="application/json">
+{
+  "gerado_em": "2026-04-10",
+  "total": 1301,
+  "active_years": 8,
+  "avg_per_year": 163,
+  "top_day": {
+    "date": "23 Jul 2023",
+    "count": 328
+  },
+  "by_year": {
+    "2019": 232,
+    "2020": 30,
+    "2021": 13,
+    "2022": 137,
+    "2023": 693,
+    "2024": 142,
+    "2025": 48,
+    "2026": 6
+  },
+  "by_decade": {
+    "1870s": 1,
+    "1910s": 1,
+    "1920s": 3,
+    "1930s": 3,
+    "1940s": 7,
+    "1950s": 20,
+    "1960s": 56,
+    "1970s": 55,
+    "1980s": 73,
+    "1990s": 131,
+    "2000s": 274,
+    "2010s": 486,
+    "2020s": 191
+  },
+  "monthly": {
+    "2019-06": 104,
+    "2019-07": 81,
+    "2019-08": 31,
+    "2019-09": 7,
+    "2019-10": 9,
+    "2020-01": 3,
+    "2020-02": 6,
+    "2020-03": 1,
+    "2020-06": 5,
+    "2020-07": 9,
+    "2020-09": 3,
+    "2020-10": 1,
+    "2020-12": 2,
+    "2021-01": 5,
+    "2021-09": 1,
+    "2021-10": 6,
+    "2021-12": 1,
+    "2022-01": 6,
+    "2022-02": 37,
+    "2022-03": 20,
+    "2022-04": 6,
+    "2022-05": 1,
+    "2022-06": 25,
+    "2022-07": 9,
+    "2022-09": 1,
+    "2022-10": 1,
+    "2022-11": 4,
+    "2022-12": 27,
+    "2023-01": 30,
+    "2023-02": 17,
+    "2023-03": 64,
+    "2023-04": 10,
+    "2023-05": 74,
+    "2023-06": 68,
+    "2023-07": 359,
+    "2023-08": 9,
+    "2023-09": 18,
+    "2023-10": 14,
+    "2023-11": 11,
+    "2023-12": 19,
+    "2024-01": 28,
+    "2024-02": 8,
+    "2024-03": 5,
+    "2024-04": 10,
+    "2024-05": 7,
+    "2024-06": 7,
+    "2024-07": 4,
+    "2024-08": 10,
+    "2024-09": 17,
+    "2024-10": 10,
+    "2024-11": 17,
+    "2024-12": 19,
+    "2025-01": 16,
+    "2025-02": 6,
+    "2025-03": 2,
+    "2025-04": 13,
+    "2025-05": 2,
+    "2025-06": 3,
+    "2025-09": 1,
+    "2025-10": 2,
+    "2025-11": 3,
+    "2026-01": 5,
+    "2026-02": 1
+  },
+  "heatmap": {
+    "2019-06-14": 1,
+    "2019-06-16": 42,
+    "2019-06-17": 7,
+    "2019-06-22": 1,
+    "2019-06-23": 50,
+    "2019-06-29": 3,
+    "2019-07-01": 14,
+    "2019-07-03": 31,
+    "2019-07-04": 4,
+    "2019-07-05": 3,
+    "2019-07-07": 1,
+    "2019-07-09": 4,
+    "2019-07-10": 1,
+    "2019-07-11": 3,
+    "2019-07-12": 1,
+    "2019-07-16": 1,
+    "2019-07-17": 4,
+    "2019-07-18": 3,
+    "2019-07-19": 4,
+    "2019-07-20": 1,
+    "2019-07-24": 1,
+    "2019-07-26": 1,
+    "2019-07-27": 1,
+    "2019-07-29": 1,
+    "2019-07-30": 2,
+    "2019-08-03": 1,
+    "2019-08-08": 1,
+    "2019-08-09": 1,
+    "2019-08-12": 2,
+    "2019-08-15": 6,
+    "2019-08-19": 1,
+    "2019-08-21": 1,
+    "2019-08-23": 4,
+    "2019-08-24": 8,
+    "2019-08-25": 2,
+    "2019-08-26": 2,
+    "2019-08-28": 2,
+    "2019-09-08": 1,
+    "2019-09-09": 5,
+    "2019-09-21": 1,
+    "2019-10-05": 1,
+    "2019-10-06": 3,
+    "2019-10-13": 4,
+    "2019-10-17": 1,
+    "2020-01-16": 3,
+    "2020-02-09": 2,
+    "2020-02-18": 4,
+    "2020-03-08": 1,
+    "2020-06-04": 4,
+    "2020-06-29": 1,
+    "2020-07-18": 1,
+    "2020-07-19": 2,
+    "2020-07-21": 1,
+    "2020-07-22": 3,
+    "2020-07-23": 1,
+    "2020-07-25": 1,
+    "2020-09-15": 3,
+    "2020-10-27": 1,
+    "2020-12-17": 2,
+    "2021-01-06": 3,
+    "2021-01-18": 2,
+    "2021-09-17": 1,
+    "2021-10-04": 1,
+    "2021-10-18": 1,
+    "2021-10-24": 1,
+    "2021-10-30": 2,
+    "2021-10-31": 1,
+    "2021-12-29": 1,
+    "2022-01-02": 2,
+    "2022-01-10": 1,
+    "2022-01-30": 1,
+    "2022-01-31": 2,
+    "2022-02-02": 23,
+    "2022-02-07": 1,
+    "2022-02-09": 1,
+    "2022-02-10": 10,
+    "2022-02-12": 1,
+    "2022-02-17": 1,
+    "2022-03-02": 1,
+    "2022-03-08": 1,
+    "2022-03-19": 1,
+    "2022-03-21": 2,
+    "2022-03-23": 3,
+    "2022-03-26": 1,
+    "2022-03-27": 3,
+    "2022-03-29": 6,
+    "2022-03-30": 2,
+    "2022-04-04": 1,
+    "2022-04-06": 1,
+    "2022-04-16": 2,
+    "2022-04-19": 1,
+    "2022-04-20": 1,
+    "2022-05-31": 1,
+    "2022-06-19": 1,
+    "2022-06-20": 22,
+    "2022-06-22": 1,
+    "2022-06-28": 1,
+    "2022-07-11": 1,
+    "2022-07-12": 1,
+    "2022-07-20": 1,
+    "2022-07-24": 1,
+    "2022-07-29": 5,
+    "2022-09-08": 1,
+    "2022-10-30": 1,
+    "2022-11-27": 1,
+    "2022-11-28": 1,
+    "2022-11-29": 1,
+    "2022-11-30": 1,
+    "2022-12-01": 1,
+    "2022-12-02": 1,
+    "2022-12-04": 1,
+    "2022-12-05": 1,
+    "2022-12-07": 3,
+    "2022-12-18": 19,
+    "2022-12-31": 1,
+    "2023-01-01": 1,
+    "2023-01-05": 1,
+    "2023-01-15": 1,
+    "2023-01-24": 1,
+    "2023-01-26": 2,
+    "2023-01-27": 1,
+    "2023-01-28": 19,
+    "2023-01-30": 3,
+    "2023-01-31": 1,
+    "2023-02-03": 1,
+    "2023-02-11": 1,
+    "2023-02-13": 1,
+    "2023-02-14": 2,
+    "2023-02-21": 2,
+    "2023-02-23": 2,
+    "2023-02-24": 1,
+    "2023-02-25": 1,
+    "2023-02-27": 5,
+    "2023-02-28": 1,
+    "2023-03-13": 1,
+    "2023-03-19": 1,
+    "2023-03-20": 1,
+    "2023-03-21": 46,
+    "2023-03-22": 2,
+    "2023-03-23": 1,
+    "2023-03-26": 5,
+    "2023-03-27": 6,
+    "2023-03-29": 1,
+    "2023-04-25": 1,
+    "2023-04-26": 3,
+    "2023-04-28": 1,
+    "2023-04-29": 2,
+    "2023-04-30": 3,
+    "2023-05-01": 1,
+    "2023-05-02": 2,
+    "2023-05-05": 1,
+    "2023-05-06": 1,
+    "2023-05-07": 1,
+    "2023-05-09": 66,
+    "2023-05-14": 1,
+    "2023-05-24": 1,
+    "2023-06-05": 1,
+    "2023-06-08": 1,
+    "2023-06-09": 1,
+    "2023-06-11": 1,
+    "2023-06-12": 1,
+    "2023-06-13": 1,
+    "2023-06-14": 9,
+    "2023-06-16": 17,
+    "2023-06-17": 9,
+    "2023-06-20": 17,
+    "2023-06-21": 1,
+    "2023-06-22": 1,
+    "2023-06-23": 1,
+    "2023-06-24": 3,
+    "2023-06-25": 1,
+    "2023-06-26": 1,
+    "2023-06-27": 1,
+    "2023-06-28": 1,
+    "2023-07-02": 1,
+    "2023-07-05": 1,
+    "2023-07-06": 2,
+    "2023-07-07": 1,
+    "2023-07-08": 2,
+    "2023-07-09": 2,
+    "2023-07-21": 1,
+    "2023-07-22": 19,
+    "2023-07-23": 328,
+    "2023-07-27": 1,
+    "2023-07-30": 1,
+    "2023-08-01": 1,
+    "2023-08-09": 2,
+    "2023-08-11": 1,
+    "2023-08-12": 1,
+    "2023-08-19": 1,
+    "2023-08-20": 1,
+    "2023-08-27": 1,
+    "2023-08-28": 1,
+    "2023-09-04": 1,
+    "2023-09-05": 1,
+    "2023-09-07": 1,
+    "2023-09-09": 2,
+    "2023-09-12": 3,
+    "2023-09-15": 2,
+    "2023-09-16": 1,
+    "2023-09-17": 1,
+    "2023-09-25": 1,
+    "2023-09-26": 4,
+    "2023-09-28": 1,
+    "2023-10-02": 2,
+    "2023-10-08": 1,
+    "2023-10-09": 1,
+    "2023-10-10": 1,
+    "2023-10-16": 1,
+    "2023-10-17": 1,
+    "2023-10-20": 1,
+    "2023-10-23": 1,
+    "2023-10-27": 3,
+    "2023-10-30": 1,
+    "2023-10-31": 1,
+    "2023-11-04": 1,
+    "2023-11-09": 1,
+    "2023-11-11": 1,
+    "2023-11-12": 1,
+    "2023-11-15": 1,
+    "2023-11-16": 1,
+    "2023-11-20": 1,
+    "2023-11-22": 1,
+    "2023-11-23": 3,
+    "2023-12-03": 2,
+    "2023-12-04": 1,
+    "2023-12-09": 3,
+    "2023-12-10": 1,
+    "2023-12-12": 1,
+    "2023-12-13": 1,
+    "2023-12-14": 1,
+    "2023-12-16": 1,
+    "2023-12-20": 2,
+    "2023-12-22": 1,
+    "2023-12-23": 1,
+    "2023-12-24": 1,
+    "2023-12-26": 2,
+    "2023-12-30": 1,
+    "2024-01-01": 1,
+    "2024-01-03": 1,
+    "2024-01-06": 1,
+    "2024-01-07": 3,
+    "2024-01-08": 5,
+    "2024-01-09": 1,
+    "2024-01-10": 1,
+    "2024-01-11": 6,
+    "2024-01-12": 1,
+    "2024-01-13": 1,
+    "2024-01-14": 1,
+    "2024-01-17": 1,
+    "2024-01-23": 1,
+    "2024-01-25": 2,
+    "2024-01-27": 1,
+    "2024-01-28": 1,
+    "2024-02-03": 1,
+    "2024-02-04": 2,
+    "2024-02-10": 1,
+    "2024-02-12": 2,
+    "2024-02-19": 1,
+    "2024-02-20": 1,
+    "2024-03-03": 1,
+    "2024-03-04": 1,
+    "2024-03-15": 1,
+    "2024-03-23": 1,
+    "2024-03-26": 1,
+    "2024-04-08": 1,
+    "2024-04-09": 1,
+    "2024-04-10": 1,
+    "2024-04-12": 1,
+    "2024-04-14": 1,
+    "2024-04-15": 1,
+    "2024-04-16": 1,
+    "2024-04-19": 1,
+    "2024-04-21": 1,
+    "2024-04-24": 1,
+    "2024-05-06": 1,
+    "2024-05-10": 1,
+    "2024-05-18": 1,
+    "2024-05-20": 1,
+    "2024-05-22": 1,
+    "2024-05-26": 1,
+    "2024-05-29": 1,
+    "2024-06-03": 1,
+    "2024-06-11": 1,
+    "2024-06-16": 2,
+    "2024-06-18": 1,
+    "2024-06-24": 2,
+    "2024-07-13": 1,
+    "2024-07-15": 1,
+    "2024-07-22": 1,
+    "2024-07-28": 1,
+    "2024-08-11": 1,
+    "2024-08-19": 2,
+    "2024-08-20": 1,
+    "2024-08-23": 1,
+    "2024-08-26": 4,
+    "2024-08-27": 1,
+    "2024-09-02": 2,
+    "2024-09-08": 2,
+    "2024-09-10": 1,
+    "2024-09-14": 1,
+    "2024-09-15": 2,
+    "2024-09-21": 1,
+    "2024-09-27": 1,
+    "2024-09-30": 7,
+    "2024-10-01": 1,
+    "2024-10-04": 1,
+    "2024-10-07": 1,
+    "2024-10-08": 1,
+    "2024-10-12": 1,
+    "2024-10-14": 1,
+    "2024-10-20": 1,
+    "2024-10-24": 1,
+    "2024-10-25": 1,
+    "2024-10-30": 1,
+    "2024-11-01": 1,
+    "2024-11-03": 1,
+    "2024-11-09": 1,
+    "2024-11-11": 1,
+    "2024-11-14": 1,
+    "2024-11-15": 1,
+    "2024-11-16": 3,
+    "2024-11-17": 1,
+    "2024-11-20": 1,
+    "2024-11-26": 1,
+    "2024-11-27": 1,
+    "2024-11-28": 1,
+    "2024-11-30": 3,
+    "2024-12-01": 1,
+    "2024-12-03": 1,
+    "2024-12-05": 1,
+    "2024-12-06": 1,
+    "2024-12-07": 2,
+    "2024-12-08": 2,
+    "2024-12-10": 1,
+    "2024-12-11": 1,
+    "2024-12-13": 1,
+    "2024-12-15": 1,
+    "2024-12-16": 1,
+    "2024-12-19": 2,
+    "2024-12-23": 1,
+    "2024-12-27": 1,
+    "2024-12-28": 2,
+    "2025-01-01": 1,
+    "2025-01-03": 1,
+    "2025-01-07": 1,
+    "2025-01-09": 2,
+    "2025-01-11": 1,
+    "2025-01-15": 1,
+    "2025-01-18": 2,
+    "2025-01-21": 3,
+    "2025-01-23": 1,
+    "2025-01-28": 2,
+    "2025-01-30": 1,
+    "2025-02-13": 1,
+    "2025-02-14": 1,
+    "2025-02-16": 1,
+    "2025-02-18": 1,
+    "2025-02-23": 1,
+    "2025-02-25": 1,
+    "2025-03-07": 1,
+    "2025-03-14": 1,
+    "2025-04-01": 8,
+    "2025-04-03": 2,
+    "2025-04-21": 1,
+    "2025-04-23": 1,
+    "2025-04-27": 1,
+    "2025-05-21": 1,
+    "2025-05-31": 1,
+    "2025-06-02": 1,
+    "2025-06-09": 1,
+    "2025-06-24": 1,
+    "2025-09-15": 1,
+    "2025-10-15": 1,
+    "2025-10-18": 1,
+    "2025-11-08": 2,
+    "2025-11-21": 1,
+    "2026-01-01": 1,
+    "2026-01-05": 1,
+    "2026-01-07": 1,
+    "2026-01-25": 1,
+    "2026-01-27": 1,
+    "2026-02-28": 1
+  },
+  "ratings": {
+    "total_avaliados": 754,
+    "media_geral": 3.1,
+    "distribuicao": {
+      "0.5": 92,
+      "1.0": 45,
+      "1.5": 16,
+      "2.0": 43,
+      "2.5": 49,
+      "3.0": 112,
+      "3.5": 70,
+      "4.0": 154,
+      "4.5": 101,
+      "5.0": 72
+    },
+    "media_por_ano": {
+      "2019": 2.31,
+      "2020": 3.5,
+      "2021": 3.59,
+      "2022": 3.16,
+      "2023": 2.95,
+      "2024": 3.93,
+      "2025": 4.38,
+      "2026": 4.33
+    },
+    "nota_maxima": [
+      {
+        "name": "Neon Genesis Evangelion: The End of Evangelion",
+        "year": "1997"
+      },
+      {
+        "name": "Perfect Blue",
+        "year": "1997"
+      },
+      {
+        "name": "Howl's Moving Castle",
+        "year": "2004"
+      },
+      {
+        "name": "Persona",
+        "year": "1966"
+      },
+      {
+        "name": "10 Things I Hate About You",
+        "year": "1999"
+      },
+      {
+        "name": "Belladonna of Sadness",
+        "year": "1973"
+      },
+      {
+        "name": "City of God",
+        "year": "2002"
+      },
+      {
+        "name": "Princess Mononoke",
+        "year": "1997"
+      },
+      {
+        "name": "Mirror",
+        "year": "1975"
+      },
+      {
+        "name": "The Godfather",
+        "year": "1972"
+      },
+      {
+        "name": "The Godfather Part II",
+        "year": "1974"
+      },
+      {
+        "name": "Chungking Express",
+        "year": "1994"
+      },
+      {
+        "name": "Interstella 5555: The 5tory of the 5ecret 5tar 5ystem",
+        "year": "2003"
+      },
+      {
+        "name": "Pierrot le Fou",
+        "year": "1965"
+      },
+      {
+        "name": "The Batman",
+        "year": "2022"
+      },
+      {
+        "name": "Incendies",
+        "year": "2010"
+      },
+      {
+        "name": "Mulholland Drive",
+        "year": "2001"
+      },
+      {
+        "name": "Cries and Whispers",
+        "year": "1972"
+      },
+      {
+        "name": "Before Sunrise",
+        "year": "1995"
+      },
+      {
+        "name": "La Haine",
+        "year": "1995"
+      }
+    ]
+  }
 }
 </script>
+<script type="module" src="static/js/wrapped.js"></script>
 </body>
 </html>

@@ -13,6 +13,10 @@ jobs:
   secret-scan:
     name: secret scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # o gitleaks lista os commits do PR pela API
+      pull-requests: read
 
     steps:
       - name: checkout
@@ -23,6 +27,11 @@ jobs:
 
       - name: rodar gitleaks
         uses: gitleaks/gitleaks-action@v2
+        env:
+          # obrigatorio para escanear pull requests
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # sem comentarios no PR (precisaria de escrita); vazamentos aparecem no resumo do job
+          GITLEAKS_ENABLE_COMMENTS: "false"
 
   test:
     name: lint e testes
@@ -52,3 +61,11 @@ jobs:
 
       - name: rodar testes
         run: python -m pytest -v --cov=letterboxd --cov-report=term-missing
+
+      - name: configurar node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: rodar testes do javascript
+        run: node --test 'tests/js/*.test.mjs'

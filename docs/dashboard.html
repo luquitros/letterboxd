@@ -2,228 +2,197 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Letterboxd Stats &middot; luquitros</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #081018;
-    --panel: rgba(12, 22, 32, 0.88);
-    --border: rgba(186, 210, 231, 0.12);
-    --text: #e7f2fb;
-    --muted: #8fa4b8;
-    --muted-strong: #bfd2e2;
-    --accent: #00e054;
-    --shadow: 0 24px 80px rgba(0, 0, 0, 0.32);
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: radial-gradient(circle at top left, rgba(0, 224, 84, 0.12), transparent 24%), radial-gradient(circle at 88% 10%, rgba(52, 120, 255, 0.14), transparent 20%), linear-gradient(180deg, #071018 0%, #0a141d 48%, #081018 100%); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 15px; -webkit-font-smoothing: antialiased; min-height: 100vh; }
-  .page-shell { width: min(1380px, calc(100vw - 28px)); margin: 14px auto; border: 1px solid var(--border); border-radius: 28px; background: linear-gradient(180deg, rgba(9, 17, 26, 0.94), rgba(8, 16, 24, 0.9)); box-shadow: var(--shadow); overflow: hidden; backdrop-filter: blur(18px); }
-  header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 20px 28px; border-bottom: 1px solid var(--border); background: rgba(8, 16, 24, 0.82); backdrop-filter: blur(18px); }
-  .header-left, .header-actions { display: flex; align-items: center; gap: 14px; }
-  .logo-circle { width: 32px; height: 32px; border-radius: 999px; background: var(--accent); display: grid; place-items: center; box-shadow: 0 0 0 10px rgba(0, 224, 84, 0.08); }
-  .logo-inner { width: 12px; height: 12px; border-radius: 999px; background: #081018; }
-  .header-title, .header-chip, .intro-eyebrow, .panel-title, .stat-label, footer { font-family: 'IBM Plex Mono', monospace; }
-  .header-title { font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.16em; }
-  .header-sub { font-size: 14px; color: var(--muted); margin-top: 2px; }
-  .header-chip { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #c7d8e7; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); padding: 8px 12px; border-radius: 999px; }
-  .intro { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr); gap: 18px; padding: 26px 28px 20px; border-bottom: 1px solid var(--border); }
-  .intro-eyebrow { display: inline-flex; align-items: center; gap: 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted-strong); margin-bottom: 16px; }
-  .intro-eyebrow::before { content: ''; width: 34px; height: 1px; background: rgba(255, 255, 255, 0.16); }
-  .intro-title { font-size: clamp(2.2rem, 4vw, 3.8rem); letter-spacing: -0.06em; line-height: 0.98; margin-bottom: 14px; max-width: 12ch; }
-  .intro-copy { color: var(--muted); line-height: 1.75; max-width: 62ch; }
-  .intro-side { border: 1px solid var(--border); border-radius: 22px; padding: 18px 20px; background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)); display: flex; flex-direction: column; gap: 12px; justify-content: center; }
-  .intro-side strong { font-size: 22px; letter-spacing: -0.04em; }
-  .intro-side p { color: var(--muted); line-height: 1.7; }
-  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 0 28px 24px; }
-  .stat-card { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border); border-radius: 22px; padding: 20px 22px; min-height: 122px; }
-  .stat-val { font-size: 46px; font-weight: 800; color: var(--accent); letter-spacing: -0.07em; line-height: 0.95; }
-  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.13em; color: var(--muted); margin-top: 10px; line-height: 1.6; }
-  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 28px 28px; }
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 24px; padding: 24px; }
-  .panel.full { grid-column: 1 / -1; }
-  .panel-title { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; color: var(--muted-strong); font-size: 11px; letter-spacing: 0.13em; text-transform: uppercase; }
-  .panel-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 0 6px rgba(0, 224, 84, 0.1); flex-shrink: 0; }
-  .chart-wrap  { position: relative; width: 100%; }
-  .year-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-  .year-badge { padding: 14px 10px; border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; text-align: center; transition: border-color 0.2s, background 0.2s; background: rgba(255,255,255,0.02); }
-  .year-badge:hover { border-color: rgba(0,224,84,0.35); background: rgba(0,224,84,0.05); }
-  .year-val { font-size: 22px; font-weight: 700; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
-  .year-lbl { font-size: 11px; color: var(--muted); margin-top: 5px; }
-  .decade-row { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-  .decade-label { width: 48px; font-size: 12px; color: var(--muted); text-align: right; flex-shrink: 0; }
-  .decade-track { flex: 1; height: 6px; background: rgba(255,255,255,0.06); border-radius: 999px; overflow: hidden; }
-  .decade-fill { height: 100%; border-radius: 999px; background: rgba(0,192,48,0.5); transition: width 0.7s cubic-bezier(0.4,0,0.2,1); }
-  .decade-fill.peak { background: var(--accent); }
-  .decade-count { width: 34px; font-size: 12px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .decade-count.peak { color: var(--accent); }
-  .heatmap-wrap { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
-  .heatmap-week { display: flex; flex-direction: column; gap: 3px; }
-  .heatmap-cell { width: 13px; height: 13px; border-radius: 4px; background: rgba(255,255,255,0.05); transition: transform 0.1s; cursor: default; flex-shrink: 0; }
-  .heatmap-cell:hover { transform: scale(1.28); }
-  .heatmap-legend { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 11px; color: var(--muted); }
-  .heatmap-legend-cells { display: flex; gap: 3px; }
-  .heatmap-legend-cell  { width: 13px; height: 13px; border-radius: 4px; }
-  .rating-overview { display: grid; grid-template-columns: auto 1fr; gap: 32px; align-items: start; }
-  .rating-big { font-size: 64px; font-weight: 800; color: var(--accent); letter-spacing: -0.08em; line-height: 1; }
-  .rating-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
-  .rating-bars { display: flex; flex-direction: column; gap: 7px; }
-  .rating-row  { display: flex; align-items: center; gap: 10px; }
-  .rating-lbl  { font-size: 12px; color: var(--muted); width: 28px; text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; }
-  .rating-track { flex: 1; height: 7px; background: rgba(255,255,255,0.06); border-radius: 999px; overflow: hidden; }
-  .rating-fill  { height: 100%; border-radius: 999px; background: rgba(0,192,48,0.5); transition: width 0.7s cubic-bezier(0.4,0,0.2,1); }
-  .rating-fill.peak { background: var(--accent); }
-  .rating-cnt  { font-size: 12px; color: var(--muted); width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
-  .avg-year-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-  .avg-year-lbl { width: 36px; font-size: 12px; color: var(--muted); text-align: right; flex-shrink: 0; }
-  .avg-year-track { flex: 1; height: 6px; background: rgba(255,255,255,0.06); border-radius: 999px; overflow: hidden; }
-  .avg-year-fill { height: 100%; border-radius: 999px; background: rgba(0,192,48,0.5); transition: width 0.7s; }
-  .avg-year-fill.peak { background: var(--accent); }
-  .avg-year-val { width: 32px; font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-  .avg-year-val.peak { color: var(--accent); }
-  .top5-list { display: flex; flex-direction: column; gap: 10px; }
-  .top5-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 16px; }
-  .top5-stars { font-size: 14px; color: var(--accent); flex-shrink: 0; }
-  .top5-name  { font-size: 14px; color: #d6e4f0; font-weight: 500; letter-spacing: -0.2px; }
-  .top5-year  { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .panel-note { font-size: 12px; color: var(--muted); margin-top: 14px; line-height: 1.7; }
-  .empty-panel { display: grid; place-items: center; min-height: 220px; text-align: center; background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.015)); }
-  .empty-panel-inner { max-width: 420px; }
-  .empty-panel-kicker { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-strong); margin-bottom: 14px; }
-  .empty-panel-title { font-size: 24px; letter-spacing: -0.04em; margin-bottom: 10px; }
-  .empty-panel-copy { color: var(--muted); line-height: 1.75; }
-  footer { display: flex; justify-content: space-between; gap: 12px; padding: 0 28px 24px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #74879a; }
-  /* insights / raio-x */
-  .insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-  .insight-card { position: relative; border: 1px solid rgba(255,255,255,0.07); border-radius: 18px; padding: 16px 18px; background: linear-gradient(180deg, rgba(0,224,84,0.04), rgba(255,255,255,0.015)); }
-  .insight-emoji { font-size: 20px; line-height: 1; }
-  .insight-val { font-size: 24px; font-weight: 800; letter-spacing: -0.04em; color: var(--accent); margin: 10px 0 4px; line-height: 1.05; }
-  .insight-lbl { font-size: 12px; color: var(--muted); line-height: 1.55; }
-  /* weekday bars */
-  .wd-row { display: flex; align-items: center; gap: 14px; margin-bottom: 11px; }
-  .wd-label { width: 42px; font-size: 12px; color: var(--muted); text-align: right; flex-shrink: 0; font-family: 'IBM Plex Mono', monospace; }
-  .wd-track { flex: 1; height: 8px; background: rgba(255,255,255,0.06); border-radius: 999px; overflow: hidden; }
-  .wd-fill { height: 100%; border-radius: 999px; background: rgba(0,192,48,0.5); transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
-  .wd-fill.peak { background: var(--accent); }
-  .wd-count { width: 42px; font-size: 12px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .wd-count.peak { color: var(--accent); }
-  /* search on top5 */
-  .top5-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-  .top5-search { flex: 1; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 14px; padding: 11px 16px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 14px; outline: none; transition: border-color 0.2s; }
-  .top5-search:focus { border-color: rgba(0,224,84,0.4); }
-  .top5-search::placeholder { color: #5d7184; }
-  .top5-count { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.06em; white-space: nowrap; }
-  .top5-empty { font-size: 13px; color: var(--muted); padding: 14px 4px; }
-  /* notice */
-  .notice { grid-column: 1 / -1; display: flex; gap: 14px; align-items: flex-start; border: 1px solid rgba(255, 196, 0, 0.22); background: rgba(255, 196, 0, 0.05); border-radius: 18px; padding: 14px 18px; color: #e9d9a6; font-size: 13px; line-height: 1.65; }
-  .notice code { color: #ffd34d; font-family: 'IBM Plex Mono', monospace; }
-  .notice.ok { border-color: rgba(0,224,84,0.2); background: rgba(0,224,84,0.05); color: #bfe8cc; }
-  .notice.ok code { color: var(--accent); }
-  /* ranked people */
-  .rank-list { display: flex; flex-direction: column; gap: 8px; }
-  .rank-item { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; background: rgba(255,255,255,0.02); }
-  .rank-pos { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
-  .rank-pos.top { color: var(--accent); }
-  .rank-name { font-size: 14px; color: #d6e4f0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rank-meta { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .rank-meta b { color: var(--accent); font-weight: 500; }
-  .wd-row.wide .wd-label { width: 128px; font-family: 'DM Sans', sans-serif; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wd-row.wide .wd-count { width: 92px; }
-  /* runtime */
-  .runtime-big { font-size: 54px; font-weight: 800; color: var(--accent); letter-spacing: -0.07em; line-height: 1; }
-  .runtime-sub { color: var(--muted); font-size: 13px; margin: 8px 0 18px; line-height: 1.6; }
-  .runtime-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .runtime-fact { border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 12px 14px; background: rgba(255,255,255,0.02); }
-  .runtime-fact small { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
-  .runtime-fact span { font-size: 14px; color: #d6e4f0; }
-  /* you vs tmdb */
-  .vs-head { display: flex; flex-wrap: wrap; gap: 26px; margin-bottom: 18px; }
-  .vs-num { font-size: 34px; font-weight: 800; letter-spacing: -0.05em; color: var(--accent); line-height: 1; }
-  .vs-num.alt { color: #6cb4ff; }
-  .vs-cap { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .vs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .vs-col h4 { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-strong); font-weight: 500; margin-bottom: 10px; }
-  .vs-item { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.05); margin-bottom: 7px; background: rgba(255,255,255,0.02); }
-  .vs-item img, .vs-thumb { width: 34px; height: 51px; border-radius: 6px; object-fit: cover; background: rgba(255,255,255,0.05); }
-  .vs-title { font-size: 13px; color: #d6e4f0; line-height: 1.35; }
-  .vs-title small { display: block; color: var(--muted); font-size: 11px; }
-  .vs-diff { font-family: 'IBM Plex Mono', monospace; font-size: 12px; white-space: nowrap; }
-  .vs-diff.up { color: var(--accent); }
-  .vs-diff.down { color: #ff7a7a; }
-  /* posters */
-  .poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
-  .poster-card { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 2 / 3; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); }
-  .poster-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .poster-card .poster-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center; font-size: 12px; color: var(--muted-strong); }
-  .poster-card .poster-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 8px 7px; font-size: 11px; line-height: 1.3; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,0.85)); opacity: 0; transition: opacity 0.2s; }
-  .poster-card:hover .poster-cap, .poster-card:focus-within .poster-cap { opacity: 1; }
-  @media (max-width: 720px) { .vs-cols, .runtime-facts { grid-template-columns: 1fr; } }
-  /* entrance animation */
-  .panel, .stat-card { opacity: 0; transform: translateY(14px); }
-  .reveal-on .panel, .reveal-on .stat-card { animation: rise 0.55s cubic-bezier(0.22,0.61,0.36,1) forwards; }
-  @keyframes rise { to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .panel, .stat-card { opacity: 1; transform: none; animation: none !important; } }
-  @media (max-width: 1020px) { .intro, .panels, .stat-grid { grid-template-columns: 1fr; } .year-grid { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 720px) { .page-shell { width: calc(100vw - 16px); margin: 8px auto; border-radius: 24px; } header, .intro, .stat-grid, .panels, footer { padding-left: 16px; padding-right: 16px; } header, footer { flex-direction: column; align-items: flex-start; } .header-actions { flex-wrap: wrap; } .rating-overview { grid-template-columns: 1fr; } .year-grid { grid-template-columns: repeat(2, 1fr); } }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard &middot; luquitros no cinema</title>
+<meta name="description" content="Estatísticas pessoais do Letterboxd: ritmo, gêneros, diretores, notas e mapa de produção.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="static/css/tokens.css">
+<link rel="stylesheet" href="static/css/base.css">
+<link rel="stylesheet" href="static/css/components.css">
 </head>
-<body>
-<div class="page-shell">
-<header>
-  <div class="header-left">
-    <div class="logo-circle"><div class="logo-inner"></div></div>
-    <div>
-      <div class="header-title">letterboxd dashboard</div>
-      <div class="header-sub" id="headerSub">carregando contexto...</div>
-    </div>
-  </div>
-  <div class="header-actions">
-    <span class="header-chip">hist&oacute;rico pessoal</span>
-    <span class="header-chip">luquitros</span>
+<body data-user="luquitros">
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href="index.html"><span id="brandLogo"></span>luquitros &middot; cinema</a>
+    <nav class="nav" aria-label="Páginas">
+      <a href="index.html">Início</a>
+      <a href="dashboard.html" aria-current="page">Dashboard</a>
+      <a href="wrapped_generator.html">Wrapped</a>
+    </nav>
+    <span class="meta" id="updatedAt">carregando dados…</span>
   </div>
 </header>
-<section class="intro">
-  <div>
-    <p class="intro-eyebrow">leitura anal&iacute;tica do seu cat&aacute;logo</p>
-    <h1 class="intro-title">Um painel que explica o seu ritmo de cinema.</h1>
-    <p class="intro-copy">Aqui o export do Letterboxd ganha contexto: quando voc&ecirc; mais viu filmes, quais d&eacute;cadas dominam seu repert&oacute;rio, como suas notas se distribuem e por onde passa o mapa de produ&ccedil;&atilde;o dos seus t&iacute;tulos.</p>
+
+<main class="container page" id="main">
+  <p class="notice" id="fileWarning" hidden>Abra esta página por um servidor (<code>letterboxd-build-site --open</code>) ou pelo site publicado. Direto do disco, o navegador bloqueia os scripts.</p>
+
+  <section class="hero reveal" aria-labelledby="heroTitle">
+    <div class="hero-copy">
+      <p class="eyebrow" id="heroEyebrow">programa pessoal</p>
+      <h1 class="display" id="heroTitle"><span id="heroTotal">&mdash;</span> filmes.</h1>
+      <p class="lead" id="heroLead">Cada painel abaixo responde a uma pergunta sobre o seu jeito de ver filmes.</p>
+    </div>
+    <dl class="kpis">
+      <div class="kpi"><dt>anos com registros</dt><dd id="kpiYears">&mdash;</dd></div>
+      <div class="kpi"><dt>média por ano</dt><dd id="kpiAvg">&mdash;</dd></div>
+      <div class="kpi"><dt>nota média</dt><dd id="kpiRating">&mdash;</dd></div>
+      <div class="kpi"><dt id="kpiMonthLabel">mês recorde</dt><dd class="is-accent" id="kpiMonth">&mdash;</dd></div>
+    </dl>
+  </section>
+
+  <div id="dateNotice" hidden></div>
+
+  <section class="section reveal" id="raio-x" aria-labelledby="raioxTitle">
+    <div class="section-head"><h2 class="section-title" id="raioxTitle">Raio-x</h2></div>
+    <div class="insights" id="insights"></div>
+  </section>
+
+  <section class="section" id="tempo" aria-labelledby="tempoTitle">
+    <div class="section-head"><h2 class="section-title" id="tempoTitle">Quando você assiste</h2></div>
+    <article class="panel reveal">
+      <h3 class="panel-title">Ritmo mensal</h3>
+      <p class="panel-sub" id="timelineSub">Filmes por mês ao longo de todo o histórico.</p>
+      <div class="panel-body" id="timeline"></div>
+    </article>
+    <article class="panel reveal">
+      <div class="section-head">
+        <div>
+          <h3 class="panel-title">Dias com filme</h3>
+          <p class="panel-sub" id="heatSub">Cada quadrado é um dia.</p>
+        </div>
+        <div id="heatYears"></div>
+      </div>
+      <div class="panel-body" id="heatmap"></div>
+    </article>
+    <div class="row">
+      <article class="panel wide reveal">
+        <h3 class="panel-title">Filmes por ano</h3>
+        <p class="panel-sub" id="yearsSub"></p>
+        <div class="panel-body" id="years"></div>
+      </article>
+      <article class="panel reveal">
+        <h3 class="panel-title">Dia da semana</h3>
+        <p class="panel-sub" id="weekdaysSub"></p>
+        <div class="panel-body" id="weekdays"></div>
+      </article>
+    </div>
+    <div class="row">
+      <article class="panel reveal">
+        <h3 class="panel-title">Meses do ano</h3>
+        <p class="panel-sub">Todos os anos somados, mês a mês.</p>
+        <div class="panel-body" id="months"></div>
+      </article>
+      <article class="panel reveal">
+        <h3 class="panel-title">Décadas de lançamento</h3>
+        <p class="panel-sub" id="decadesSub"></p>
+        <div class="panel-body" id="decades"></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="tmdb" aria-labelledby="tmdbTitle">
+    <div class="section-head">
+      <h2 class="section-title" id="tmdbTitle">O que você assiste</h2>
+      <span class="meta" id="tmdbMeta">dados da TMDB</span>
+    </div>
+    <div class="empty" id="tmdbEmpty" hidden>
+      <strong>Gêneros, diretores e tempo de tela aparecem aqui.</strong>
+      Rode <code>letterboxd</code> com a <code>TMDB_API_KEY</code> configurada para baixar os detalhes e os pôsteres dos filmes. Depois disso, <code>letterboxd --stats-only</code> funciona sem internet, usando o cache.
+    </div>
+    <div class="section" id="tmdbContent">
+      <div class="row">
+        <article class="panel panel--accent reveal" id="runtime"></article>
+        <article class="panel wide reveal">
+          <h3 class="panel-title">Gêneros mais vistos</h3>
+          <p class="panel-sub">Com a sua nota média em cada um.</p>
+          <div class="panel-body" id="genres"></div>
+        </article>
+      </div>
+      <div class="row">
+        <article class="panel reveal">
+          <h3 class="panel-title">Diretores que você segue</h3>
+          <div class="panel-body" id="directors"></div>
+        </article>
+        <article class="panel reveal">
+          <h3 class="panel-title">Rostos mais frequentes</h3>
+          <div class="panel-body" id="actors"></div>
+        </article>
+      </div>
+      <div class="row">
+        <article class="panel reveal">
+          <h3 class="panel-title">Idiomas originais</h3>
+          <div class="panel-body" id="languages"></div>
+        </article>
+        <article class="panel reveal">
+          <h3 class="panel-title">Países de produção</h3>
+          <div class="panel-body" id="countries"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="notas" aria-labelledby="notasTitle">
+    <div class="section-head"><h2 class="section-title" id="notasTitle">Suas notas</h2></div>
+    <div class="empty" id="ratingsEmpty" hidden>
+      <strong>As notas ainda não entraram aqui.</strong>
+      Coloque o <code>ratings.csv</code> do export do Letterboxd em <code>data/</code> para ver a distribuição, a média por ano, os destaques nota 5 e a comparação com o público.
+    </div>
+    <div class="section" id="ratingsContent">
+      <div class="row">
+        <article class="panel reveal">
+          <h3 class="panel-title">Distribuição das notas</h3>
+          <p class="panel-sub" id="ratingDistSub"></p>
+          <div class="panel-body" id="ratingDist"></div>
+        </article>
+        <article class="panel reveal">
+          <h3 class="panel-title">Média por ano</h3>
+          <p class="panel-sub" id="ratingYearsSub"></p>
+          <div class="panel-body" id="ratingYears"></div>
+        </article>
+      </div>
+      <article class="panel reveal" id="vsPanel">
+        <h3 class="panel-title">Você vs. o público</h3>
+        <p class="panel-sub">Sua nota comparada à média da TMDB nos mesmos filmes.</p>
+        <div class="panel-body" id="vs"></div>
+      </article>
+      <article class="panel reveal">
+        <div class="section-head">
+          <div>
+            <h3 class="panel-title">Nota máxima</h3>
+            <p class="panel-sub" id="favoritesSub">Pôsteres buscados automaticamente na TMDB.</p>
+          </div>
+        </div>
+        <div class="panel-body field">
+          <label class="visually-hidden" for="favoritesSearch">Buscar entre os filmes nota 5</label>
+          <input class="input" id="favoritesSearch" type="search" placeholder="Buscar entre os filmes nota 5…" autocomplete="off">
+          <span class="meta" id="favoritesCount" aria-live="polite"></span>
+        </div>
+        <div class="panel-body" id="favorites"></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section reveal" id="mapa" aria-labelledby="mapaTitle">
+    <div class="section-head">
+      <h2 class="section-title" id="mapaTitle">Mapa de produção</h2>
+      <span class="meta">passe o mouse sobre um país para ver alguns filmes</span>
+    </div>
+    <iframe class="map-frame" src="mapa_cinema.html" title="Mapa mundial de filmes por país de produção" loading="lazy"></iframe>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <span id="footerDate">dados do export do Letterboxd</span>
+    <span>luquitros &middot; letterboxd.com/luquitros</span>
   </div>
-  <aside class="intro-side">
-    <strong>Do volume ao padr&atilde;o.</strong>
-    <p>Os n&uacute;meros principais ficam no topo; os pain&eacute;is abaixo contam a hist&oacute;ria completa sem cara de relat&oacute;rio cru.</p>
-  </aside>
-</section>
-<div class="stat-grid">
-  <div class="stat-card"><div class="stat-val" id="sTotal">&mdash;</div><div class="stat-label">filmes assistidos no total</div></div>
-  <div class="stat-card"><div class="stat-val" id="sYears">&mdash;</div><div class="stat-label">anos com registros</div></div>
-  <div class="stat-card"><div class="stat-val" id="sAvg">&mdash;</div><div class="stat-label">m&eacute;dia de filmes por ano</div></div>
-  <div class="stat-card"><div class="stat-val" id="sRecord">&mdash;</div><div class="stat-label" id="sRecordLabel">recorde em um dia</div></div>
-</div>
-<div class="panels">
-  <div class="notice" id="dateNotice" style="display:none"></div>
-  <div class="panel full"><div class="panel-title"><div class="panel-dot"></div>raio-x do seu cinema</div><div class="insight-grid" id="insightGrid"></div></div>
-  <div class="panel full"><div class="panel-title"><div class="panel-dot"></div>ritmo mensal de visualiza&ccedil;&atilde;o</div><div class="chart-wrap" style="height:150px"><canvas id="chartTimeline"></canvas></div></div>
-  <div class="panel full"><div class="panel-title"><div class="panel-dot"></div>heatmap de atividade</div><div id="heatmapContainer"></div><div class="heatmap-legend">menos<div class="heatmap-legend-cells" id="legendCells"></div>mais</div></div>
-  <div class="panel"><div class="panel-title"><div class="panel-dot"></div>dia da semana favorito</div><div id="weekdayRows"></div></div>
-  <div class="panel"><div class="panel-title"><div class="panel-dot"></div>concentra&ccedil;&atilde;o por m&ecirc;s</div><div id="monthRows"></div></div>
-  <div class="panel"><div class="panel-title"><div class="panel-dot"></div>anos mais intensos</div><div class="year-grid" id="yearGrid"></div></div>
-  <div class="panel"><div class="panel-title"><div class="panel-dot"></div>d&eacute;cadas mais presentes</div><div id="decadeRows"></div></div>
-  <div class="panel full" id="panelComparativo"><div class="panel-title"><div class="panel-dot"></div>comparativo anual</div><div class="chart-wrap" style="height:170px"><canvas id="chartYears"></canvas></div></div>
-  <div class="panel full empty-panel" id="panelTmdbEmpty" style="display:none"><div class="empty-panel-inner"><div class="empty-panel-kicker">detalhes da tmdb ausentes</div><div class="empty-panel-title">G&ecirc;neros, diretores e tempo de tela aparecem aqui.</div><div class="empty-panel-copy">Rode <code style="color:#00e054;font-family:'IBM Plex Mono',monospace">letterboxd</code> com a <code style="color:#00e054;font-family:'IBM Plex Mono',monospace">TMDB_API_KEY</code> configurada para baixar os detalhes dos filmes. Depois disso, <code style="color:#00e054;font-family:'IBM Plex Mono',monospace">--stats-only</code> funciona offline usando o cache.</div></div></div>
-  <div class="panel tmdb-panel" id="panelRuntime"><div class="panel-title"><div class="panel-dot"></div>tempo de tela</div><div id="runtimeBox"></div></div>
-  <div class="panel tmdb-panel" id="panelGenres"><div class="panel-title"><div class="panel-dot"></div>g&ecirc;neros mais vistos</div><div id="genreRows"></div></div>
-  <div class="panel tmdb-panel" id="panelDirectors"><div class="panel-title"><div class="panel-dot"></div>diretores mais vistos</div><div class="rank-list" id="directorList"></div></div>
-  <div class="panel tmdb-panel" id="panelActors"><div class="panel-title"><div class="panel-dot"></div>rostos mais frequentes</div><div class="rank-list" id="actorList"></div></div>
-  <div class="panel tmdb-panel" id="panelLanguages"><div class="panel-title"><div class="panel-dot"></div>idiomas originais</div><div id="languageRows"></div></div>
-  <div class="panel tmdb-panel" id="panelCountries"><div class="panel-title"><div class="panel-dot"></div>pa&iacute;ses de produ&ccedil;&atilde;o</div><div id="countryRows"></div></div>
-  <div class="panel full tmdb-panel" id="panelVsTmdb"><div class="panel-title"><div class="panel-dot"></div>voc&ecirc; vs. tmdb</div><div id="vsBox"></div></div>
-  <div class="panel" id="panelRatingDist"><div class="panel-title"><div class="panel-dot"></div>distribui&ccedil;&atilde;o de notas</div><div class="rating-overview"><div><div class="rating-big" id="ratingMedia"></div><div class="rating-sub" id="ratingTotal">&mdash; filmes avaliados</div></div><div class="rating-bars" id="ratingBars"></div></div></div>
-  <div class="panel" id="panelRatingYear"><div class="panel-title"><div class="panel-dot"></div>m&eacute;dia das notas por ano</div><div id="avgYearRows"></div></div>
-  <div class="panel full" id="panelTop5"><div class="panel-title"><div class="panel-dot"></div>nota m&aacute;xima: seus destaques</div><div class="top5-tools"><input type="text" class="top5-search" id="top5Search" placeholder="Buscar entre os filmes nota 5..." autocomplete="off"><span class="top5-count" id="top5Count"></span></div><div id="top5List"></div></div>
-  <div class="panel full"><div class="panel-title"><div class="panel-dot"></div>mapa mundial de produ&ccedil;&atilde;o</div><iframe src="mapa_cinema.html" style="width:100%;height:540px;border:none;border-radius:18px;display:block;background:#081018;" loading="lazy"></iframe><p class="panel-note">Passe o mouse sobre um pa&iacute;s para ver alguns dos filmes. Para atualizar o mapa, rode <code style="color:#00e054;font-family:'IBM Plex Mono',monospace">letterboxd</code>.</p></div>
-</div>
-<footer><span id="footerDate">dados exportados do letterboxd</span><span>luquitros &middot; painel de estat&iacute;sticas</span></footer>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+</footer>
+
+<script>
+  if (location.protocol === "file:") document.getElementById("fileWarning").hidden = false;
+</script>
 <script id="embedded-stats" type="application/json">
 {
   "gerado_em": "2026-04-10",
@@ -819,521 +788,6 @@
   }
 }
 </script>
-<script>
-let chartTimeline = null;
-let chartYears    = null;
-
-const WEEKDAY_LABELS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
-const MONTH_LABELS   = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-}
-
-function fmtNum(value, decimals = 0) {
-  return Number(value).toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
-
-function plural(n, one, many) { return `${fmtNum(n)} ${n === 1 ? one : many}`; }
-
-function fmtDuration(minutes) {
-  const h = Math.floor(minutes / 60), m = minutes % 60;
-  return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m}min`;
-}
-
-// Generic horizontal bars: items = [{ label, value, meta? }]
-function renderBars(containerId, items) {
-  const wrap = document.getElementById(containerId);
-  if (!wrap) return;
-  const max = Math.max(...items.map(i => i.value), 0);
-  wrap.innerHTML = items.map(i => {
-    const pct = max ? Math.round((i.value / max) * 100) : 0;
-    const pk = i.value === max && max > 0;
-    return `<div class="wd-row wide"><div class="wd-label" title="${escapeHtml(i.label)}">${escapeHtml(i.label)}</div><div class="wd-track"><div class="wd-fill${pk ? ' peak' : ''}" style="width:${pct}%"></div></div><div class="wd-count${pk ? ' peak' : ''}">${escapeHtml(i.meta ?? i.value)}</div></div>`;
-  }).join('');
-}
-
-function renderRank(containerId, people) {
-  const wrap = document.getElementById(containerId);
-  if (!wrap) return;
-  wrap.innerHTML = people.map((p, idx) => {
-    const avg = p.avg_rating != null ? ` &middot; <b>&#9733;${fmtNum(p.avg_rating, 1)}</b>` : '';
-    return `<div class="rank-item"><div class="rank-pos${idx < 3 ? ' top' : ''}">${String(idx + 1).padStart(2, '0')}</div><div class="rank-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</div><div class="rank-meta">${plural(p.count, 'filme', 'filmes')}${avg}</div></div>`;
-  }).join('');
-}
-
-function posterImg(url, alt, cls = '') {
-  return url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy" class="${cls}">` : `<div class="vs-thumb"></div>`;
-}
-
-function buildDateNotice(s) {
-  const el = document.getElementById('dateNotice');
-  if (!el) return;
-  if (s.date_source === 'diary') {
-    const rw = s.rewatches ? ` &middot; ${plural(s.rewatches, 'reassistido', 'reassistidos')}` : '';
-    el.className = 'notice ok';
-    el.innerHTML = `<span>&#10003;</span><span>Datas vindas do <code>diary.csv</code>: ${plural(s.viewings, 'visualiza&ccedil;&atilde;o registrada', 'visualiza&ccedil;&otilde;es registradas')}${rw}.</span>`;
-    el.style.display = '';
-    return;
-  }
-  // stats.json antigos nao trazem bulk_days: deriva do heatmap com o mesmo limite do Python (20).
-  const bulk = s.bulk_days || Object.entries(s.heatmap || {})
-    .filter(([, c]) => c >= 20)
-    .sort((a, b) => b[1] - a[1])
-    .map(([iso, count]) => ({ iso, count, date: new Date(iso + 'T00:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }) }));
-  if (!bulk.length) return;
-  const first = bulk[0];
-  el.className = 'notice';
-  el.innerHTML = `<span>&#9888;</span><span>As datas abaixo s&atilde;o de <b>registro</b> no Letterboxd (<code>watched.csv</code>). ${plural(bulk.length, 'dia parece', 'dias parecem')} importa&ccedil;&atilde;o em massa &mdash; ex.: ${escapeHtml(first.date)} com ${first.count} filmes. Coloque o <code>diary.csv</code> do export em <code>data/</code> para usar as datas reais.</span>`;
-  el.style.display = '';
-}
-
-function buildTmdb(s) {
-  const t = s.tmdb;
-  const tmdbPanels = document.querySelectorAll('.tmdb-panel');
-  if (!t) {
-    tmdbPanels.forEach(el => { el.style.display = 'none'; });
-    document.getElementById('panelTmdbEmpty').style.display = '';
-    return;
-  }
-
-  // Runtime
-  const rt = t.runtime;
-  if (rt) {
-    document.getElementById('runtimeBox').innerHTML = `
-      <div class="runtime-big">${fmtNum(rt.total_hours, 0)}h</div>
-      <div class="runtime-sub">&asymp; ${fmtNum(rt.total_days, 1)} dias inteiros de filme em ${plural(rt.films, 't&iacute;tulo', 't&iacute;tulos')} &middot; m&eacute;dia de ${fmtDuration(rt.avg_minutes)} por filme</div>
-      <div class="runtime-facts">
-        <div class="runtime-fact"><small>mais longo</small><span>${escapeHtml(rt.longest.name)} &middot; ${fmtDuration(rt.longest.minutes)}</span></div>
-        <div class="runtime-fact"><small>mais curto</small><span>${escapeHtml(rt.shortest.name)} &middot; ${fmtDuration(rt.shortest.minutes)}</span></div>
-      </div>`;
-  } else {
-    document.getElementById('panelRuntime').style.display = 'none';
-  }
-
-  renderBars('genreRows', (t.genres || []).slice(0, 10).map(g => ({
-    label: g.name, value: g.count,
-    meta: g.avg_rating != null ? `${g.count} · ★${fmtNum(g.avg_rating, 1)}` : g.count,
-  })));
-  renderRank('directorList', (t.directors || []).slice(0, 10));
-  renderRank('actorList', (t.actors || []).slice(0, 10));
-  renderBars('languageRows', (t.languages || []).slice(0, 10).map(l => ({ label: l.name, value: l.count })));
-  renderBars('countryRows', (t.countries || []).slice(0, 10).map(c => ({ label: c.name, value: c.count })));
-
-  // You vs TMDB
-  const vs = t.rating_vs_tmdb;
-  if (!vs) {
-    document.getElementById('panelVsTmdb').style.display = 'none';
-    return;
-  }
-  const item = (f, up) => `<div class="vs-item">${posterImg(f.poster, f.name)}<div class="vs-title">${escapeHtml(f.name)}<small>${escapeHtml(f.year)} &middot; voc&ecirc; &#9733;${fmtNum(f.rating, 1)} &middot; tmdb &#9733;${fmtNum(f.tmdb, 1)}</small></div><div class="vs-diff ${up ? 'up' : 'down'}">${up ? '+' : ''}${fmtNum(f.diff, 1)}</div></div>`;
-  const tone = vs.avg_diff > 0.15 ? 'Voc&ecirc; costuma ser mais generoso que a m&eacute;dia.' : vs.avg_diff < -0.15 ? 'Voc&ecirc; costuma ser mais exigente que a m&eacute;dia.' : 'Suas notas andam bem perto da m&eacute;dia do p&uacute;blico.';
-  document.getElementById('vsBox').innerHTML = `
-    <div class="vs-head">
-      <div><div class="vs-num">&#9733;${fmtNum(vs.your_avg, 2)}</div><div class="vs-cap">sua m&eacute;dia</div></div>
-      <div><div class="vs-num alt">&#9733;${fmtNum(vs.tmdb_avg, 2)}</div><div class="vs-cap">m&eacute;dia tmdb (mesmos filmes)</div></div>
-      <div><div class="vs-num">${vs.avg_diff > 0 ? '+' : ''}${fmtNum(vs.avg_diff, 2)}</div><div class="vs-cap">${tone}<br>${plural(vs.compared, 'filme comparado', 'filmes comparados')}</div></div>
-    </div>
-    <div class="vs-cols">
-      <div class="vs-col"><h4>voc&ecirc; gostou bem mais</h4>${vs.more_generous.map(f => item(f, true)).join('') || '<div class="top5-empty">Nenhum.</div>'}</div>
-      <div class="vs-col"><h4>voc&ecirc; gostou bem menos</h4>${vs.harsher.map(f => item(f, false)).join('') || '<div class="top5-empty">Nenhum.</div>'}</div>
-    </div>`;
-}
-
-// Animated count-up for hero numbers
-function animateCount(el, target, { decimals = 0, duration = 1100, format } = {}) {
-  if (!el) return;
-  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const fmt = format || (v => v.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }));
-  if (reduce || !Number.isFinite(target)) { el.textContent = fmt(target); return; }
-  const start = performance.now();
-  const ease = t => 1 - Math.pow(1 - t, 3);
-  function step(now) {
-    const p = Math.min((now - start) / duration, 1);
-    el.textContent = fmt(target * ease(p));
-    if (p < 1) requestAnimationFrame(step);
-    else el.textContent = fmt(target);
-  }
-  requestAnimationFrame(step);
-}
-
-// Longest run of consecutive days with at least one film
-function longestStreak(heatmap) {
-  const days = Object.keys(heatmap).sort();
-  if (!days.length) return 0;
-  let best = 1, cur = 1;
-  for (let i = 1; i < days.length; i++) {
-    const prev = new Date(days[i - 1]);
-    const diff = (new Date(days[i]) - prev) / 86400000;
-    cur = diff === 1 ? cur + 1 : 1;
-    if (cur > best) best = cur;
-  }
-  return best;
-}
-
-function buildWeekdays(heatmap) {
-  const totals = [0, 0, 0, 0, 0, 0, 0];
-  Object.entries(heatmap).forEach(([d, c]) => { totals[new Date(d + 'T00:00:00').getDay()] += c; });
-  // Monday-first order
-  const order = [1, 2, 3, 4, 5, 6, 0];
-  const max = Math.max(...totals);
-  const wrap = document.getElementById('weekdayRows');
-  wrap.innerHTML = '';
-  order.forEach(i => {
-    const cnt = totals[i];
-    const pct = max ? Math.round((cnt / max) * 100) : 0;
-    const pk = cnt === max && max > 0;
-    const r = document.createElement('div');
-    r.className = 'wd-row';
-    r.innerHTML = `<div class="wd-label">${WEEKDAY_LABELS[i]}</div><div class="wd-track"><div class="wd-fill${pk ? ' peak' : ''}" style="width:${pct}%"></div></div><div class="wd-count${pk ? ' peak' : ''}">${cnt}</div>`;
-    wrap.appendChild(r);
-  });
-}
-
-function buildMonths(monthly) {
-  const totals = new Array(12).fill(0);
-  Object.entries(monthly).forEach(([ym, c]) => { totals[parseInt(ym.slice(5, 7), 10) - 1] += c; });
-  const max = Math.max(...totals);
-  const wrap = document.getElementById('monthRows');
-  wrap.innerHTML = '';
-  totals.forEach((cnt, i) => {
-    const pct = max ? Math.round((cnt / max) * 100) : 0;
-    const pk = cnt === max && max > 0;
-    const r = document.createElement('div');
-    r.className = 'wd-row';
-    r.innerHTML = `<div class="wd-label">${MONTH_LABELS[i]}</div><div class="wd-track"><div class="wd-fill${pk ? ' peak' : ''}" style="width:${pct}%"></div></div><div class="wd-count${pk ? ' peak' : ''}">${cnt}</div>`;
-    wrap.appendChild(r);
-  });
-}
-
-function buildInsights(s) {
-  const grid = document.getElementById('insightGrid');
-  if (!grid) return;
-  const cards = [];
-
-  // active days + longest streak
-  const activeDays = s.heatmap ? Object.keys(s.heatmap).length : 0;
-  if (activeDays) cards.push({ e: '\u{1F4C5}', v: activeDays.toLocaleString('pt-BR'), l: 'dias com pelo menos um filme registrado' });
-  if (s.heatmap) {
-    const streak = longestStreak(s.heatmap);
-    cards.push({ e: '\u{1F525}', v: `${streak} dia${streak > 1 ? 's' : ''}`, l: 'maior sequencia de dias seguidos assistindo' });
-  }
-
-  // most active weekday
-  if (s.heatmap) {
-    const wd = [0, 0, 0, 0, 0, 0, 0];
-    Object.entries(s.heatmap).forEach(([d, c]) => { wd[new Date(d + 'T00:00:00').getDay()] += c; });
-    const best = wd.indexOf(Math.max(...wd));
-    const names = ['domingos', 'segundas', 'tercas', 'quartas', 'quintas', 'sextas', 'sabados'];
-    cards.push({ e: '\u{1F4C6}', v: names[best], l: 'seu dia da semana mais cinefilo' });
-  }
-
-  // busiest month-year
-  const me = Object.entries(s.monthly || {});
-  if (me.length) {
-    const [ym, cnt] = me.reduce((a, b) => (b[1] > a[1] ? b : a));
-    const [y, m] = ym.split('-');
-    cards.push({ e: '\u{1F3AC}', v: `${MONTH_LABELS[parseInt(m, 10) - 1]} ${y}`, l: `mes recorde com ${cnt} filmes` });
-  }
-
-  // dominant decade
-  const de = Object.entries(s.by_decade || {});
-  if (de.length) {
-    const total = de.reduce((a, b) => a + b[1], 0);
-    const [dec, cnt] = de.reduce((a, b) => (b[1] > a[1] ? b : a));
-    cards.push({ e: '\u{1F4FD}', v: dec, l: `decada dominante (${Math.round((cnt / total) * 100)}% do catalogo)` });
-  }
-
-  // rewatches (diary)
-  if (s.rewatches) cards.push({ e: '\u{1F501}', v: fmtNum(s.rewatches), l: 'reassistidos registrados no diario' });
-
-  // TMDB flavor
-  if (s.tmdb) {
-    const t = s.tmdb;
-    if (t.runtime) cards.push({ e: '\u{23F1}', v: `${fmtNum(t.runtime.total_hours, 0)}h`, l: `de tela, cerca de ${fmtNum(t.runtime.total_days, 1)} dias` });
-    if (t.genres && t.genres.length) cards.push({ e: '\u{1F3AD}', v: t.genres[0].name, l: `genero favorito (${Math.round(t.genres[0].share * 100)}% dos filmes)` });
-    if (t.directors && t.directors.length) cards.push({ e: '\u{1F3AC}', v: t.directors[0].name, l: `diretor mais visto, ${plural(t.directors[0].count, 'filme', 'filmes')}` });
-    if (t.languages && t.languages.length) {
-      const nonEn = t.languages.filter(l => l.code !== 'en').reduce((a, l) => a + l.count, 0);
-      const total = t.coverage.matched || 1;
-      cards.push({ e: '\u{1F30D}', v: `${Math.round((nonEn / total) * 100)}%`, l: `dos filmes fora do ingles, em ${plural(t.languages.length, 'idioma', 'idiomas')}` });
-    }
-  }
-
-  // ratings flavor
-  if (s.ratings) {
-    cards.push({ e: '\u{2B50}', v: s.ratings.media_geral, l: `nota media entre ${s.ratings.total_avaliados} avaliados` });
-  }
-
-  grid.innerHTML = cards.map(c =>
-    `<div class="insight-card"><div class="insight-emoji">${c.e}</div><div class="insight-val">${escapeHtml(c.v)}</div><div class="insight-lbl">${c.l}</div></div>`
-  ).join('');
-}
-
-let allTop5 = [];
-function renderTop5(filter = '') {
-  const list = document.getElementById('top5List');
-  const count = document.getElementById('top5Count');
-  const q = filter.trim().toLowerCase();
-  const items = q ? allTop5.filter(f => f.name.toLowerCase().includes(q) || String(f.year).includes(q)) : allTop5;
-  if (count) count.textContent = `${items.length} de ${allTop5.length}`;
-  if (!items.length) {
-    list.className = '';
-    list.innerHTML = '<div class="top5-empty">Nenhum filme corresponde a essa busca.</div>';
-    return;
-  }
-  const withPosters = allTop5.some(f => f.poster);
-  if (withPosters) {
-    list.className = 'poster-grid';
-    list.innerHTML = items.map(f => `<div class="poster-card" tabindex="0">${f.poster ? `<img src="${escapeHtml(f.poster)}" alt="${escapeHtml(f.name)}" loading="lazy">` : `<div class="poster-fallback">${escapeHtml(f.name)}</div>`}<div class="poster-cap">${escapeHtml(f.name)}<br>${escapeHtml(f.year)}</div></div>`).join('');
-    return;
-  }
-  list.className = 'top5-list';
-  list.innerHTML = items.map(f => `<div class="top5-item"><div class="top5-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div><div><div class="top5-name">${escapeHtml(f.name)}</div><div class="top5-year">${escapeHtml(f.year)}</div></div></div>`).join('');
-}
-
-const GRID  = 'rgba(255,255,255,0.04)';
-const TICK  = '#4a5a6a';
-const GREEN = '#00e054';
-const GDIM  = 'rgba(0,192,48,0.55)';
-const GFILL = 'rgba(0,224,84,0.07)';
-
-// Heatmap helpers
-function heatColor(val, max) {
-  if (!val) return 'rgba(255,255,255,0.05)';
-  const steps = [
-    'rgba(0,160,40,0.25)',
-    'rgba(0,180,48,0.45)',
-    'rgba(0,200,55,0.65)',
-    'rgba(0,220,60,0.82)',
-    '#00e054',
-  ];
-  const idx = Math.min(Math.floor((val / max) * steps.length), steps.length - 1);
-  return steps[idx];
-}
-
-function buildHeatmap(heatmap) {
-  const max = Math.max(...Object.values(heatmap));
-  const allDates = Object.keys(heatmap).sort();
-  const firstDate = new Date(allDates[0]);
-  const lastDate  = new Date(allDates[allDates.length - 1]);
-
-  // start from Monday of the first week
-  const start = new Date(firstDate);
-  start.setDate(start.getDate() - start.getDay());
-
-  const container = document.getElementById('heatmapContainer');
-  container.innerHTML = '';
-  container.style.display = 'flex';
-  container.style.flexDirection = 'column';
-
-  const weeksWrap = document.createElement('div');
-  weeksWrap.className = 'heatmap-wrap';
-
-  let current = new Date(start);
-  let week = null;
-  let lastMonth = -1;
-  const monthLabels = [];
-  let weekIndex = 0;
-
-  while (current <= lastDate) {
-    if (!week) {
-      week = document.createElement('div');
-      week.className = 'heatmap-week';
-      weeksWrap.appendChild(week);
-    }
-
-    const dateStr  = current.toISOString().slice(0, 10);
-    const count    = heatmap[dateStr] || 0;
-    const cell     = document.createElement('div');
-    cell.className = 'heatmap-cell';
-    cell.style.background = heatColor(count, max);
-    if (count) cell.title = `${dateStr}: ${count} filme${count > 1 ? 's' : ''}`;
-    week.appendChild(cell);
-
-    const month = current.getMonth();
-    if (month !== lastMonth && current.getDay() === 0) {
-      monthLabels.push({ weekIdx: weekIndex, label: current.toLocaleString('pt-BR', { month: 'short' }) });
-      lastMonth = month;
-    }
-
-    if (current.getDay() === 6) {
-      week = null;
-      weekIndex++;
-    }
-    current.setDate(current.getDate() + 1);
-  }
-
-  container.appendChild(weeksWrap);
-
-  // legend
-  const legendCells = document.getElementById('legendCells');
-  legendCells.innerHTML = '';
-  ['rgba(255,255,255,0.05)', 'rgba(0,160,40,0.25)', 'rgba(0,200,55,0.65)', '#00e054'].forEach(c => {
-    const el = document.createElement('div');
-    el.className = 'heatmap-legend-cell';
-    el.style.background = c;
-    legendCells.appendChild(el);
-  });
-}
-
-function markChartUnavailable(ids) {
-  ids.forEach(id => {
-    const canvas = document.getElementById(id);
-    if (canvas && canvas.parentElement) {
-      canvas.parentElement.innerHTML = '<p class="panel-note">Gr&aacute;fico indispon&iacute;vel: n&atilde;o foi poss&iacute;vel carregar a biblioteca Chart.js (sem internet?).</p>';
-    }
-  });
-}
-
-// Main render
-function renderDashboard(s) {
-  const years     = Object.keys(s.by_year);
-  const firstYear = years[0];
-  const lastYear  = years[years.length - 1];
-
-  document.getElementById('headerSub').textContent    = firstYear ? `historico pessoal | ${firstYear} a ${lastYear}` : 'historico pessoal';
-  animateCount(document.getElementById('sTotal'),  s.total);
-  animateCount(document.getElementById('sYears'),  s.active_years);
-  animateCount(document.getElementById('sAvg'),    s.avg_per_year);
-  animateCount(document.getElementById('sRecord'), s.top_day.count);
-  const isBulk = s.date_source !== 'diary' && s.top_day.count >= 20;
-  document.getElementById('sRecordLabel').textContent = s.top_day.count
-    ? `recorde em ${s.top_day.date}${isBulk ? ' (provavel importacao)' : ''}`
-    : 'recorde em um dia';
-  document.getElementById('footerDate').textContent   = `atualizado em ${s.gerado_em} | letterboxd`;
-
-  // Derived insight panels
-  buildDateNotice(s);
-  buildInsights(s);
-  buildTmdb(s);
-  if (s.heatmap) buildWeekdays(s.heatmap);
-  buildMonths(s.monthly);
-
-  // Timeline
-  const hasChart = typeof Chart !== 'undefined';
-  if (!hasChart) markChartUnavailable(['chartTimeline', 'chartYears']);
-  if (chartTimeline) chartTimeline.destroy();
-  if (hasChart) chartTimeline = new Chart(document.getElementById('chartTimeline'), {
-    type: 'line',
-    data: { labels: Object.keys(s.monthly), datasets: [{ data: Object.values(s.monthly), borderColor: GREEN, borderWidth: 1.5, backgroundColor: GFILL, fill: true, pointRadius: 0, tension: 0.4 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1a1f24', borderColor: 'rgba(255,255,255,0.08)', borderWidth: 1, titleColor: '#e8f0f5', bodyColor: '#8899aa', callbacks: { label: t => `  ${t.raw} filmes` } } }, scales: { x: { ticks: { color: TICK, font: { size: 10 }, maxTicksLimit: 8, maxRotation: 0 }, grid: { color: GRID }, border: { color: 'rgba(255,255,255,0.06)' } }, y: { ticks: { color: TICK, font: { size: 10 } }, grid: { color: GRID }, border: { color: 'rgba(255,255,255,0.06)' } } } }
-  });
-
-  // Heatmap
-  if (s.heatmap && Object.keys(s.heatmap).length) buildHeatmap(s.heatmap);
-
-  // Years
-  const maxYear  = Math.max(...Object.values(s.by_year), 1);
-  const yearGrid = document.getElementById('yearGrid');
-  yearGrid.innerHTML = '';
-  Object.entries(s.by_year).forEach(([yr, cnt]) => {
-    const op = 0.15 + (cnt / maxYear) * 0.85;
-    const d  = document.createElement('div');
-    d.className = 'year-badge';
-    d.style.borderColor = `rgba(0,224,84,${op * 0.35})`;
-    d.style.background  = `rgba(0,224,84,${op * 0.07})`;
-    d.innerHTML = `<div class="year-val" style="color:rgba(0,224,84,${0.35+op*0.65})">${cnt}</div><div class="year-lbl">${yr}</div>`;
-    yearGrid.appendChild(d);
-  });
-
-  // Decades
-  const maxDecade  = Math.max(...Object.values(s.by_decade), 1);
-  const decadeRows = document.getElementById('decadeRows');
-  decadeRows.innerHTML = '';
-  Object.entries(s.by_decade).reverse().forEach(([dec, cnt]) => {
-    const pct = Math.round((cnt / maxDecade) * 100);
-    const pk  = pct > 35;
-    const r   = document.createElement('div');
-    r.className = 'decade-row';
-    r.innerHTML = `<div class="decade-label">${dec}</div><div class="decade-track"><div class="decade-fill${pk?' peak':''}" style="width:${pct}%"></div></div><div class="decade-count${pk?' peak':''}">${cnt}</div>`;
-    decadeRows.appendChild(r);
-  });
-
-  // Bar chart
-  if (chartYears) chartYears.destroy();
-  if (hasChart) chartYears = new Chart(document.getElementById('chartYears'), {
-    type: 'bar',
-    data: { labels: Object.keys(s.by_year), datasets: [{ data: Object.values(s.by_year), backgroundColor: Object.values(s.by_year).map(v => v === maxYear ? GREEN : GDIM), borderRadius: 6, borderSkipped: false }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1a1f24', borderColor: 'rgba(255,255,255,0.08)', borderWidth: 1, titleColor: '#e8f0f5', bodyColor: '#8899aa', callbacks: { label: t => `  ${t.raw} filmes` } } }, scales: { x: { ticks: { color: TICK, font: { size: 12 }, autoSkip: false, maxRotation: 0 }, grid: { display: false }, border: { color: 'rgba(255,255,255,0.06)' } }, y: { ticks: { color: TICK, font: { size: 11 } }, grid: { color: GRID }, border: { color: 'rgba(255,255,255,0.06)' } } } }
-  });
-
-  // Ratings
-  if (!s.ratings) {
-    document.getElementById('panelRatingDist').classList.add('full', 'empty-panel');
-    document.getElementById('panelRatingDist').innerHTML = `
-      <div class="empty-panel-inner">
-        <div class="empty-panel-kicker">avaliacoes ausentes</div>
-        <div class="empty-panel-title">As notas ainda nao entraram neste painel.</div>
-        <div class="empty-panel-copy">Adicione <code style="color:#00e054;font-family:'IBM Plex Mono',monospace">data/ratings.csv</code> ao projeto para liberar distribuicao de notas, media anual e destaques com nota maxima.</div>
-      </div>`;
-    document.getElementById('panelRatingYear').style.display = 'none';
-    document.getElementById('panelTop5').style.display       = 'none';
-    return;
-  }
-  const rt = s.ratings;
-  animateCount(document.getElementById('ratingMedia'), rt.media_geral, { decimals: 1 });
-  document.getElementById('ratingTotal').textContent = `${rt.total_avaliados} filmes avaliados`;
-
-  const maxDist = Math.max(...Object.values(rt.distribuicao));
-  const ratingBars = document.getElementById('ratingBars');
-  ratingBars.innerHTML = '';
-  Object.entries(rt.distribuicao).sort((a,b) => parseFloat(b[0])-parseFloat(a[0])).forEach(([nota, cnt]) => {
-    const pct = Math.round((cnt / maxDist) * 100);
-    const pk  = cnt === maxDist;
-    const row = document.createElement('div');
-    row.className = 'rating-row';
-    row.innerHTML = `<div class="rating-lbl">&#9733;${nota}</div><div class="rating-track"><div class="rating-fill${pk?' peak':''}" style="width:${pct}%"></div></div><div class="rating-cnt">${cnt}</div>`;
-    ratingBars.appendChild(row);
-  });
-
-  const maxAvg = Math.max(...Object.values(rt.media_por_ano));
-  const avgRows = document.getElementById('avgYearRows');
-  avgRows.innerHTML = '';
-  Object.entries(rt.media_por_ano).forEach(([yr, avg]) => {
-    const pct = Math.round((avg / 5) * 100);
-    const pk  = avg === maxAvg;
-    const row = document.createElement('div');
-    row.className = 'avg-year-row';
-    row.innerHTML = `<div class="avg-year-lbl">${yr}</div><div class="avg-year-track"><div class="avg-year-fill${pk?' peak':''}" style="width:${pct}%"></div></div><div class="avg-year-val${pk?' peak':''}">${avg}</div>`;
-    avgRows.appendChild(row);
-  });
-
-  allTop5 = rt.nota_maxima || [];
-  renderTop5();
-  const search = document.getElementById('top5Search');
-  if (search) search.addEventListener('input', e => renderTop5(e.target.value));
-}
-
-async function loadStats() {
-  try {
-    const response = await fetch('stats.json');
-    if (!response.ok) throw new Error('stats.json n&atilde;o encontrado');
-    return await response.json();
-  } catch (error) {
-    const embedded = document.getElementById('embedded-stats')?.textContent?.trim();
-    if (embedded && embedded !== '{}') {
-      return JSON.parse(embedded);
-    }
-    throw error;
-  }
-}
-
-function revealPanels() {
-  document.querySelectorAll('.stat-card').forEach((el, i) => { el.style.animationDelay = `${i * 60}ms`; });
-  document.querySelectorAll('.panel').forEach((el, i) => { el.style.animationDelay = `${120 + i * 70}ms`; });
-  document.body.classList.add('reveal-on');
-}
-
-loadStats()
-  .then(s => { renderDashboard(s); revealPanels(); })
-  .catch(err => {
-    revealPanels();
-    document.getElementById('headerSub').textContent = 'erro ao carregar dados';
-    document.querySelector('.panels').insertAdjacentHTML('afterbegin',
-      `<div class="panel full"><p class="error-msg">N&atilde;o foi poss&iacute;vel carregar <code>stats.json</code>.<br>Rode <code>letterboxd</code> para gerar o arquivo.<br><br><small style="color:#3a4a5a">${escapeHtml(err.message)}</small></p></div>`
-    );
-  });
-</script>
+<script type="module" src="static/js/dashboard.js"></script>
 </body>
 </html>
