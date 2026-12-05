@@ -8,6 +8,7 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Wrapped le o export oficial do Letterboxd (`.zip` ou CSVs soltos) direto no navegador, para qualquer pessoa, sem enviar nada para servidor; com o `diary.csv` usa datas reais e conta reassistidos.
 - Wrapped abre sozinho com os dados do site, tem seletor de ano (ou historico todo), quatro cores de destaque, nome editavel, download em PNG e botao de compartilhar onde o navegador suporta.
 - Testes do JavaScript com `node --test` (`tests/js/`), tambem no CI.
+- Workflow `pages.yml` que publica `docs/` no GitHub Pages via Actions, inclusive depois da atualizacao semanal.
 
 ### Changed
 - CSS e JavaScript sairam dos templates para `src/letterboxd/static/` (modulos ES com `// @ts-check`); o `site_renderer` copia a pasta para `docs/static/`.
@@ -18,6 +19,7 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Workflow semanal commita tambem `docs/static/`.
 
 ### Fixed
+- Secret scan do CI falhava em todo pull request: o `gitleaks-action` passou a exigir o `GITHUB_TOKEN` nesse evento.
 - O JSON embutido nas paginas escapa `</script>` e separadores de linha Unicode.
 
 ## [0.2.0] - 2026-12-05

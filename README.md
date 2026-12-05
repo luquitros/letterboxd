@@ -216,6 +216,27 @@ git add -f data/watched.csv data/ratings.csv data/diary.csv data/tmdb_cache.csv
 
 > Atencao: em repositorio publico, isso deixa seu historico do Letterboxd visivel para qualquer pessoa.
 
+## Publicacao (GitHub Pages)
+
+O workflow `.github/workflows/pages.yml` publica a pasta `docs/` no GitHub Pages. Antes de enviar, ele renderiza as paginas de novo a partir do `docs/stats.json`, entao o HTML e o `docs/static/` publicados sempre batem com os templates e o CSS/JS do pacote.
+
+Ele roda:
+
+- a cada push na `main` que mexa em `docs/`, nos templates, em `static/` ou no `site_renderer`
+- depois de cada execucao bem-sucedida do "atualizar dashboard" (commits do bot nao disparam outros workflows sozinhos)
+- manualmente, em Actions > publicar site > Run workflow
+
+Configuracao unica: em Settings > Pages > Build and deployment, troque **Source** para **GitHub Actions**. Enquanto a fonte for "Deploy from a branch", o GitHub continua publicando direto da pasta `docs/` e o job de publicar falha.
+
+O fluxo para atualizar o site fica:
+
+```powershell
+letterboxd            # gera stats.json, mapa e paginas em docs/
+git add docs
+git commit -m "atualiza dashboard"
+git push              # o Actions publica sozinho
+```
+
 ## Problemas comuns
 
 - `TMDB_API_KEY nao configurada`
