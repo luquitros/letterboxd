@@ -58,7 +58,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-letterboxd = ["templates/*.html"]
+letterboxd = ["templates/*.html", "static/**/*"]
 
 [tool.ruff]
 line-length = 120

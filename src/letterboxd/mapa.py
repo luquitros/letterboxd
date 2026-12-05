@@ -3,12 +3,23 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from html import escape
+from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import pycountry
 
 logger = logging.getLogger(__name__)
+
+# Mesmas cores do site (static/css/tokens.css).
+MAP_COLORS = {
+    "bg": "#0e1116",
+    "surface": "#13171d",
+    "land": "#1a1f27",
+    "line": "#262c35",
+    "muted": "#9aa3ae",
+}
+MAP_COLOR_SCALE = ["#1c3b2a", "#00a03c", "#00e054"]
 _HOVER_TITLES = 8
 
 _OVERRIDES = {
@@ -128,22 +139,51 @@ def gerar_mapa(dados: Mapping[str, int | Sequence[str]] | pd.DataFrame, output_p
         color="Count",
         hover_name="Country",
         custom_data=["Films"],
-        color_continuous_scale=["#2c3440", "#00c030", "#00e054"],
+        color_continuous_scale=MAP_COLOR_SCALE,
         projection="natural earth",
         template="plotly_dark",
-        title=" Filmes por País de Produção",
-        labels={"Count": "Filmes assistidos"},
+        labels={"Count": "Filmes"},
     )
     fig.update_traces(
         hovertemplate="<b>%{hovertext}</b><br>%{z} filmes<br><br>%{customdata[0]}<extra></extra>",
+        marker_line_color=MAP_COLORS["line"],
+        marker_line_width=0.5,
     )
 
     fig.update_layout(
-        margin={"r": 0, "t": 50, "l": 0, "b": 0},
-        paper_bgcolor="#14181c",
-        plot_bgcolor="#14181c",
-        geo={"bgcolor": "#14181c", "showframe": False, "showcoastlines": True},
+        margin={"r": 0, "t": 0, "l": 0, "b": 0},
+        paper_bgcolor=MAP_COLORS["bg"],
+        plot_bgcolor=MAP_COLORS["bg"],
+        font={"family": "Inter, system-ui, sans-serif", "color": MAP_COLORS["muted"]},
+        hoverlabel={"bgcolor": MAP_COLORS["surface"], "bordercolor": MAP_COLORS["line"], "font_color": "#f2eee6"},
+        coloraxis_colorbar={"thickness": 10, "len": 0.6, "outlinewidth": 0, "title": {"text": "Filmes"}},
+        geo={
+            "bgcolor": MAP_COLORS["bg"],
+            "showframe": False,
+            "showcoastlines": False,
+            "showland": True,
+            "landcolor": MAP_COLORS["land"],
+            "showcountries": True,
+            "countrycolor": MAP_COLORS["line"],
+        },
     )
 
-    fig.write_html(output_path)
+    fig.write_html(
+        output_path,
+        default_width="100%",
+        default_height="100%",
+        config={"displaylogo": False, "responsive": True},
+    )
+    _apply_page_style(Path(output_path))
     logger.info("Mapa salvo em: %s", output_path)
+
+
+def _apply_page_style(path: Path) -> None:
+    """Deixa a pagina do mapa sem margem e com o fundo do site (ela roda dentro de um iframe)."""
+    html = path.read_text(encoding="utf-8")
+    style = (
+        f"<style>html,body{{margin:0;height:100%;background:{MAP_COLORS['bg']};}}"
+        ".plotly-graph-div{height:100vh !important;}</style>"
+    )
+    if "<head>" in html and style not in html:
+        path.write_text(html.replace("<head>", f"<head>{style}", 1), encoding="utf-8")

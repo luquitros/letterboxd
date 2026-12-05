@@ -4,6 +4,22 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Added
+- Wrapped le o export oficial do Letterboxd (`.zip` ou CSVs soltos) direto no navegador, para qualquer pessoa, sem enviar nada para servidor; com o `diary.csv` usa datas reais e conta reassistidos.
+- Wrapped abre sozinho com os dados do site, tem seletor de ano (ou historico todo), quatro cores de destaque, nome editavel, download em PNG e botao de compartilhar onde o navegador suporta.
+- Testes do JavaScript com `node --test` (`tests/js/`), tambem no CI.
+
+### Changed
+- CSS e JavaScript sairam dos templates para `src/letterboxd/static/` (modulos ES com `// @ts-check`); o `site_renderer` copia a pasta para `docs/static/`.
+- Visual novo nas tres paginas: verde do Letterboxd como destaque, tipografia Space Grotesk/Inter/IBM Plex Mono, posteres no destaque nota maxima.
+- Graficos do dashboard em SVG/CSS no lugar da Chart.js; o card do Wrapped e desenhado em `<canvas>` no lugar do html2canvas. Nenhuma biblioteca de CDN e necessaria alem das fontes.
+- Heatmap e Wrapped abrem no ano mais recente com pelo menos 10 filmes.
+- Mapa com as cores do site, sem margem branca dentro do iframe.
+- Workflow semanal commita tambem `docs/static/`.
+
+### Fixed
+- O JSON embutido nas paginas escapa `</script>` e separadores de linha Unicode.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added
