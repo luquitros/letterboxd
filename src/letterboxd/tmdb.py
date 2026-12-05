@@ -1,10 +1,17 @@
+from __future__ import annotations
+
 import logging
 import time
+from dataclasses import dataclass, field
+from typing import Any
 
 import requests
 
 _MAX_RETRIES = 3
 _RETRY_DELAY = 2.0
+_SEARCH_URL = "https://api.themoviedb.org/3/search/movie"
+_MOVIE_URL = "https://api.themoviedb.org/3/movie/{movie_id}"
+_TOP_CAST = 5
 logger = logging.getLogger(__name__)
 
 
@@ -12,7 +19,20 @@ class TMDBTemporaryError(Exception):
     """Erro temporario ao consultar a TMDB."""
 
 
-def _get(url: str, params: dict) -> dict | None:
+@dataclass(frozen=True, slots=True)
+class MovieDetails:
+    tmdb_id: int
+    countries: list[str] = field(default_factory=list)
+    genres: list[str] = field(default_factory=list)
+    directors: list[str] = field(default_factory=list)
+    cast: list[str] = field(default_factory=list)
+    runtime: int | None = None
+    original_language: str = ""
+    poster_path: str = ""
+    vote_average: float | None = None
+
+
+def _get(url: str, params: dict[str, Any]) -> dict[str, Any] | None:
     """GET com retry automatico em caso de 429 ou erros de rede."""
     last_error: requests.exceptions.RequestException | None = None
 
@@ -20,13 +40,17 @@ def _get(url: str, params: dict) -> dict | None:
         try:
             response = requests.get(url, params=params, timeout=10)
             if response.status_code == 429:
-                wait = _RETRY_DELAY * (2 ** attempt)
+                wait = _RETRY_DELAY * (2**attempt)
                 logger.warning("    Rate limit atingido. Aguardando %.0fs...", wait)
                 time.sleep(wait)
                 continue
 
+            if response.status_code == 404:
+                return None
+
             response.raise_for_status()
-            return response.json()
+            data: dict[str, Any] = response.json()
+            return data
         except requests.exceptions.RequestException as exc:
             last_error = exc
             if attempt < _MAX_RETRIES - 1:
@@ -37,57 +61,85 @@ def _get(url: str, params: dict) -> dict | None:
     raise TMDBTemporaryError(str(last_error or "Limite de tentativas excedido ao consultar TMDB."))
 
 
-def buscar_paises(titulo: str, ano: str, api_key: str) -> list[str]:
-    """
-    Busca paises de producao de um filme na TMDB.
+def _parse_details(movie_id: int, detalhes: dict[str, Any]) -> MovieDetails:
+    credits = detalhes.get("credits") or {}
+    crew = credits.get("crew") or []
+    cast = sorted(credits.get("cast") or [], key=lambda person: person.get("order", 999))
 
-    Validacao de ano: so aceita o primeiro resultado se o ano de lancamento
-    bater com o esperado (+/-1 ano de tolerancia para lancamentos internacionais).
-    Se nao bater, percorre os demais resultados antes de desistir.
+    directors: list[str] = []
+    for person in crew:
+        name = person.get("name")
+        if person.get("job") == "Director" and name and name not in directors:
+            directors.append(name)
+
+    runtime = detalhes.get("runtime")
+    vote_average = detalhes.get("vote_average")
+    vote_count = detalhes.get("vote_count") or 0
+
+    return MovieDetails(
+        tmdb_id=movie_id,
+        countries=[pais["name"] for pais in detalhes.get("production_countries", []) if pais.get("name")],
+        genres=[genero["name"] for genero in detalhes.get("genres", []) if genero.get("name")],
+        directors=directors,
+        cast=[person["name"] for person in cast[:_TOP_CAST] if person.get("name")],
+        runtime=int(runtime) if isinstance(runtime, int | float) and runtime > 0 else None,
+        original_language=str(detalhes.get("original_language") or ""),
+        poster_path=str(detalhes.get("poster_path") or ""),
+        vote_average=float(vote_average) if isinstance(vote_average, int | float) and vote_count > 0 else None,
+    )
+
+
+def buscar_detalhes(titulo: str, ano: str, api_key: str) -> MovieDetails | None:
     """
-    params_busca = {
-        "api_key": api_key,
-        "query": titulo,
-        "language": "pt-BR",
-    }
+    Busca um filme na TMDB e retorna seus detalhes (paises, generos, diretores,
+    elenco principal, duracao, idioma original, poster e nota media).
+
+    Faz duas chamadas: a busca e os detalhes com `append_to_response=credits`,
+    entao creditos vem junto sem custo extra de requisicoes.
+    """
+    params_busca: dict[str, Any] = {"api_key": api_key, "query": titulo, "language": "pt-BR"}
     if ano:
         params_busca["year"] = ano
 
-    data = _get("https://api.themoviedb.org/3/search/movie", params_busca)
+    data = _get(_SEARCH_URL, params_busca)
     if not data:
-        return []
+        return None
 
     resultados = data.get("results", [])
     if not resultados:
-        return []
+        return None
 
     movie_id = _escolher_resultado(resultados, titulo, ano)
     if movie_id is None:
-        return []
+        return None
 
-    detalhes = _get(
-        f"https://api.themoviedb.org/3/movie/{movie_id}",
-        {"api_key": api_key},
-    )
+    detalhes = _get(_MOVIE_URL.format(movie_id=movie_id), {"api_key": api_key, "append_to_response": "credits"})
     if not detalhes:
-        return []
+        return None
 
-    return [pais["name"] for pais in detalhes.get("production_countries", [])]
+    return _parse_details(movie_id, detalhes)
 
 
-def _escolher_resultado(resultados: list, titulo: str, ano: str) -> int | None:
+def buscar_paises(titulo: str, ano: str, api_key: str) -> list[str]:
+    """Atalho compativel: retorna apenas os paises de producao."""
+    detalhes = buscar_detalhes(titulo, ano, api_key)
+    return detalhes.countries if detalhes else []
+
+
+def _escolher_resultado(resultados: list[dict[str, Any]], titulo: str, ano: str) -> int | None:
     """
     Percorre os resultados da busca e retorna o ID do filme cujo
     release_date bate com o ano esperado (+/-1). Se nenhum bater,
     retorna o ID do primeiro resultado como fallback.
     """
+    primeiro: int = resultados[0]["id"]
     if not ano:
-        return resultados[0]["id"]
+        return primeiro
 
     try:
         ano_int = int(ano)
     except ValueError:
-        return resultados[0]["id"]
+        return primeiro
 
     for res in resultados:
         release = res.get("release_date", "")
@@ -96,8 +148,8 @@ def _escolher_resultado(resultados: list, titulo: str, ano: str) -> int | None:
         try:
             ano_res = int(release[:4])
             if abs(ano_res - ano_int) <= 1:
-                return res["id"]
+                return int(res["id"])
         except ValueError:
             continue
 
-    return resultados[0]["id"]
+    return primeiro

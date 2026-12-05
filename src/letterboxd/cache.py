@@ -7,15 +7,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from .models import CacheEntry, CacheKey, TimestampFactory
+from .models import CACHE_COLUMNS, CacheEntry, CacheKey, TimestampFactory
 
 _MISS_SENTINEL = "__NOT_FOUND__"
-_CACHE_COLUMNS = ["Name", "Year", "Countries", "FetchedAt"]
+_CACHE_COLUMNS = CACHE_COLUMNS
 logger = logging.getLogger(__name__)
-
-
-def _build_cache_key(name: str, year: str) -> CacheKey:
-    return name.strip(), year.strip()
 
 
 def _normalize_cache_frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -48,7 +44,8 @@ def carregar_cache(
     *,
     ttl_days: int = 0,
     now: datetime | None = None,
-) -> tuple[pd.DataFrame, dict[CacheKey, str]]:
+) -> tuple[pd.DataFrame, dict[CacheKey, CacheEntry]]:
+    """Carrega o cache da TMDB. Retorna o DataFrame normalizado e um dicionario (Name, Year) -> CacheEntry."""
     try:
         df = pd.read_csv(cache_path, dtype=str).fillna("")
     except FileNotFoundError:
@@ -62,7 +59,7 @@ def carregar_cache(
     filtered = _apply_ttl(normalized, ttl_days, current_time)
     deduped = _deduplicate_cache_frame(filtered)
     cache_entries = [CacheEntry.from_mapping(row) for row in deduped.to_dict(orient="records")]
-    cache_dict = {entry.cache_key: entry.countries for entry in cache_entries}
+    cache_dict = {entry.cache_key: entry for entry in cache_entries}
     return deduped, cache_dict
 
 

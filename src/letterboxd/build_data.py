@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import time
 
 from .config import CONFIG
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging()
     try:
         artifacts = generate_data_artifacts(options, logger, sleep_fn=time.sleep, config=CONFIG)
-        log_summary(artifacts.summary, artifacts.total_movies, artifacts.distinct_countries)
+        log_summary(artifacts.summary, artifacts.total_movies, artifacts.distinct_countries, tmdb_used=artifacts.map_generated)
         logger.info("\nArtefatos de dados atualizados em docs/.")
         return 0
     except KeyboardInterrupt:

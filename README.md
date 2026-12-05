@@ -11,19 +11,19 @@ Gera um dashboard pessoal do Letterboxd com mapa de paises de producao e estatis
 
 ## Configuracao
 
-1. Crie um arquivo `.env` na raiz do projeto.
-2. Copie o conteudo de `.env.example`.
+1. Copie `.env.example` para `.env` na raiz do projeto.
 3. Preencha sua chave da TMDB:
 
 ```env
 TMDB_API_KEY=sua_chave_aqui
 ```
 
-Opcionalmente, voce tambem pode sobrescrever diretorios padrao:
+Opcionalmente, voce tambem pode sobrescrever diretorios padrao e a validade do cache:
 
 ```env
 LETTERBOXD_DATA_DIR=data
 LETTERBOXD_DOCS_DIR=docs
+LETTERBOXD_CACHE_TTL_DAYS=0
 ```
 
 ## Instalacao
@@ -34,17 +34,38 @@ Instale as dependencias e o pacote em modo editavel:
 python -m pip install -r requirements.txt -e .
 ```
 
+Para desenvolver (lint, mypy e testes):
+
+```powershell
+python -m pip install -r requirements-dev.txt -e .
+```
+
+As dependencias de execucao tambem estao declaradas no `pyproject.toml`, entao `pip install .` sozinho ja funciona; o `requirements.txt` so fixa as versoes.
+
 ## Uso
 
 Coloque seus arquivos exportados do Letterboxd em `data/`, especialmente `watched.csv`.
 
-Estrutura minima esperada:
+Estrutura esperada:
 
 ```text
 data/
-  watched.csv
-  ratings.csv  # opcional
+  watched.csv   # obrigatorio: catalogo de filmes vistos
+  ratings.csv   # opcional: notas, media, destaques e "voce vs. tmdb"
+  diary.csv     # opcional (recomendado): datas reais de visualizacao e reassistidos
 ```
+
+### Por que usar o `diary.csv`
+
+O `watched.csv` traz a data em que o filme foi **registrado** no Letterboxd, nao a data em que voce assistiu. Se voce importou o historico de uma vez, aparece um "recorde" falso de centenas de filmes num unico dia, e o heatmap, as sequencias e o dia da semana favorito ficam distorcidos. Com o `diary.csv` em `data/`, as estatisticas de tempo passam a usar a coluna `Watched Date` e contam reassistidos. Sem ele, o dashboard mostra um aviso quando detecta dias com 20 ou mais registros.
+
+### Dados da TMDB
+
+Na primeira execucao completa (`letterboxd`), cada filme e consultado na TMDB e o resultado fica em `data/tmdb_cache.csv`: paises, generos, diretores, elenco principal, duracao, idioma original, poster e nota media. Isso alimenta os paineis de generos, diretores, rostos mais frequentes, idiomas, tempo de tela, "voce vs. tmdb", os posters dos filmes nota 5 e a lista de filmes ao passar o mouse no mapa.
+
+Caches gerados por versoes antigas (que so guardavam paises) sao atualizados automaticamente na proxima execucao completa. Isso consulta a TMDB uma vez para cada filme.
+
+Depois disso, `letterboxd --stats-only` roda **offline**: nao precisa de `TMDB_API_KEY` e usa apenas os CSVs e o cache.
 
 Execucao recomendada apos instalar com `-e .`:
 
@@ -56,12 +77,6 @@ Alternativa equivalente como modulo:
 
 ```powershell
 python -m letterboxd
-```
-
-Compatibilidade antiga:
-
-```powershell
-python src/main.py
 ```
 
 Modos uteis:
@@ -79,7 +94,7 @@ letterboxd-build-site --open
 
 O script vai:
 
-- gerar artefatos de dados em `docs/stats.json` e `docs/mapa_cinema.html`
+- gerar artefatos de dados em `docs/stats.json` e `docs/mapa_cinema.html` (o mapa so na execucao completa)
 - renderizar `docs/index.html`, `docs/dashboard.html` e `docs/wrapped_generator.html` a partir desses artefatos
 - abrir o dashboard no navegador usando um servidor local simples
 
@@ -90,6 +105,9 @@ A logica principal agora vive no pacote `letterboxd` dentro de `src/letterboxd/`
 Arquitetura atual:
 
 - `letterboxd.pipeline` cuida da camada de dados: CSVs, cache, TMDB, `stats.json` e mapa
+- `letterboxd.tmdb` consulta a TMDB (busca + detalhes com creditos)
+- `letterboxd.stats` gera o `stats.json` a partir de `watched.csv`, `ratings.csv` e `diary.csv`
+- `letterboxd.insights` deriva generos, diretores, elenco, idiomas, duracao e comparacao com a TMDB a partir do cache
 - `letterboxd.models` concentra domain dataclasses como filmes e entradas de cache
 - `letterboxd.site_renderer` cuida apenas da renderizacao das paginas em `docs/`
 - `letterboxd.build_data` expoe um comando dedicado para atualizar so os artefatos de dados
@@ -100,7 +118,7 @@ Arquitetura atual:
 - `letterboxd-build-data` usa `letterboxd.build_data:main`
 - `letterboxd-build-site` usa `letterboxd.build_site:main`
 - `python -m letterboxd` continua funcionando via `src/letterboxd/__main__.py`
-- `src/main.py` e `src/stats_only.py` ficaram como wrappers finos para compatibilidade
+- `src/main.py` continua como wrapper fino para compatibilidade (`python src/main.py`)
 - templates HTML vivem em `src/letterboxd/templates/`
 
 ## Qualidade
@@ -150,6 +168,18 @@ Para rodar tudo:
 python -m pytest -v
 ```
 
+## Atualizacao automatica
+
+O workflow `.github/workflows/update_dashboard.yml` roda toda segunda-feira (ou manualmente) e executa `letterboxd --stats-only`, commitando `docs/stats.json` e as paginas renderizadas. Ele roda offline e nao precisa de segredos.
+
+Como `data/` esta no `.gitignore`, o workflow so faz algo se voce versionar os arquivos explicitamente:
+
+```powershell
+git add -f data/watched.csv data/ratings.csv data/diary.csv data/tmdb_cache.csv
+```
+
+> Atencao: em repositorio publico, isso deixa seu historico do Letterboxd visivel para qualquer pessoa.
+
 ## Problemas comuns
 
 - `TMDB_API_KEY nao configurada`
@@ -158,8 +188,11 @@ python -m pytest -v
 - `Arquivo nao encontrado: ...watched.csv`
   Exporte o `watched.csv` do Letterboxd e coloque-o em `data/`.
 
-- `ratings.csv nao encontrado`
-  Nao e erro. O projeto continua, apenas sem estatisticas de avaliacao.
+- `ratings.csv nao encontrado` / `diary.csv nao encontrado`
+  Nao e erro. O projeto continua, apenas sem notas ou sem as datas reais de visualizacao.
+
+- Paineis de generos/diretores aparecem vazios
+  Rode `letterboxd` (execucao completa, com `TMDB_API_KEY`) ao menos uma vez para preencher o cache da TMDB.
 
 - `Arquivo nao encontrado: ...stats.json` ao rodar `letterboxd-build-site`
   Execute `letterboxd-build-data` primeiro para gerar os artefatos antes da renderizacao.

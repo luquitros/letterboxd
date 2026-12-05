@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,9 +10,9 @@ from tqdm import tqdm
 from .cache import cache_miss, carregar_cache, limpar_cache, miss_sentinel, salvar_cache
 from .config import CONFIG, AppConfig
 from .mapa import gerar_mapa
-from .models import CacheEntry, CountryAggregation, MovieRecord
+from .models import DETAILS_VERSION, CacheEntry, CountryAggregation, MovieRecord, join_list, split_list
 from .stats import gerar_stats
-from .tmdb import TMDBTemporaryError, buscar_paises
+from .tmdb import MovieDetails, TMDBTemporaryError, buscar_detalhes
 
 REQUIRED_COLUMNS = {"Name", "Year"}
 TMDB_RATE_LIMIT_SECONDS = 0.25
@@ -27,8 +27,8 @@ class SleepFn(Protocol):
     def __call__(self, seconds: float, /) -> object: ...
 
 
-class CountryLookupFn(Protocol):
-    def __call__(self, name: str, year: str, api_key: str, /) -> list[str]: ...
+class DetailsLookupFn(Protocol):
+    def __call__(self, name: str, year: str, api_key: str, /) -> MovieDetails | None: ...
 
 
 @dataclass(slots=True)
@@ -46,6 +46,7 @@ class ExecutionSummary:
     api_requests: int = 0
     temporary_failures: int = 0
     without_country: int = 0
+    upgraded_entries: int = 0
 
 
 @dataclass(slots=True)
@@ -57,11 +58,9 @@ class DataArtifacts:
     map_generated: bool
 
 
-
 def ensure_output_dirs(config: AppConfig = CONFIG) -> None:
     config.data_dir.mkdir(parents=True, exist_ok=True)
     config.docs_dir.mkdir(parents=True, exist_ok=True)
-
 
 
 def validate_runtime_config(config: AppConfig = CONFIG) -> None:
@@ -73,12 +72,10 @@ def validate_runtime_config(config: AppConfig = CONFIG) -> None:
         )
 
 
-
 def normalize_year(value: str) -> str:
     if not value:
         return ""
     return value.split(".", 1)[0].strip()
-
 
 
 def load_watched_csv(csv_path: Path) -> pd.DataFrame:
@@ -106,12 +103,11 @@ def load_watched_csv(csv_path: Path) -> pd.DataFrame:
     return df
 
 
-
 def load_cache_state(
     options: PipelineOptions,
     config: AppConfig,
     logger: LoggerLike,
-) -> tuple[pd.DataFrame, dict[tuple[str, str], str]]:
+) -> tuple[pd.DataFrame, dict[tuple[str, str], CacheEntry]]:
     if options.clear_cache:
         removed = limpar_cache(config.cache_path)
         logger.info("Cache fisico removido: %s", "sim" if removed else "nao havia arquivo")
@@ -123,48 +119,79 @@ def load_cache_state(
     return carregar_cache(config.cache_path, ttl_days=config.cache_ttl_days)
 
 
+def details_to_cache_entry(movie: MovieRecord, details: MovieDetails | None) -> CacheEntry:
+    if details is None:
+        return CacheEntry(name=movie.name, year=movie.year, countries=miss_sentinel())
+    return CacheEntry(
+        name=movie.name,
+        year=movie.year,
+        countries=join_list(details.countries) or miss_sentinel(),
+        tmdb_id=str(details.tmdb_id),
+        genres=join_list(details.genres),
+        directors=join_list(details.directors),
+        cast=join_list(details.cast),
+        runtime=str(details.runtime) if details.runtime else "",
+        language=details.original_language,
+        poster=details.poster_path,
+        vote_average=f"{details.vote_average:.1f}" if details.vote_average is not None else "",
+        details_version=DETAILS_VERSION,
+    )
+
+
+def is_cache_hit(entry: CacheEntry | None) -> bool:
+    """Uma entrada vale como hit se ja tem os detalhes atuais ou se e um 'nao encontrado' conhecido."""
+    if entry is None:
+        return False
+    return entry.has_details or cache_miss(entry.countries)
+
 
 def enrich_movies_with_countries(
     df: pd.DataFrame,
-    cache_dict: dict[tuple[str, str], str],
+    cache_dict: dict[tuple[str, str], CacheEntry],
     *,
     tmdb_api_key: str,
     logger: LoggerLike,
     sleep_fn: SleepFn,
-    buscar_paises_fn: CountryLookupFn = buscar_paises,
+    buscar_detalhes_fn: DetailsLookupFn = buscar_detalhes,
 ) -> tuple[list[dict[str, str]], dict[str, list[str]], set[str], ExecutionSummary]:
+    """Consulta a TMDB (ou o cache) para cada filme e agrega os filmes por pais de producao."""
     aggregation = CountryAggregation(new_cache_entries=[], movies_by_country={}, distinct_countries=set())
     summary = ExecutionSummary()
 
     for row in tqdm(df.itertuples(index=False), total=len(df)):
         movie = MovieRecord.from_row(row)
         chave = movie.cache_key
+        cached = cache_dict.get(chave)
 
-        if chave in cache_dict:
-            paises_str = cache_dict[chave]
+        if is_cache_hit(cached):
+            assert cached is not None
+            paises_str = cached.countries
             summary.cache_hits += 1
         else:
             summary.api_requests += 1
+            if cached is not None:
+                summary.upgraded_entries += 1
             try:
-                paises = buscar_paises_fn(movie.name, movie.year, tmdb_api_key)
+                details = buscar_detalhes_fn(movie.name, movie.year, tmdb_api_key)
             except TMDBTemporaryError as exc:
                 summary.temporary_failures += 1
                 logger.warning("   Falha temporaria ao consultar TMDB para '%s' (%s): %s", movie.name, movie.year or "?", exc)
-                continue
-
-            paises_str = "|".join(paises) if paises else miss_sentinel()
-            cache_dict[chave] = paises_str
-            aggregation.new_cache_entries.append(CacheEntry(name=movie.name, year=movie.year, countries=paises_str))
-            sleep_fn(TMDB_RATE_LIMIT_SECONDS)
+                if cached is not None:
+                    paises_str = cached.countries
+                else:
+                    continue
+            else:
+                entry = details_to_cache_entry(movie, details)
+                paises_str = entry.countries
+                cache_dict[chave] = entry
+                aggregation.new_cache_entries.append(entry)
+                sleep_fn(TMDB_RATE_LIMIT_SECONDS)
 
         if cache_miss(paises_str) or not paises_str:
             summary.without_country += 1
             continue
 
-        for pais in paises_str.split("|"):
-            country_name = pais.strip()
-            if not country_name:
-                continue
+        for country_name in split_list(paises_str):
             aggregation.distinct_countries.add(country_name)
             aggregation.movies_by_country.setdefault(country_name, []).append(movie.name)
 
@@ -176,26 +203,31 @@ def enrich_movies_with_countries(
     )
 
 
-
 def generate_map_artifact(
     filmes_por_pais: dict[str, list[str]],
     logger: LoggerLike,
     config: AppConfig = CONFIG,
 ) -> None:
     logger.info("\nGerando mapa...")
-    gerar_mapa({pais: len(filmes) for pais, filmes in filmes_por_pais.items()}, str(config.output_html))
-
+    gerar_mapa(filmes_por_pais, str(config.output_html))
 
 
 def generate_stats_artifact(logger: LoggerLike, config: AppConfig = CONFIG) -> None:
     logger.info("\nGerando stats.json...")
     ratings_path = config.ratings_path if config.ratings_path.exists() else None
+    diary_path = config.diary_path if config.diary_path.exists() else None
+    cache_path = config.cache_path if config.cache_path.exists() else None
     if ratings_path:
         logger.info("   ratings.csv encontrado, incluindo avaliacoes...")
     else:
         logger.info("   ratings.csv nao encontrado, gerando stats sem avaliacoes...")
-    gerar_stats(config.csv_path, config.stats_json, ratings_path)
-
+    if diary_path:
+        logger.info("   diary.csv encontrado, usando datas reais de visualizacao e reassistidos...")
+    else:
+        logger.info("   diary.csv nao encontrado, usando a data de registro do watched.csv...")
+    if cache_path:
+        logger.info("   cache da TMDB encontrado, incluindo generos, diretores, elenco e duracao...")
+    gerar_stats(config.csv_path, config.stats_json, ratings_path, diary_path=diary_path, cache_path=cache_path)
 
 
 def generate_data_artifacts(
@@ -206,6 +238,21 @@ def generate_data_artifacts(
     config: AppConfig = CONFIG,
 ) -> DataArtifacts:
     ensure_output_dirs(config)
+
+    if options.stats_only:
+        # stats.json nao depende da TMDB: usa apenas os CSVs e o cache local, se existir.
+        logger.info("Carregando watched.csv...")
+        df = load_watched_csv(config.csv_path)
+        logger.info("   %s filmes encontrados.", len(df))
+        generate_stats_artifact(logger, config)
+        return DataArtifacts(
+            summary=ExecutionSummary(),
+            total_movies=len(df),
+            distinct_countries=0,
+            stats_generated=True,
+            map_generated=False,
+        )
+
     validate_runtime_config(config)
 
     logger.info("Carregando watched.csv...")
@@ -228,12 +275,12 @@ def generate_data_artifacts(
     salvar_cache(cache_df, novos_registros, config.cache_path)
     logger.info("\n   %s paises distintos encontrados.", len(paises_distintos))
 
-    map_generated = False
-    stats_generated = False
+    if summary.upgraded_entries:
+        logger.info("   %s entradas antigas do cache foram atualizadas com detalhes completos.", summary.upgraded_entries)
 
-    if not options.stats_only:
-        generate_map_artifact(filmes_por_pais, logger, config)
-        map_generated = True
+    generate_map_artifact(filmes_por_pais, logger, config)
+    map_generated = True
+    stats_generated = False
 
     if not options.map_only:
         generate_stats_artifact(logger, config)

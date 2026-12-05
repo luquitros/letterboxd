@@ -1,29 +1,14 @@
-﻿import importlib
+import importlib
 from unittest.mock import patch
 
 import pandas as pd
 import pytest
 
-from letterboxd.config import AppConfig
 from letterboxd.main import enrich_movies_with_countries, load_watched_csv, parse_args, run_pipeline
+from letterboxd.models import CacheEntry
 from letterboxd.pipeline import DataArtifacts, ExecutionSummary, PipelineOptions, generate_data_artifacts
-from letterboxd.tmdb import TMDBTemporaryError
-
-
-def _stub_config(tmp_dir) -> AppConfig:
-    return AppConfig(
-        base_dir=tmp_dir,
-        data_dir=tmp_dir / "data",
-        docs_dir=tmp_dir / "docs",
-        tmdb_api_key="fake-key",
-        cache_ttl_days=0,
-        csv_path=tmp_dir / "data" / "watched.csv",
-        ratings_path=tmp_dir / "data" / "ratings.csv",
-        cache_path=tmp_dir / "data" / "tmdb_cache.csv",
-        output_html=tmp_dir / "docs" / "mapa_cinema.html",
-        stats_json=tmp_dir / "docs" / "stats.json",
-    )
-
+from letterboxd.pipeline import enrich_movies_with_countries as pipeline_enrich
+from letterboxd.tmdb import MovieDetails, TMDBTemporaryError
 
 
 def test_parse_args_no_open():
@@ -75,11 +60,11 @@ def test_load_watched_csv_valida_colunas(workspace_tmp_path):
 
 
 @patch("letterboxd.main.time.sleep")
-@patch("letterboxd.main.buscar_paises", side_effect=TMDBTemporaryError("timeout"))
-def test_enrich_movies_nao_cacheia_falha_temporaria(mock_buscar, mock_sleep, workspace_tmp_path):
+@patch("letterboxd.main.buscar_detalhes", side_effect=TMDBTemporaryError("timeout"))
+def test_enrich_movies_nao_cacheia_falha_temporaria(mock_buscar, mock_sleep, workspace_tmp_path, make_config):
     df = pd.DataFrame([{"Name": "Akira", "Year": "1988"}])
     cache = {}
-    config = _stub_config(workspace_tmp_path)
+    config = make_config(workspace_tmp_path)
 
     novos_registros, filmes_por_pais, paises_distintos, summary = enrich_movies_with_countries(df, cache, config=config)
 
@@ -93,12 +78,12 @@ def test_enrich_movies_nao_cacheia_falha_temporaria(mock_buscar, mock_sleep, wor
 
 
 
-def test_generate_data_artifacts_separa_dados_da_renderizacao(monkeypatch, workspace_tmp_path):
+def test_generate_data_artifacts_separa_dados_da_renderizacao(monkeypatch, workspace_tmp_path, make_config):
     df = pd.DataFrame([{"Name": "Akira", "Year": "1988"}])
-    cache_df = pd.DataFrame(columns=["Name", "Year", "Countries", "FetchedAt"])
+    cache_df = pd.DataFrame(columns=["Name", "Year", "Countries", "FetchedAt"])  # formato antigo continua aceito
     summary = ExecutionSummary(cache_hits=1)
     calls: list[str] = []
-    config = _stub_config(workspace_tmp_path)
+    config = make_config(workspace_tmp_path)
 
     monkeypatch.setattr("letterboxd.pipeline.validate_runtime_config", lambda _config: calls.append("validate"))
     monkeypatch.setattr("letterboxd.pipeline.ensure_output_dirs", lambda _config: calls.append("dirs"))
@@ -127,8 +112,8 @@ def test_generate_data_artifacts_separa_dados_da_renderizacao(monkeypatch, works
 
 
 
-def test_generate_data_artifacts_limpa_cache_quando_pedido(monkeypatch, workspace_tmp_path):
-    config = _stub_config(workspace_tmp_path)
+def test_generate_data_artifacts_limpa_cache_quando_pedido(monkeypatch, workspace_tmp_path, make_config):
+    config = make_config(workspace_tmp_path)
     logger = type("LoggerStub", (), {"info": lambda *args, **kwargs: None})()
     calls: list[str] = []
 
@@ -172,3 +157,76 @@ def test_run_pipeline_renderiza_site_so_quando_stats_existe(monkeypatch):
     run_pipeline(PipelineOptions(map_only=True))
 
     assert calls == ["summary"]
+
+
+
+class _LoggerStub:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    def info(self, msg: str, *args: object) -> None:
+        self.messages.append(msg % args if args else msg)
+
+    def warning(self, msg: str, *args: object) -> None:
+        self.messages.append(msg % args if args else msg)
+
+
+def test_stats_only_nao_usa_tmdb_nem_exige_chave(monkeypatch, workspace_tmp_path, make_config):
+    config = make_config(workspace_tmp_path, tmdb_api_key="")
+    config.data_dir.mkdir(parents=True)
+    config.csv_path.write_text("Date,Name,Year\n2023-01-10,Akira,1988\n", encoding="utf-8")
+
+    def falhar(*_args, **_kwargs):
+        raise AssertionError("TMDB nao deveria ser consultada em --stats-only")
+
+    monkeypatch.setattr("letterboxd.pipeline.enrich_movies_with_countries", falhar)
+
+    artifacts = generate_data_artifacts(
+        PipelineOptions(stats_only=True), logger=_LoggerStub(), sleep_fn=lambda _s: None, config=config
+    )
+
+    assert artifacts.stats_generated is True
+    assert artifacts.map_generated is False
+    assert config.stats_json.exists()
+
+
+def test_enrich_grava_detalhes_e_atualiza_entradas_antigas():
+    df = pd.DataFrame([{"Name": "Akira", "Year": "1988"}, {"Name": "Alien", "Year": "1979"}])
+    cache = {
+        ("Akira", "1988"): CacheEntry(name="Akira", year="1988", countries="Japan"),  # cache antigo, sem detalhes
+        ("Alien", "1979"): CacheEntry(name="Alien", year="1979", countries="__NOT_FOUND__"),
+    }
+    calls: list[str] = []
+
+    def fake_detalhes(name: str, year: str, _key: str) -> MovieDetails:
+        calls.append(name)
+        return MovieDetails(tmdb_id=149, countries=["Japan"], genres=["Animation"], directors=["Katsuhiro Otomo"], runtime=124)
+
+    novos, por_pais, paises, summary = pipeline_enrich(
+        df, cache, tmdb_api_key="k", logger=_LoggerStub(), sleep_fn=lambda _s: None, buscar_detalhes_fn=fake_detalhes
+    )
+
+    assert calls == ["Akira"]  # "nao encontrado" conhecido nao e consultado de novo
+    assert summary.upgraded_entries == 1
+    assert summary.cache_hits == 1
+    assert novos[0]["Directors"] == "Katsuhiro Otomo"
+    assert novos[0]["DetailsVersion"] == "2"
+    assert cache[("Akira", "1988")].has_details is True
+    assert por_pais == {"Japan": ["Akira"]}
+    assert paises == {"Japan"}
+
+
+def test_enrich_mantem_paises_antigos_quando_tmdb_falha_no_upgrade():
+    df = pd.DataFrame([{"Name": "Akira", "Year": "1988"}])
+    cache = {("Akira", "1988"): CacheEntry(name="Akira", year="1988", countries="Japan")}
+
+    def falha(*_args):
+        raise TMDBTemporaryError("timeout")
+
+    novos, por_pais, _paises, summary = pipeline_enrich(
+        df, cache, tmdb_api_key="k", logger=_LoggerStub(), sleep_fn=lambda _s: None, buscar_detalhes_fn=falha
+    )
+
+    assert novos == []
+    assert por_pais == {"Japan": ["Akira"]}
+    assert summary.temporary_failures == 1

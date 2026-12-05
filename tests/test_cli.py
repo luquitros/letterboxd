@@ -1,4 +1,4 @@
-﻿from letterboxd.build_data import main as build_data_main
+from letterboxd.build_data import main as build_data_main
 from letterboxd.build_site import main as build_site_main
 from letterboxd.pipeline import DataArtifacts, ExecutionSummary
 

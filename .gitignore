@@ -8,3 +8,10 @@ venv/
 data/
 *.csv
 
+*.egg-info/
+build/
+dist/
+.coverage
+.test-workspace/
+.mypy_cache/
+.ruff_cache/

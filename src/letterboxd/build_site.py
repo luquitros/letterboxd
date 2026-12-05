@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 
 from .config import CONFIG
 from .main import configure_logging, log_user_error, open_dashboard, render_site

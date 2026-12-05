@@ -1,0 +1,314 @@
+"""Estatisticas derivadas dos detalhes da TMDB guardados no cache local.
+
+Tudo aqui e offline: le apenas o cache gerado pelo pipeline, entao pode rodar
+em `--stats-only` (e no GitHub Actions) sem chave da TMDB.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass
+from typing import Any
+
+import pandas as pd
+import pycountry
+
+from .cache import cache_miss
+from .models import CacheEntry, CacheKey, split_list
+
+POSTER_BASE_URL = "https://image.tmdb.org/t/p/w185"
+TOP_PEOPLE = 15
+TOP_LANGUAGES = 12
+TOP_COUNTRIES = 15
+TOP_DIFF = 8
+
+GENRES_PT = {
+    "Action": "Ação",
+    "Adventure": "Aventura",
+    "Animation": "Animação",
+    "Comedy": "Comédia",
+    "Crime": "Crime",
+    "Documentary": "Documentário",
+    "Drama": "Drama",
+    "Family": "Família",
+    "Fantasy": "Fantasia",
+    "History": "História",
+    "Horror": "Terror",
+    "Music": "Música",
+    "Mystery": "Mistério",
+    "Romance": "Romance",
+    "Science Fiction": "Ficção científica",
+    "TV Movie": "Filme de TV",
+    "Thriller": "Thriller",
+    "War": "Guerra",
+    "Western": "Faroeste",
+}
+
+LANGUAGES_PT = {
+    "en": "Inglês",
+    "pt": "Português",
+    "fr": "Francês",
+    "es": "Espanhol",
+    "it": "Italiano",
+    "de": "Alemão",
+    "ja": "Japonês",
+    "ko": "Coreano",
+    "zh": "Chinês",
+    "cn": "Cantonês",
+    "ru": "Russo",
+    "sv": "Sueco",
+    "da": "Dinamarquês",
+    "no": "Norueguês",
+    "fi": "Finlandês",
+    "nl": "Holandês",
+    "pl": "Polonês",
+    "cs": "Tcheco",
+    "hu": "Húngaro",
+    "ro": "Romeno",
+    "el": "Grego",
+    "tr": "Turco",
+    "fa": "Persa",
+    "ar": "Árabe",
+    "he": "Hebraico",
+    "hi": "Hindi",
+    "th": "Tailandês",
+    "id": "Indonésio",
+    "uk": "Ucraniano",
+    "sr": "Sérvio",
+    "xx": "Sem diálogo",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class FilmInfo:
+    name: str
+    year: str
+    entry: CacheEntry
+    rating: float | None
+
+
+def translate_genre(name: str) -> str:
+    return GENRES_PT.get(name, name)
+
+
+def language_name(code: str) -> str:
+    if not code:
+        return "Desconhecido"
+    if code in LANGUAGES_PT:
+        return LANGUAGES_PT[code]
+    language = pycountry.languages.get(alpha_2=code)
+    return str(language.name) if language is not None else code
+
+
+def poster_url(poster_path: str) -> str:
+    return f"{POSTER_BASE_URL}{poster_path}" if poster_path else ""
+
+
+def normalize_key(name: object, year: object) -> CacheKey:
+    raw_year = str(year or "").split(".", 1)[0].strip()
+    return str(name or "").strip(), raw_year
+
+
+def build_rating_lookup(ratings_df: pd.DataFrame | None) -> dict[CacheKey, float]:
+    if ratings_df is None or ratings_df.empty:
+        return {}
+    lookup: dict[CacheKey, float] = {}
+    for row in ratings_df.itertuples(index=False):
+        rating = getattr(row, "Rating", None)
+        if rating is None or pd.isna(rating):
+            continue
+        lookup[normalize_key(getattr(row, "Name", ""), getattr(row, "Year", ""))] = float(rating)
+    return lookup
+
+
+def _collect_films(
+    watched_df: pd.DataFrame,
+    cache: Mapping[CacheKey, CacheEntry],
+    ratings: Mapping[CacheKey, float],
+) -> list[FilmInfo]:
+    films: list[FilmInfo] = []
+    seen: set[CacheKey] = set()
+    for row in watched_df.itertuples(index=False):
+        key = normalize_key(getattr(row, "Name", ""), getattr(row, "Year", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        entry = cache.get(key)
+        if entry is None or not entry.has_details or (cache_miss(entry.countries) and not entry.tmdb_id):
+            continue
+        films.append(FilmInfo(name=key[0], year=key[1], entry=entry, rating=ratings.get(key)))
+    return films
+
+
+def _ranked_people(films: Iterable[FilmInfo], field_name: str, limit: int) -> list[dict[str, Any]]:
+    counts: Counter[str] = Counter()
+    ratings: defaultdict[str, list[float]] = defaultdict(list)
+    for film in films:
+        for person in split_list(getattr(film.entry, field_name)):
+            counts[person] += 1
+            if film.rating is not None:
+                ratings[person].append(film.rating)
+
+    def sort_key(item: tuple[str, int]) -> tuple[int, float, str]:
+        name, count = item
+        rated = ratings.get(name, [])
+        avg = sum(rated) / len(rated) if rated else 0.0
+        return -count, -avg, name
+
+    ranked = sorted(counts.items(), key=sort_key)[:limit]
+    result = []
+    for name, count in ranked:
+        rated = ratings.get(name, [])
+        result.append(
+            {
+                "name": name,
+                "count": count,
+                "avg_rating": round(sum(rated) / len(rated), 2) if rated else None,
+                "rated": len(rated),
+            }
+        )
+    return result
+
+
+def _genres(films: list[FilmInfo]) -> list[dict[str, Any]]:
+    counts: Counter[str] = Counter()
+    ratings: defaultdict[str, list[float]] = defaultdict(list)
+    for film in films:
+        for genre in split_list(film.entry.genres):
+            translated = translate_genre(genre)
+            counts[translated] += 1
+            if film.rating is not None:
+                ratings[translated].append(film.rating)
+    return [
+        {
+            "name": name,
+            "count": count,
+            "share": round(count / len(films), 3) if films else 0.0,
+            "avg_rating": round(sum(ratings[name]) / len(ratings[name]), 2) if ratings.get(name) else None,
+        }
+        for name, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+
+
+def _languages(films: list[FilmInfo]) -> list[dict[str, Any]]:
+    counts = Counter(film.entry.language for film in films if film.entry.language)
+    return [
+        {"code": code, "name": language_name(code), "count": count}
+        for code, count in counts.most_common(TOP_LANGUAGES)
+    ]
+
+
+def _countries(films: list[FilmInfo]) -> list[dict[str, Any]]:
+    counts: Counter[str] = Counter()
+    for film in films:
+        if cache_miss(film.entry.countries):
+            continue
+        counts.update(split_list(film.entry.countries))
+    return [{"name": name, "count": count} for name, count in counts.most_common(TOP_COUNTRIES)]
+
+
+def _parse_runtime(value: str) -> int | None:
+    try:
+        runtime = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    return runtime if runtime > 0 else None
+
+
+def _runtime(films: list[FilmInfo]) -> dict[str, Any] | None:
+    timed = [(film, runtime) for film in films if (runtime := _parse_runtime(film.entry.runtime)) is not None]
+    if not timed:
+        return None
+    total = sum(runtime for _, runtime in timed)
+    longest_film, longest = max(timed, key=lambda item: item[1])
+    shortest_film, shortest = min(timed, key=lambda item: item[1])
+    return {
+        "films": len(timed),
+        "total_minutes": total,
+        "total_hours": round(total / 60, 1),
+        "total_days": round(total / 60 / 24, 1),
+        "avg_minutes": round(total / len(timed)),
+        "longest": {"name": longest_film.name, "year": longest_film.year, "minutes": longest},
+        "shortest": {"name": shortest_film.name, "year": shortest_film.year, "minutes": shortest},
+    }
+
+
+def _parse_vote(value: str) -> float | None:
+    try:
+        vote = float(value)
+    except (TypeError, ValueError):
+        return None
+    return vote if vote > 0 else None
+
+
+@dataclass(frozen=True, slots=True)
+class RatingComparison:
+    name: str
+    year: str
+    poster: str
+    rating: float
+    tmdb: float
+    diff: float
+
+
+def _rating_vs_tmdb(films: list[FilmInfo]) -> dict[str, Any] | None:
+    pairs: list[RatingComparison] = []
+    for film in films:
+        vote = _parse_vote(film.entry.vote_average)
+        if film.rating is None or vote is None:
+            continue
+        tmdb_stars = round(vote / 2, 2)
+        pairs.append(
+            RatingComparison(
+                name=film.name,
+                year=film.year,
+                poster=poster_url(film.entry.poster),
+                rating=film.rating,
+                tmdb=tmdb_stars,
+                diff=round(film.rating - tmdb_stars, 2),
+            )
+        )
+    if not pairs:
+        return None
+
+    pairs.sort(key=lambda item: item.diff)
+    generous = [item for item in reversed(pairs) if item.diff > 0][:TOP_DIFF]
+    harsh = [item for item in pairs if item.diff < 0][:TOP_DIFF]
+    count = len(pairs)
+    return {
+        "compared": count,
+        "avg_diff": round(sum(item.diff for item in pairs) / count, 2),
+        "your_avg": round(sum(item.rating for item in pairs) / count, 2),
+        "tmdb_avg": round(sum(item.tmdb for item in pairs) / count, 2),
+        "more_generous": [asdict(item) for item in generous],
+        "harsher": [asdict(item) for item in harsh],
+    }
+
+
+def build_tmdb_summary(
+    watched_df: pd.DataFrame,
+    cache: Mapping[CacheKey, CacheEntry],
+    ratings_df: pd.DataFrame | None = None,
+) -> dict[str, Any] | None:
+    """Monta a secao `tmdb` do stats.json. Retorna None quando o cache nao tem detalhes."""
+    ratings = build_rating_lookup(ratings_df)
+    films = _collect_films(watched_df, cache, ratings)
+    if not films:
+        return None
+
+    unique_total = len({normalize_key(n, y) for n, y in zip(watched_df["Name"], watched_df["Year"], strict=False)})
+    return {
+        "coverage": {"matched": len(films), "total": unique_total},
+        "genres": _genres(films),
+        "directors": _ranked_people(films, "directors", TOP_PEOPLE),
+        "actors": _ranked_people(films, "cast", TOP_PEOPLE),
+        "languages": _languages(films),
+        "countries": _countries(films),
+        "runtime": _runtime(films),
+        "rating_vs_tmdb": _rating_vs_tmdb(films),
+    }
+
+
+def build_poster_lookup(cache: Mapping[CacheKey, CacheEntry]) -> dict[CacheKey, str]:
+    return {key: poster_url(entry.poster) for key, entry in cache.items() if entry.poster}

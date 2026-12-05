@@ -8,7 +8,7 @@ def test_carregar_cache_existente(cache_csv):
     df, cache = carregar_cache(cache_csv)
     assert len(df) == 2
     assert ("The Godfather", "1972") in cache
-    assert cache[("Akira", "1988")] == "Japan"
+    assert cache[("Akira", "1988")].countries == "Japan"
 
 
 def test_carregar_cache_inexistente(workspace_tmp_path):
@@ -73,7 +73,7 @@ def test_salvar_cache_deduplica_e_prioriza_registro_recente(cache_csv, workspace
     df2, cache = carregar_cache(out)
 
     assert len(df2) == 3
-    assert cache[("Akira", "1988")] == "Japan|United States of America"
+    assert cache[("Akira", "1988")].countries == "Japan|United States of America"
 
 
 def test_salvar_cache_escrita_atomica_sem_arquivos_temporarios(cache_csv, workspace_tmp_path):
@@ -107,3 +107,16 @@ def test_limpar_cache_falha_de_permissao(cache_csv, monkeypatch):
 
     assert limpar_cache(cache_csv) is False
     assert cache_csv.exists()
+
+
+def test_carregar_cache_le_detalhes(detailed_cache_csv):
+    _, cache = carregar_cache(detailed_cache_csv)
+    akira = cache[("Akira", "1988")]
+    assert akira.has_details is True
+    assert akira.directors == "Katsuhiro Otomo"
+    assert akira.runtime == "124"
+
+
+def test_cache_antigo_nao_tem_detalhes(cache_csv):
+    _, cache = carregar_cache(cache_csv)
+    assert cache[("Akira", "1988")].has_details is False
