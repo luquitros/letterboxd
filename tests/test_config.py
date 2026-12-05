@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 
 from letterboxd.config import AppConfig, load_config
 
@@ -18,6 +18,7 @@ def test_load_config_resolve_dirs_relativos(monkeypatch):
     assert config.docs_dir.name == "custom-docs"
     assert config.csv_path == config.data_dir / "watched.csv"
     assert config.ratings_path == config.data_dir / "ratings.csv"
+    assert config.diary_path == config.data_dir / "diary.csv"
     assert config.stats_json == config.docs_dir / "stats.json"
 
 

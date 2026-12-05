@@ -1,7 +1,8 @@
-﻿import argparse
+import argparse
 import logging
 import socket
 import subprocess
+import sys
 import time
 import webbrowser
 
@@ -9,9 +10,10 @@ import pandas as pd
 
 from . import pipeline
 from .config import CONFIG, AppConfig
+from .models import CacheEntry
 from .pipeline import ExecutionSummary, PipelineOptions
 from .site_renderer import render_docs_pages
-from .tmdb import buscar_paises
+from .tmdb import buscar_detalhes
 
 logger = logging.getLogger(__name__)
 load_watched_csv = pipeline.load_watched_csv
@@ -52,7 +54,7 @@ def configure_logging() -> None:
 
 def enrich_movies_with_countries(
     df: pd.DataFrame,
-    cache_dict: dict[tuple[str, str], str],
+    cache_dict: dict[tuple[str, str], CacheEntry],
     *,
     config: AppConfig = CONFIG,
 ) -> tuple[list[dict[str, str]], dict[str, list[str]], set[str], ExecutionSummary]:
@@ -62,7 +64,7 @@ def enrich_movies_with_countries(
         tmdb_api_key=config.tmdb_api_key,
         logger=logger,
         sleep_fn=time.sleep,
-        buscar_paises_fn=buscar_paises,
+        buscar_detalhes_fn=buscar_detalhes,
     )
 
 
@@ -84,7 +86,7 @@ def open_dashboard(*, config: AppConfig = CONFIG) -> None:
         port = _get_free_port()
         creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         subprocess.Popen(
-            ["python", "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+            [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
             cwd=str(config.docs_dir),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -106,13 +108,18 @@ def render_site(*, config: AppConfig = CONFIG) -> None:
 
 
 
-def log_summary(summary: ExecutionSummary, total_movies: int, distinct_countries: int) -> None:
+def log_summary(summary: ExecutionSummary, total_movies: int, distinct_countries: int, *, tmdb_used: bool = True) -> None:
     logger.info("\nResumo da execucao:")
     logger.info("   Filmes processados: %s", total_movies)
+    if not tmdb_used:
+        logger.info("   TMDB nao consultada (--stats-only usa apenas os CSVs e o cache local).")
+        return
     logger.info("   Cache hits: %s", summary.cache_hits)
     logger.info("   Consultas TMDB: %s", summary.api_requests)
     logger.info("   Falhas temporarias TMDB: %s", summary.temporary_failures)
     logger.info("   Filmes sem pais: %s", summary.without_country)
+    if summary.upgraded_entries:
+        logger.info("   Entradas de cache atualizadas: %s", summary.upgraded_entries)
     logger.info("   Paises distintos encontrados: %s", distinct_countries)
 
 
@@ -123,7 +130,7 @@ def log_user_error(exc: Exception) -> None:
         logger.error("   %s", line)
 
     logger.error("\nDicas rapidas:")
-    logger.error("   1. Confira o arquivo data/watched.csv")
+    logger.error("   1. Confira o arquivo data/watched.csv (e, opcionalmente, ratings.csv e diary.csv)")
     logger.error("   2. Confira o arquivo .env com TMDB_API_KEY")
     logger.error("   3. Veja exemplos no README.md")
 
@@ -135,8 +142,8 @@ def run_pipeline(options: PipelineOptions, *, config: AppConfig = CONFIG) -> Exe
     if artifacts.stats_generated:
         render_site(config=config)
 
-    log_summary(artifacts.summary, artifacts.total_movies, artifacts.distinct_countries)
-    logger.info("\nTudo gerado em docs/")
+    log_summary(artifacts.summary, artifacts.total_movies, artifacts.distinct_countries, tmdb_used=artifacts.map_generated)
+    logger.info("\nTudo gerado em %s", config.docs_dir)
     if not options.no_open and not options.map_only:
         open_dashboard(config=config)
 

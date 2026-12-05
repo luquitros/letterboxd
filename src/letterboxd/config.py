@@ -1,4 +1,4 @@
-﻿import os
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +12,7 @@ class AppConfig:
     cache_ttl_days: int
     csv_path: Path
     ratings_path: Path
+    diary_path: Path
     cache_path: Path
     output_html: Path
     stats_json: Path
@@ -74,6 +75,7 @@ def load_config() -> AppConfig:
         cache_ttl_days=cache_ttl_days,
         csv_path=data_dir / "watched.csv",
         ratings_path=data_dir / "ratings.csv",
+        diary_path=data_dir / "diary.csv",
         cache_path=data_dir / "tmdb_cache.csv",
         output_html=docs_dir / "mapa_cinema.html",
         stats_json=docs_dir / "stats.json",
@@ -89,3 +91,4 @@ CACHE_PATH = CONFIG.cache_path
 OUTPUT_HTML = CONFIG.output_html
 STATS_JSON = CONFIG.stats_json
 RATINGS_PATH = CONFIG.ratings_path
+DIARY_PATH = CONFIG.diary_path

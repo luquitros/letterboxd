@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
@@ -184,7 +184,7 @@ loadStats().then(s => {
   animateCount(document.getElementById('sAnos'), s.active_years);
   animateCount(document.getElementById('sMedia'), s.avg_per_year);
   animateCount(document.getElementById('sRecorde'), s.top_day.count);
-  const bestYear = Object.entries(s.by_year).sort((a, b) => b[1] - a[1])[0][0];
+  const bestYear = (Object.entries(s.by_year || {}).sort((a, b) => b[1] - a[1])[0] || ['—'])[0];
   document.getElementById('sAnoAtivo').textContent = bestYear;
 }).catch(() => {});
 </script>

@@ -1,28 +1,40 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
+from .cache import carregar_cache
+from .insights import build_poster_lookup, build_tmdb_summary, normalize_key
+from .models import CacheEntry, CacheKey
+
 logger = logging.getLogger(__name__)
-STATS_SCHEMA_VERSION = 2
+STATS_SCHEMA_VERSION = 3
+
+# Dias com pelo menos esta quantidade de registros sao tratados como provavel
+# importacao em massa (ex.: marcar o historico inteiro como assistido de uma vez).
+BULK_DAY_THRESHOLD = 20
+MIN_RELEASE_YEAR = 1870
+MAX_RELEASE_YEAR = 2100
 
 
 @dataclass(frozen=True, slots=True)
 class TopDay:
     date: str
     count: int
+    iso: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class RatedMovie:
     name: str
     year: str
+    poster: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +56,9 @@ class SourceFiles:
     watched_csv: str
     ratings_csv: str | None
     ratings_included: bool
+    diary_csv: str | None = None
+    diary_included: bool = False
+    tmdb_cache_included: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +75,11 @@ class StatsPayload:
     heatmap: dict[str, int]
     ratings: RatingsSummary | None
     source_files: SourceFiles
+    date_source: str = "watched"
+    viewings: int = 0
+    rewatches: int = 0
+    bulk_days: list[TopDay] = field(default_factory=list)
+    tmdb: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -75,83 +95,191 @@ class StatsPayload:
             "heatmap": self.heatmap,
             "ratings": self.ratings.to_dict() if self.ratings else None,
             "source_files": asdict(self.source_files),
+            "date_source": self.date_source,
+            "viewings": self.viewings,
+            "rewatches": self.rewatches,
+            "bulk_days": [asdict(day) for day in self.bulk_days],
+            "tmdb": self.tmdb,
         }
 
 
-
-def _build_ratings_summary(ratings_path: Path) -> RatingsSummary:
+def _load_ratings(ratings_path: Path) -> pd.DataFrame:
     ratings_df = pd.read_csv(ratings_path, dtype=str).fillna("")
+    for column in ("Name", "Year", "Rating", "Date"):
+        if column not in ratings_df.columns:
+            ratings_df[column] = ""
     ratings_df["Rating"] = pd.to_numeric(ratings_df["Rating"], errors="coerce")
     ratings_df["Date"] = pd.to_datetime(ratings_df["Date"], errors="coerce")
-    ratings_df = ratings_df.dropna(subset=["Rating", "Date"])
+    return ratings_df.dropna(subset=["Rating", "Date"]).copy()
+
+
+def _build_ratings_summary(ratings_df: pd.DataFrame, posters: dict[CacheKey, str] | None = None) -> RatingsSummary | None:
+    if ratings_df.empty:
+        return None
+
+    posters = posters or {}
+    ratings_df = ratings_df.copy()
     ratings_df["year"] = ratings_df["Date"].dt.year
 
     distribution = ratings_df["Rating"].value_counts().sort_index()
     average_by_year = ratings_df.groupby("year")["Rating"].mean().round(2)
-    top_rated = ratings_df[ratings_df["Rating"] == 5.0][["Name", "Year"]].head(20)
+    top_rated = ratings_df[ratings_df["Rating"] == 5.0][["Name", "Year"]]
+
+    nota_maxima = []
+    for _, row in top_rated.iterrows():
+        key = normalize_key(row["Name"], row["Year"])
+        nota_maxima.append(RatedMovie(name=key[0], year=key[1], poster=posters.get(key, "")))
 
     summary = RatingsSummary(
         total_avaliados=len(ratings_df),
         media_geral=round(float(ratings_df["Rating"].mean()), 2),
         distribuicao={str(k): int(v) for k, v in distribution.items()},
         media_por_ano={str(k): float(v) for k, v in average_by_year.items()},
-        nota_maxima=[RatedMovie(name=str(row["Name"]), year=str(row["Year"])) for _, row in top_rated.iterrows()],
+        nota_maxima=nota_maxima,
     )
     logger.info("   %s avaliacoes processadas, media %s", summary.total_avaliados, summary.media_geral)
     return summary
 
 
+def _decade_counts(years: pd.Series) -> dict[str, int]:
+    numeric = pd.to_numeric(years.astype(str).str.slice(0, 4), errors="coerce")
+    valid = numeric[(numeric >= MIN_RELEASE_YEAR) & (numeric <= MAX_RELEASE_YEAR)].astype(int)
+    decades = (valid // 10 * 10).astype(str) + "s"
+    return {str(k): int(v) for k, v in decades.value_counts().sort_index().items()}
 
-def gerar_stats(csv_path: Path, output_path: Path, ratings_path: Path | None = None) -> StatsPayload:
-    """Le watched.csv (e opcionalmente ratings.csv) e gera stats.json."""
 
-    df = pd.read_csv(csv_path, dtype=str).fillna("")
-    df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
-    df = df.dropna(subset=["Date"])
-    df["year_watched"] = df["Date"].dt.year
-    df["month"] = df["Date"].dt.to_period("M").astype(str)
-    df["decade"] = df["Year"].str[:3].fillna("?") + "0s"
+def _load_diary(diary_path: Path) -> pd.DataFrame | None:
+    """Le diary.csv e retorna uma linha por visualizacao (com a data real em `Date`)."""
+    diary = pd.read_csv(diary_path, dtype=str).fillna("")
+    date_column = "Watched Date" if "Watched Date" in diary.columns else "Date"
+    if date_column not in diary.columns:
+        logger.warning("   diary.csv sem coluna de data; usando watched.csv para as datas.")
+        return None
 
-    by_year = df["year_watched"].value_counts().sort_index()
-    by_decade = df["decade"].value_counts().sort_index()
-    monthly = df.groupby("month").size()
-    top_day_series = df.groupby("Date").size()
-    top_date = top_day_series.idxmax()
-    top_count = int(top_day_series.max())
+    diary["Date"] = pd.to_datetime(diary[date_column], errors="coerce")
+    diary = diary.dropna(subset=["Date"]).copy()
+    if diary.empty:
+        return None
+    if "Rewatch" not in diary.columns:
+        diary["Rewatch"] = ""
+    return diary
 
-    active_years = int((by_year > 0).sum())
-    avg_per_year = round(len(df) / active_years) if active_years else 0
 
-    heatmap = {
-        row["Date"].strftime("%Y-%m-%d"): int(row[0])
-        for _, row in df.groupby("Date").size().reset_index().iterrows()
+def _timeline_stats(timeline: pd.DataFrame) -> dict[str, Any]:
+    if timeline.empty:
+        return {
+            "by_year": {},
+            "monthly": {},
+            "heatmap": {},
+            "top_day": TopDay(date="", count=0),
+            "active_years": 0,
+            "bulk_days": [],
+        }
+
+    dates = timeline["Date"].dt.normalize()
+    by_year = dates.dt.year.value_counts().sort_index()
+    monthly = dates.dt.to_period("M").astype(str).value_counts().sort_index()
+    per_day = dates.value_counts().sort_index()
+
+    top_date = per_day.idxmax()
+    top_day = TopDay(date=top_date.strftime("%d %b %Y"), count=int(per_day.max()), iso=top_date.strftime("%Y-%m-%d"))
+    bulk = per_day[per_day >= BULK_DAY_THRESHOLD].sort_values(ascending=False)
+
+    return {
+        "by_year": {str(k): int(v) for k, v in by_year.items()},
+        "monthly": {str(k): int(v) for k, v in monthly.items()},
+        "heatmap": {day.strftime("%Y-%m-%d"): int(count) for day, count in per_day.items()},
+        "top_day": top_day,
+        "active_years": int((by_year > 0).sum()),
+        "bulk_days": [
+            TopDay(date=day.strftime("%d %b %Y"), count=int(count), iso=day.strftime("%Y-%m-%d")) for day, count in bulk.items()
+        ],
     }
 
+
+def gerar_stats(
+    csv_path: Path,
+    output_path: Path,
+    ratings_path: Path | None = None,
+    *,
+    diary_path: Path | None = None,
+    cache_path: Path | None = None,
+) -> StatsPayload:
+    """
+    Le watched.csv (e opcionalmente ratings.csv, diary.csv e o cache da TMDB) e gera stats.json.
+
+    - `watched.csv` define o catalogo (filmes unicos) e as decadas de lancamento.
+    - `diary.csv`, quando presente, fornece as datas reais de visualizacao e os reassistidos;
+      sem ele, as datas sao as de registro no Letterboxd.
+    - O cache da TMDB alimenta generos, diretores, elenco, idiomas e duracao, sem acessar a API.
+    """
+    watched = pd.read_csv(csv_path, dtype=str).fillna("")
+    for column in ("Name", "Year", "Date"):
+        if column not in watched.columns:
+            watched[column] = ""
+    watched["Date"] = pd.to_datetime(watched["Date"], errors="coerce")
+
+    diary: pd.DataFrame | None = None
+    resolved_diary_path = diary_path if diary_path and diary_path.exists() else None
+    if resolved_diary_path:
+        diary = _load_diary(resolved_diary_path)
+
+    if diary is not None:
+        timeline = diary
+        date_source = "diary"
+        rewatches = int(diary["Rewatch"].str.strip().str.lower().eq("yes").sum())
+    else:
+        timeline = watched.dropna(subset=["Date"])
+        date_source = "watched"
+        rewatches = 0
+
+    time_stats = _timeline_stats(timeline)
+    active_years = time_stats["active_years"]
+    viewings = len(timeline)
+    avg_per_year = round(viewings / active_years) if active_years else 0
+
+    cache: dict[CacheKey, CacheEntry] = {}
+    resolved_cache_path = cache_path if cache_path and cache_path.exists() else None
+    if resolved_cache_path:
+        _, cache = carregar_cache(resolved_cache_path)
+
+    ratings_df: pd.DataFrame | None = None
     ratings_summary: RatingsSummary | None = None
     resolved_ratings_path = ratings_path if ratings_path and ratings_path.exists() else None
     if resolved_ratings_path:
-        ratings_summary = _build_ratings_summary(resolved_ratings_path)
+        ratings_df = _load_ratings(resolved_ratings_path)
+        ratings_summary = _build_ratings_summary(ratings_df, build_poster_lookup(cache))
+
+    tmdb_summary = build_tmdb_summary(watched, cache, ratings_df) if cache else None
 
     payload = StatsPayload(
         schema_version=STATS_SCHEMA_VERSION,
         gerado_em=date.today().isoformat(),
-        total=len(df),
+        total=len(watched),
         active_years=active_years,
         avg_per_year=avg_per_year,
-        top_day=TopDay(date=top_date.strftime("%d %b %Y"), count=top_count),
-        by_year={str(k): int(v) for k, v in by_year.items()},
-        by_decade={str(k): int(v) for k, v in by_decade.items()},
-        monthly={str(k): int(v) for k, v in monthly.items()},
-        heatmap=heatmap,
+        top_day=time_stats["top_day"],
+        by_year=time_stats["by_year"],
+        by_decade=_decade_counts(watched["Year"]),
+        monthly=time_stats["monthly"],
+        heatmap=time_stats["heatmap"],
         ratings=ratings_summary,
         source_files=SourceFiles(
             watched_csv=csv_path.name,
             ratings_csv=resolved_ratings_path.name if resolved_ratings_path else None,
             ratings_included=resolved_ratings_path is not None,
+            diary_csv=resolved_diary_path.name if diary is not None and resolved_diary_path else None,
+            diary_included=diary is not None,
+            tmdb_cache_included=tmdb_summary is not None,
         ),
+        date_source=date_source,
+        viewings=viewings,
+        rewatches=rewatches,
+        bulk_days=time_stats["bulk_days"],
+        tmdb=tmdb_summary,
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
-    logger.info("stats.json gerado (%s filmes)", len(df))
+    logger.info("stats.json gerado (%s filmes, %s visualizacoes, datas via %s)", len(watched), viewings, date_source)
     return payload

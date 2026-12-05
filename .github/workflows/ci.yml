@@ -42,10 +42,7 @@ jobs:
           cache: "pip"
 
       - name: instalar dependencias
-        run: pip install -r requirements.txt -e .
-
-      - name: validar sintaxe
-        run: python -m py_compile src/main.py src/stats_only.py src/build_data.py src/build_site.py tests/*.py src/letterboxd/*.py
+        run: pip install -r requirements-dev.txt -e .
 
       - name: rodar ruff
         run: python -m ruff check src tests
