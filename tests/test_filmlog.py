@@ -57,12 +57,15 @@ def test_registro_traz_so_o_que_existe(workspace_tmp_path):
 
     assert len(payload.films) == 5
     assert por_nome["Akira"] == {
-        "n": "Akira", "d": "2023-03-15", "y": "1988", "r": 4.5, "t": 4.0, "v": 4000, "g": ["Animação", "Ficção científica"],
+        "n": "Akira", "d": "2023-03-15", "y": "1988", "r": 4.5, "t": 4.0, "v": 4000,
+        "g": ["Animação", "Ficção científica"], "m": 124, "l": "ja", "D": [0],
     }
+    assert payload.film_meta.directors[0] == "Katsuhiro Otomo"
+    assert payload.film_meta.languages["ja"] == "Japonês"
     assert "v" not in por_nome["Antigo"]  # cache antigo sem VoteCount: nao inventa votos
     assert por_nome["Antigo"]["t"] == 3.5
     assert por_nome["Obscuro"]["v"] == 12  # poucos votos: o corte de 50 e aplicado na exibicao
-    assert set(por_nome["Sem Detalhes"]) == {"n", "d", "y", "r"}  # sem detalhes na TMDB: sem t, v nem g
+    assert set(por_nome["Sem Detalhes"]) == {"n", "d", "y", "r"}  # sem detalhes na TMDB: sem t, m, l, D nem g
     assert set(por_nome["Sem Nota"]) == {"n", "d", "y"}  # sem nota e sem cache: so o essencial
     assert all("w" not in f for f in payload.films)  # sem diario nao ha reassistidos
 
@@ -70,7 +73,19 @@ def test_registro_traz_so_o_que_existe(workspace_tmp_path):
 def test_sem_cache_nao_ha_dados_da_tmdb(workspace_tmp_path):
     watched, kwargs = _files(workspace_tmp_path, diary=False, cache=False)
     payload = gerar_stats(watched, workspace_tmp_path / "stats.json", **kwargs)
-    assert all(not ({"t", "v", "g"} & set(f)) for f in payload.films)
+    assert all(not ({"t", "v", "g", "m", "l", "D"} & set(f)) for f in payload.films)
+    assert payload.film_meta.directors == [] and payload.film_meta.languages == {}
+
+
+def test_diretores_ficam_numa_tabela_sem_repetir_nomes(workspace_tmp_path):
+    watched, kwargs = _files(workspace_tmp_path, diary=False)
+    payload = gerar_stats(watched, workspace_tmp_path / "stats.json", **kwargs)
+    diretores = payload.film_meta.directors
+    assert len(diretores) == len(set(diretores))  # cada nome aparece uma vez na tabela
+    # "Alguem" dirige Obscuro e Antigo: as duas linhas apontam para o mesmo indice
+    indices = {f["n"]: f["D"] for f in payload.films if "D" in f}
+    assert indices["Obscuro"] == indices["Antigo"]
+    assert diretores[indices["Obscuro"][0]] == "Alguem"
 
 
 def test_diario_define_datas_reassistidos_e_notas(workspace_tmp_path):
@@ -100,6 +115,7 @@ def test_registro_vai_para_o_json_e_cabe_no_schema(workspace_tmp_path):
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["schema_version"] == STATS_SCHEMA_VERSION >= 6
     assert data["films"] == payload.films
+    assert data["film_meta"] == payload.film_meta.to_dict()
     # contagem por dia do registro == heatmap: os filtros do site concordam com os dados brutos
     por_dia: dict[str, int] = {}
     for film in data["films"]:
@@ -110,4 +126,6 @@ def test_registro_vai_para_o_json_e_cabe_no_schema(workspace_tmp_path):
 def test_timeline_vazia_gera_lista_vazia():
     import pandas as pd
 
-    assert build_film_log(pd.DataFrame(columns=["Name", "Year", "Date"]), {}, {}) == []
+    registros, meta = build_film_log(pd.DataFrame(columns=["Name", "Year", "Date"]), {}, {})
+    assert registros == []
+    assert meta.to_dict() == {"directors": [], "languages": {}}

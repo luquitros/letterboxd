@@ -28,10 +28,17 @@ const BULK_PARAM = "massa";
  *   wy: string, month: number, weekday: number,
  *   rating: number | null, rewatch: boolean,
  *   tmdb: number | null, votes: number | null, genres: string[], decade: string | null,
+ *   runtime: number | null, directors: string[], language: string | null, languageName: string | null,
  * }} Film
  *
  * Linha do stats.json (chaves curtas; ver src/letterboxd/filmlog.py).
- * @typedef {{ n: string, d: string, y?: string, r?: number, w?: number, t?: number, v?: number, g?: string[] }} FilmRow
+ * @typedef {{
+ *   n: string, d: string, y?: string, r?: number, w?: number,
+ *   t?: number, v?: number, g?: string[], m?: number, l?: string, D?: number[],
+ * }} FilmRow
+ *
+ * Tabelas compartilhadas pelas linhas (stats.film_meta).
+ * @typedef {{ directors?: string[], languages?: Record<string, string> }} FilmMeta
  */
 
 /** @returns {Filters} */
@@ -47,15 +54,20 @@ function decadeOf(year) {
 
 /**
  * Linhas do stats.json -> filmes com campos derivados. Linhas sem data valida sao ignoradas.
+ * Duracao, diretores e idioma so existem quando o cache da TMDB cobriu o filme.
  * @param {FilmRow[] | undefined} rows
+ * @param {FilmMeta} [meta] tabelas de `stats.film_meta`
  * @returns {Film[]}
  */
-export function prepareFilms(rows) {
+export function prepareFilms(rows, meta = {}) {
+  const directorNames = Array.isArray(meta.directors) ? meta.directors : [];
+  const languageNames = meta.languages || {};
   /** @type {Film[]} */
   const films = [];
   for (const row of rows || []) {
     if (!row || typeof row.n !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.d)) continue;
     const year = row.y || "";
+    const language = typeof row.l === "string" && row.l ? row.l : null;
     films.push({
       key: `${row.n}|${year}`,
       name: row.n,
@@ -70,6 +82,10 @@ export function prepareFilms(rows) {
       votes: typeof row.v === "number" ? row.v : null,
       genres: Array.isArray(row.g) ? row.g : [],
       decade: decadeOf(year),
+      runtime: typeof row.m === "number" && row.m > 0 ? row.m : null,
+      directors: Array.isArray(row.D) ? row.D.map((i) => directorNames[i]).filter(Boolean) : [],
+      language,
+      languageName: language ? languageNames[language] || language : null,
     });
   }
   return films;

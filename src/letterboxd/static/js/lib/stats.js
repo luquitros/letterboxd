@@ -61,6 +61,7 @@ import { bulkInfo, detectBulkDays, withoutBulk } from "./bulk.js";
  *   rewatch_days?: Record<string, number>,
  *   year_edges?: Record<string, YearEdges>,
  *   films?: import("./filters.js").FilmRow[],
+ *   film_meta?: import("./filters.js").FilmMeta,
  *   bulk_days?: TopDay[],
  *   bulk_detection?: import("./bulk.js").BulkReport | null,
  *   tmdb?: TmdbSummary | null,

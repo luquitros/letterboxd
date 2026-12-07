@@ -1,34 +1,46 @@
 // @ts-check
-// Pagina do Wrapped: abre com os dados do site e aceita o export do Letterboxd de qualquer pessoa.
+// Pagina do Wrapped: um projetor de slides sobre os dados do site ou sobre o export
+// que a pessoa enviar. Nada sai do navegador.
 
 import { logo, pills } from "./lib/charts.js";
 import { fmtDate, fmtNum, plural } from "./lib/format.js";
 import { html, mount, setVisible } from "./lib/html.js";
-import { revealAll } from "./lib/motion.js";
+import { prefersReducedMotion, revealAll } from "./lib/motion.js";
 import { loadStats } from "./lib/stats.js";
-import { ACCENTS, describeCard, drawCard, ensureFonts } from "./wrapped/card.js";
+import { ACCENTS, describeSlide } from "./wrapped/card.js";
 import { readExportFiles } from "./wrapped/export.js";
-import { availableYears, defaultYear, sourceFromExport, sourceFromStats, summarize } from "./wrapped/model.js";
+import { availableYears, defaultYear, filmsIn, sourceFromExport, sourceFromStats, summarize } from "./wrapped/model.js";
+import { renderDeck, renderDots } from "./wrapped/render.js";
+import { canShareFiles, saveBlob, shareFile, slidePng, slidesZip } from "./wrapped/share.js";
+import { buildSlides, missingNotice } from "./wrapped/slides.js";
 
 /** @typedef {import("./wrapped/model.js").Source} Source */
+/** @typedef {import("./wrapped/slides.js").Slide} Slide */
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-const canvas = /** @type {HTMLCanvasElement} */ ($("card"));
+const deck = $("deck");
 const nameInput = /** @type {HTMLInputElement} */ ($("cardName"));
 const fileInput = /** @type {HTMLInputElement} */ ($("exportInput"));
-const downloadButton = /** @type {HTMLButtonElement} */ ($("download"));
-const shareButton = /** @type {HTMLButtonElement} */ ($("share"));
 const bulkInput = /** @type {HTMLInputElement} */ ($("includeBulk"));
+const prevButton = /** @type {HTMLButtonElement} */ ($("prev"));
+const nextButton = /** @type {HTMLButtonElement} */ ($("next"));
+const downloadButton = /** @type {HTMLButtonElement} */ ($("download"));
+const downloadAllButton = /** @type {HTMLButtonElement} */ ($("downloadAll"));
+const shareButton = /** @type {HTMLButtonElement} */ ($("share"));
+
+const YEAR_PARAM = "ano";
+const SLIDE_HASH = /^#rolo-(\d+)$/;
 
 const state = {
   /** @type {Source | null} */ site: null,
   /** @type {Source | null} */ source: null,
   year: "all",
   accent: ACCENTS[0],
-  /** @type {string} */ title: "",
-  fontsReady: /** @type {Promise<void> | null} */ (null),
-  frame: 0,
+  /** @type {Slide[]} */ slides: [],
+  current: 0,
+  title: "",
+  busy: false,
 };
 
 /** @param {string} message @param {boolean} [error] */
@@ -44,6 +56,74 @@ function describeSource(source) {
   const dates = source.dateSource === "diary" ? "datas do diário" : "datas de quando foram marcados";
   return `${films} · ${dates}`;
 }
+
+/** Opcoes do card para o canvas e para o HTML. */
+function cardOpts() {
+  return {
+    accent: state.accent.color,
+    name: nameInput.value,
+    user: state.source?.user || "",
+    title: state.title,
+  };
+}
+
+/* ------------------------------------------------------------- navegacao */
+
+/** @param {number} index @param {"next" | "prev" | null} [direction] */
+function goTo(index, direction = null) {
+  const total = state.slides.length;
+  if (!total) return;
+  const next = Math.max(0, Math.min(total - 1, index));
+  const way = direction || (next > state.current ? "next" : next < state.current ? "prev" : null);
+  state.current = next;
+  showCurrent(way);
+  writeUrl();
+}
+
+/** Mostra o slide atual e esconde os outros. @param {"next" | "prev" | null} direction */
+function showCurrent(direction) {
+  const slides = [...deck.querySelectorAll(".slide")];
+  slides.forEach((el, i) => {
+    const on = i === state.current;
+    el.toggleAttribute("hidden", !on);
+    el.toggleAttribute("inert", !on);
+    el.removeAttribute("data-enter");
+    if (on && direction && !prefersReducedMotion()) {
+      // reinicia a animacao de entrada
+      void /** @type {HTMLElement} */ (el).offsetWidth;
+      el.setAttribute("data-enter", direction);
+    }
+  });
+  mount("dots", renderDots(state.slides, state.current));
+  prevButton.disabled = state.current === 0;
+  nextButton.disabled = state.current === state.slides.length - 1;
+  const slide = state.slides[state.current];
+  downloadButton.disabled = !slide || state.busy;
+  downloadAllButton.disabled = !state.slides.length || state.busy;
+  if (slide) deck.setAttribute("aria-label", `Slide ${state.current + 1} de ${state.slides.length}: ${slide.title}`);
+}
+
+function writeUrl() {
+  const params = new URLSearchParams(location.search);
+  if (state.year && state.year !== "all") params.set(YEAR_PARAM, state.year);
+  else params.delete(YEAR_PARAM);
+  const search = params.toString();
+  const url = `${location.pathname}${search ? `?${search}` : ""}#rolo-${state.current + 1}`;
+  history.replaceState(null, "", url);
+}
+
+/** Le ano e slide da URL. @param {Source} source */
+function readUrl(source) {
+  const years = new Set([...availableYears(source), "all"]);
+  const year = new URLSearchParams(location.search).get(YEAR_PARAM);
+  const match = SLIDE_HASH.exec(location.hash);
+  return {
+    year: year && years.has(year) ? year : null,
+    slide: match ? Math.max(1, Number(match[1])) - 1 : 0,
+  };
+}
+
+/* ------------------------------------------------------------- renderizacao */
 
 function renderYearPills() {
   const source = state.source;
@@ -66,29 +146,28 @@ function renderSwatches() {
   );
 }
 
-/** Redesenha no proximo quadro (agrupa varias mudancas seguidas). */
-function scheduleDraw() {
-  cancelAnimationFrame(state.frame);
-  state.frame = requestAnimationFrame(() => {
-    draw();
-  });
-}
-
-async function draw() {
+/** Remonta os slides do periodo atual. @param {number} [keepIndex] */
+function rebuild(keepIndex = 0) {
   const source = state.source;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  if (!source) {
-    downloadButton.disabled = true;
-    return;
-  }
-  state.fontsReady ||= ensureFonts();
-  await state.fontsReady;
+  if (!source) return;
   const summary = summarize(source, state.year, { includeBulk: bulkInput.checked });
-  drawCard(ctx, summary, { accent: state.accent.color, name: nameInput.value, user: source.user });
-  canvas.setAttribute("aria-label", describeCard(summary));
   state.title = summary.title;
-  downloadButton.disabled = false;
+  state.slides = buildSlides(source, summary, state.year, { includeBulk: bulkInput.checked });
+  state.current = Math.max(0, Math.min(state.slides.length - 1, keepIndex));
+
+  deck.style.setProperty("--accent", state.accent.color);
+  mount(deck, renderDeck(state.slides, state.current, { user: source.user, name: nameInput.value }));
+  for (const el of deck.querySelectorAll(".slide")) {
+    const slide = state.slides.find((s) => s.id === el.getAttribute("data-id"));
+    if (slide) el.setAttribute("aria-description", describeSlide(slide));
+  }
+  showCurrent(null);
+  writeUrl();
+
+  const notice = missingNotice(state.slides, filmsIn(source, state.year, bulkInput.checked), source.origin);
+  const noticeEl = $("missingNotice");
+  noticeEl.textContent = notice;
+  setVisible(noticeEl, Boolean(notice));
 }
 
 /** Mostra a opcao de incluir importacoes so quando ha dias suspeitos. @param {Source} source */
@@ -101,20 +180,79 @@ function renderBulkControl(source) {
   const days = plural(suspected.length, "dia parece", "dias parecem");
   mount(
     "bulkHint",
-    `${days} importação em massa (ex.: ${fmtDate(first.iso)} com ${fmtNum(first.count)} registros). Por padrão esses ${plural(source.bulk.records, "registro fica", "registros ficam")} fora do card; os dados originais não mudam.`,
+    `${days} importação em massa (ex.: ${fmtDate(first.iso)} com ${fmtNum(first.count)} registros). Por padrão esses ${plural(source.bulk.records, "registro fica", "registros ficam")} fora dos slides; os dados originais não mudam.`,
   );
 }
 
-/** @param {Source} source */
-function useSource(source) {
+/** @param {Source} source @param {boolean} [fromUrl] */
+function useSource(source, fromUrl = false) {
   state.source = source;
   renderBulkControl(source);
-  state.year = defaultYear(source);
+  const url = fromUrl ? readUrl(source) : { year: null, slide: 0 };
+  state.year = url.year || defaultYear(source);
   nameInput.value = source.user;
   setVisible("useSiteData", source.origin === "export" && Boolean(state.site));
   renderYearPills();
-  scheduleDraw();
+  rebuild(url.slide);
 }
+
+/* ------------------------------------------------------------- exportacao */
+
+/** @param {boolean} busy @param {string} [message] */
+function setBusy(busy, message = "") {
+  state.busy = busy;
+  downloadButton.disabled = busy || !state.slides.length;
+  downloadAllButton.disabled = busy || !state.slides.length;
+  shareButton.disabled = busy;
+  $("exportProgress").textContent = message;
+}
+
+async function downloadCurrent() {
+  const slide = state.slides[state.current];
+  if (!slide) return;
+  setBusy(true, "Desenhando o slide…");
+  try {
+    const { blob, name } = await slidePng(slide, state.current + 1, state.slides.length, cardOpts());
+    saveBlob(blob, name);
+    setBusy(false, `Baixado: ${name}`);
+  } catch (error) {
+    setBusy(false);
+    setStatus(error instanceof Error ? error.message : String(error), true);
+  }
+}
+
+async function downloadAll() {
+  if (!state.slides.length) return;
+  setBusy(true, "Desenhando os slides…");
+  try {
+    const blob = await slidesZip(state.slides, cardOpts(), (done, total) => {
+      $("exportProgress").textContent = `Desenhando os slides… ${done} de ${total}`;
+    });
+    const name = `wrapped-${(state.title || "cinema").replace(/[^\w-]+/g, "-")}.zip`;
+    saveBlob(blob, name);
+    setBusy(false, `Baixado: ${name} (${state.slides.length} imagens)`);
+  } catch (error) {
+    setBusy(false);
+    setStatus(error instanceof Error ? error.message : String(error), true);
+  }
+}
+
+async function shareCurrent() {
+  const slide = state.slides[state.current];
+  if (!slide) return;
+  setBusy(true, "Preparando a imagem…");
+  try {
+    const { blob, name } = await slidePng(slide, state.current + 1, state.slides.length, cardOpts());
+    const shared = await shareFile(blob, name, `Wrapped ${state.title} · ${slide.title}`);
+    setBusy(false, shared ? "Compartilhado." : "");
+  } catch (error) {
+    setBusy(false);
+    setStatus("O compartilhamento falhou. Use o botão de baixar.", true);
+    console.error(error);
+  }
+}
+
+/* ------------------------------------------------------------- eventos */
 
 /** @param {File[]} files */
 async function handleFiles(files) {
@@ -131,74 +269,79 @@ async function handleFiles(files) {
     setStatus(`Export ${who} lido: ${describeSource(source)}. Nada saiu do seu navegador.`);
   } catch (error) {
     console.error(error);
-    const message = error instanceof Error ? error.message : String(error);
-    setStatus(`Não consegui ler: ${message}`, true);
+    setStatus(`Não consegui ler: ${error instanceof Error ? error.message : String(error)}`, true);
   } finally {
     fileInput.value = "";
   }
 }
 
-/** @returns {Promise<Blob>} */
-function canvasBlob() {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Falha ao gerar o PNG."))), "image/png");
+function bindNavigation() {
+  prevButton.addEventListener("click", () => goTo(state.current - 1, "prev"));
+  nextButton.addEventListener("click", () => goTo(state.current + 1, "next"));
+
+  $("dots").addEventListener("click", (event) => {
+    const button = /** @type {HTMLElement} */ (event.target).closest("button[data-go]");
+    if (button instanceof HTMLElement && button.dataset.go) goTo(Number(button.dataset.go));
   });
+
+  document.addEventListener("keydown", (event) => {
+    const target = /** @type {HTMLElement | null} */ (event.target);
+    if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+    if (event.key === "ArrowRight") goTo(state.current + 1, "next");
+    else if (event.key === "ArrowLeft") goTo(state.current - 1, "prev");
+    else if (event.key === "Home") goTo(0, "prev");
+    else if (event.key === "End") goTo(state.slides.length - 1, "next");
+    else return;
+    event.preventDefault();
+  });
+
+  // arrastar para o lado no celular
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  deck.addEventListener(
+    "touchstart",
+    (event) => {
+      if (event.touches.length !== 1) return;
+      startX = event.touches[0].clientX;
+      startY = event.touches[0].clientY;
+      tracking = true;
+    },
+    { passive: true },
+  );
+  deck.addEventListener(
+    "touchend",
+    (event) => {
+      if (!tracking) return;
+      tracking = false;
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        goTo(state.current + (dx < 0 ? 1 : -1), dx < 0 ? "next" : "prev");
+      }
+    },
+    { passive: true },
+  );
 }
 
-function fileName() {
-  const slug = (state.title || "wrapped").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "");
-  return `wrapped-${slug || "cinema"}.png`;
-}
-
-async function download() {
-  const url = URL.createObjectURL(await canvasBlob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName();
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-async function share() {
-  const file = new File([await canvasBlob()], fileName(), { type: "image/png" });
-  try {
-    await navigator.share({ files: [file], title: `Wrapped ${state.title}` });
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === "AbortError")) {
-      setStatus("O compartilhamento falhou. Use o botão de baixar.", true);
-    }
-  }
-}
-
-function canShareFiles() {
-  try {
-    const probe = new File([new Uint8Array(1)], "probe.png", { type: "image/png" });
-    return typeof navigator.canShare === "function" && navigator.canShare({ files: [probe] });
-  } catch {
-    return false;
-  }
-}
-
-function bindEvents() {
+function bindControls() {
   $("yearPills").addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
     if (!(button instanceof HTMLElement) || !button.dataset.value) return;
     state.year = button.dataset.value;
     renderYearPills();
-    scheduleDraw();
+    rebuild(0);
   });
 
   $("accentSwatches").addEventListener("change", (event) => {
     const input = /** @type {HTMLInputElement} */ (event.target);
     state.accent = ACCENTS.find((a) => a.id === input.value) || ACCENTS[0];
-    scheduleDraw();
+    deck.style.setProperty("--accent", state.accent.color);
   });
 
-  nameInput.addEventListener("input", scheduleDraw);
-  bulkInput.addEventListener("change", scheduleDraw);
-
+  nameInput.addEventListener("input", () => rebuild(state.current));
+  bulkInput.addEventListener("change", () => rebuild(0));
   fileInput.addEventListener("change", () => handleFiles([...(fileInput.files || [])]));
 
   const dropzone = $("dropzone");
@@ -213,7 +356,7 @@ function bindEvents() {
   }
   dropzone.addEventListener("drop", (event) => {
     event.preventDefault();
-    handleFiles([...(event.dataTransfer?.files || [])]);
+    handleFiles([.../** @type {DragEvent} */ (event).dataTransfer?.files || []]);
   });
 
   $("useSiteData").addEventListener("click", () => {
@@ -222,28 +365,26 @@ function bindEvents() {
     setStatus(`De volta aos dados deste site: ${describeSource(state.site)}.`);
   });
 
-  downloadButton.addEventListener("click", () => {
-    download().catch((error) => setStatus(String(error.message || error), true));
-  });
-  shareButton.addEventListener("click", () => {
-    share();
-  });
+  downloadButton.addEventListener("click", () => void downloadCurrent());
+  downloadAllButton.addEventListener("click", () => void downloadAll());
+  shareButton.addEventListener("click", () => void shareCurrent());
 }
 
 async function main() {
   mount("brandLogo", logo());
   renderSwatches();
-  bindEvents();
+  bindNavigation();
+  bindControls();
   setVisible("share", canShareFiles());
 
   const stats = await loadStats();
   if (stats && stats.total) {
     state.site = sourceFromStats(stats, document.body.dataset.user || "");
-    useSource(state.site);
-    setStatus(`Usando os dados deste site: ${describeSource(state.site)}. Para outra pessoa, envie o export abaixo.`);
+    useSource(state.site, true);
+    setStatus(`Usando os dados deste site: ${describeSource(state.site)}. Para outra pessoa, envie o export lá embaixo.`);
   } else {
     renderYearPills();
-    setStatus("Envie o export do Letterboxd para gerar o card.");
+    setStatus("Envie o export do Letterboxd para montar os slides.");
   }
   revealAll();
 }
@@ -252,4 +393,3 @@ main().catch((error) => {
   console.error(error);
   setStatus("Algo deu errado ao montar a página. Veja o console do navegador.", true);
 });
-

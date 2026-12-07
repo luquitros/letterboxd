@@ -25,6 +25,7 @@ Opcionalmente, voce tambem pode sobrescrever diretorios padrao e a validade do c
 LETTERBOXD_DATA_DIR=data
 LETTERBOXD_DOCS_DIR=docs
 LETTERBOXD_CACHE_TTL_DAYS=0
+LETTERBOXD_SITE_URL=https://usuario.github.io/letterboxd
 ```
 
 ## Instalacao
@@ -104,12 +105,32 @@ As paginas usam modulos JavaScript (`<script type="module">`), que o navegador b
 
 ### Wrapped
 
-`docs/wrapped_generator.html` gera um story 1080x1920 (PNG) do ano escolhido ou do historico todo.
+`docs/wrapped_generator.html` e um projetor: de 8 a 12 slides sobre o ano escolhido (ou o
+historico todo), em 9:16, com setas, teclado, arrastar no celular e `#rolo-3` na URL.
 
 - Abre automaticamente com os dados deste site (o mesmo `stats.json` do dashboard).
 - Aceita o export oficial do Letterboxd de qualquer pessoa: arraste o `.zip` (Settings > Data > Export your data) ou os CSVs soltos (`watched.csv`, `diary.csv`, `ratings.csv`, `profile.csv`).
 - O arquivo e lido so no navegador (com a [fflate](https://github.com/101arrowz/fflate), MIT, em `static/vendor/`): nada e enviado para servidor nenhum.
-- Com o `diary.csv` o card usa as datas reais e conta reassistidos; so com o `watched.csv` ele avisa quando um dia parece importacao em massa.
+- Exporta o slide atual em PNG 1080x1920, todos de uma vez num `.zip`, ou abre o
+  compartilhamento do sistema (Web Share API) onde o navegador aceita.
+- Cada slide so aparece quando o dado existe. Duracao, diretores e idioma vem do cache da
+  TMDB, que o export do Letterboxd nao traz: sem eles a pagina avisa e mostra menos slides.
+- O **arquetipo cinefilo** (Classicista, Cacador de Lancamentos, Explorador do Cinema
+  Mundial, Autorista, Do Contra) sai de regras contadas sobre os seus filmes, com a fracao
+  exibida ao lado de cada regra. Uma regra precisa de pelo menos 5 filmes com o dado
+  necessario e de 25% para vencer; abaixo disso o ano fica "Eclético". Nada e comparado com
+  outras pessoas e nenhum percentil e inventado.
+
+### Imagem de compartilhamento (Open Graph)
+
+`letterboxd-build-site` tambem grava `docs/og.png` (1200x630, desenhado em Python puro com
+`zlib`) e injeta `og:title`/`og:description`/`og:image` nas tres paginas. A imagem e
+geometrica e nao tem dado pessoal nenhum; os numeros ficam no texto das tags.
+
+Defina `LETTERBOXD_SITE_URL` (ex.: `https://usuario.github.io/letterboxd`) para que
+`og:image` e `og:url` saiam como URLs absolutas, que e o que o Facebook, o X e o WhatsApp
+esperam. Sem ela as tags usam caminho relativo. No GitHub Pages o workflow ja passa o
+endereco publicado sozinho.
 
 ## Estrutura Python
 
@@ -122,7 +143,9 @@ Arquitetura atual:
 - `letterboxd.stats` gera o `stats.json` a partir de `watched.csv`, `ratings.csv` e `diary.csv`
 - `letterboxd.insights` deriva generos, diretores, elenco, idiomas, duracao e comparacao com a TMDB a partir do cache
 - `letterboxd.models` concentra domain dataclasses como filmes e entradas de cache
-- `letterboxd.site_renderer` cuida apenas da renderizacao das paginas em `docs/`
+- `letterboxd.site_renderer` cuida apenas da renderizacao das paginas em `docs/` e das tags Open Graph
+- `letterboxd.og` desenha a imagem de compartilhamento (PNG 1200x630) so com a biblioteca padrao
+- `letterboxd.filmlog` monta o registro por visualizacao que alimenta filtros, graficos e slides
 - `letterboxd.build_data` expoe um comando dedicado para atualizar so os artefatos de dados
 - `letterboxd.build_site` expoe um comando dedicado para renderizar o site a partir dos artefatos existentes
 - `letterboxd.main` faz a orquestracao completa da CLI, combinando dados + renderizacao + abertura do navegador
@@ -143,7 +166,10 @@ src/letterboxd/static/
   css/      tokens.css (cores e fontes), base.css, components.css, wrapped.css
   js/
     lib/      html.js (template com escape), format.js, stats.js, charts.js, motion.js
-    wrapped/  csv.js, export.js (le o .zip), model.js (resumo do ano), card.js (canvas)
+    wrapped/  csv.js, export.js (le o .zip), model.js (fonte + resumo do ano),
+              slides.js (monta os slides), archetype.js (as regras do arquetipo),
+              render.js (slides em HTML), card.js (os mesmos slides em canvas),
+              share.js (PNG, zip e Web Share)
     landing.js, dashboard.js, wrapped.js
   vendor/   fflate.js (+ licenca)
 ```
@@ -196,7 +222,9 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_site_renderer.py`
 - `tests/test_stats.py`
 - `tests/test_tmdb.py`
+- `tests/test_og.py` (PNG do Open Graph e tags de compartilhamento)
 - `tests/js/wrapped.test.mjs` (Node: CSV, `.zip` do export e resumo do Wrapped)
+- `tests/js/slides.test.mjs` (Node: regras do arquetipo e montagem dos slides)
 
 Para rodar tudo:
 

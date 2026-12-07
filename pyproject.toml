@@ -106,6 +106,7 @@ files = [
   "src/letterboxd/bulk.py",
   "src/letterboxd/bayes.py",
   "src/letterboxd/filmlog.py",
+  "src/letterboxd/og.py",
 ]
 
 [[tool.mypy.overrides]]

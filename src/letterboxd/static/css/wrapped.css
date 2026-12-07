@@ -1,49 +1,63 @@
-/* Pagina do Wrapped: controles + previa do card. */
+/* Pagina do Wrapped: projetor de slides em 9:16, com a mesma hierarquia do PNG exportado.
+   As medidas de dentro do slide estao em `cqw` (percentual da largura do palco), entao o
+   que esta na tela tem exatamente as proporcoes do card de 1080x1920. */
+
+.wrapped-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
 .wrapped-intro {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   max-width: 900px;
 }
 
 .wrapped-intro .display {
-  font-size: clamp(44px, 7vw, 88px);
+  font-size: clamp(34px, 3.8vw, 52px);
 }
 
+/* duas colunas no desktop: controles de um lado, projetor do outro */
 .wrapped-layout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 32px;
+  display: grid;
+  gap: 24px 36px;
+  align-items: start;
 }
 
-.wrapped-controls {
-  flex: 1 1 380px;
-  min-width: 0;
+.wrapped-side {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
-.wrapped-preview {
-  flex: 1 1 340px;
-  min-width: 0;
+.projector {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  position: sticky;
-  top: 90px;
+  gap: 14px;
+  min-width: 0;
 }
 
-.wrapped-preview canvas {
-  width: 100%;
-  max-width: 420px;
-  height: auto;
-  aspect-ratio: 9 / 16;
-  border-radius: 20px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+@media (min-width: 1000px) {
+  .wrapped-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+  }
+
+  .projector {
+    position: sticky;
+    top: 88px;
+  }
+}
+
+/* ------------------------------------------------------------ controles */
+
+.deck-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px 32px;
 }
 
 .control {
@@ -53,6 +67,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  min-width: 0;
 }
 
 .control .input {
@@ -66,17 +81,53 @@
   padding: 0;
 }
 
+.control--accent {
+  margin-inline-start: auto;
+}
+
+.tweaks {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0 18px;
+}
+
+.tweaks > summary {
+  cursor: pointer;
+  padding: 16px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+  list-style-position: inside;
+}
+
+.tweaks > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tweaks[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.tweaks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  padding: 20px 0 24px;
+}
+
 .dropzone {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 150px;
-  padding: 24px;
+  min-height: 140px;
+  padding: 22px;
   border: 2px dashed var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-2);
   text-align: center;
   cursor: pointer;
   transition: border-color 0.2s ease, background 0.2s ease;
@@ -95,7 +146,7 @@
 
 .dropzone strong {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 19px;
 }
 
 .dropzone span {
@@ -146,7 +197,7 @@
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .swatch {
@@ -176,8 +227,8 @@
 
 .swatch label::before {
   content: "";
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--swatch);
 }
@@ -199,15 +250,557 @@
   justify-content: center;
 }
 
+.export-progress {
+  min-height: 20px;
+  text-align: center;
+}
+
 .privacy {
   font-size: 13px;
   color: var(--muted);
   line-height: 1.6;
 }
 
+/* ---------------------------------------------------------------- palco */
+
+.stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.reel-arrow {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.reel-arrow svg {
+  width: 24px;
+  height: 24px;
+}
+
+.reel-arrow:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+  transform: scale(1.06);
+}
+
+.reel-arrow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.reel-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.deck {
+  container-type: size;
+  position: relative;
+  /* a altura manda: o palco cabe na tela, e a largura sai da proporcao 9:16 */
+  height: min(72vh, 840px);
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #0e1116;
+  border: 1px solid var(--line);
+  touch-action: pan-y;
+  /* perfuracoes de 35mm nas laterais */
+  background-image:
+    repeating-linear-gradient(to bottom, #171c23 0 2.8%, transparent 2.8% 5.6%),
+    repeating-linear-gradient(to bottom, #171c23 0 2.8%, transparent 2.8% 5.6%),
+    linear-gradient(#070a0e, #070a0e),
+    linear-gradient(#070a0e, #070a0e);
+  background-repeat: no-repeat;
+  background-position: 2.2% 6%, 97.8% 6%, left top, right top;
+  background-size: 3.4% 88%, 3.4% 88%, 7.2% 100%, 7.2% 100%;
+}
+
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.dot::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.dot:hover::before {
+  background: var(--muted);
+}
+
+.dot.is-on::before {
+  background: var(--accent);
+  transform: scale(1.35);
+}
+
+.dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-radius: 50%;
+}
+
+/* ---------------------------------------------------------------- slide */
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 5cqw 10.4cqw;
+  color: #f2eee6;
+  font-family: var(--font-body);
+  /* barras de letterbox em cima e embaixo */
+  border-block: 5cqw solid #000;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.slide::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 0.3cqw;
+  background: var(--accent);
+}
+
+.slide-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 2.4cqw;
+  line-height: 1.3;
+}
+
+.slide-reel {
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slide-mark {
+  color: #9aa3ae;
+  white-space: nowrap;
+}
+
+.slide-title {
+  margin: 4.4cqw 0 0;
+  font-family: var(--font-display);
+  font-size: 6.2cqw;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  padding-bottom: 3cqw;
+  border-bottom: 0.19cqw solid #262c35;
+}
+
+.slide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3.1cqw;
+  padding: 3cqw 0;
+  overflow: hidden;
+}
+
+.slide-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 2.05cqw;
+  color: #9aa3ae;
+}
+
+/* --------------------------------------------------------------- blocos */
+
+.b-big {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 2.4cqw;
+}
+
+.b-big-value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  /* a terceira medida impede que a maior palavra estoure a largura e quebre no meio */
+  font-size: min(21cqw, 13cqh, calc(128cqw / var(--big-len, 4)));
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+/* titulos longos (o arquetipo) encolhem para caber em duas ou tres linhas */
+.b-big-value:not(:only-child) {
+  font-size: min(19cqw, 12cqh, calc(118cqw / var(--big-len, 4)));
+}
+
+.slide[data-id="arquetipo"] .b-big-value,
+.slide[data-id="final"] .b-big-value {
+  font-size: min(11cqw, 7cqh);
+  line-height: 1.02;
+}
+
+.b-big-unit {
+  font-size: 3.7cqw;
+  color: #d5dae0;
+}
+
+.b-lead {
+  margin: 0;
+  font-size: 3.5cqw;
+  line-height: 1.36;
+  color: #d5dae0;
+}
+
+.b-note {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 2.13cqw;
+  line-height: 1.5;
+  color: #9aa3ae;
+}
+
+.b-film {
+  display: flex;
+  flex-direction: column;
+  gap: 1.6cqw;
+  padding: 4.4cqw;
+  border-radius: 2.6cqw;
+  background: #13171d;
+  border-inline-start: 0.74cqw solid var(--accent);
+}
+
+.b-film strong {
+  font-family: var(--font-display);
+  font-size: 7cqw;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.b-film span {
+  font-family: var(--font-mono);
+  font-size: 2.6cqw;
+  color: #9aa3ae;
+}
+
+.b-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.3cqw;
+}
+
+.b-items li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqw;
+  padding: 2.8cqw 3cqw;
+  border-radius: 1.9cqw;
+  background: #13171d;
+}
+
+.b-label {
+  font-family: var(--font-mono);
+  font-size: 2.04cqw;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.b-items strong {
+  font-family: var(--font-display);
+  font-size: 4.3cqw;
+  font-weight: 700;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.b-meta {
+  font-size: 2.6cqw;
+  color: #b8c0c9;
+}
+
+.b-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2cqw;
+}
+
+.b-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2cqw;
+  font-size: 2.8cqw;
+  color: #b8c0c9;
+  margin-bottom: 1.1cqw;
+}
+
+.b-bar-head span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.b-bar-head b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 2.4cqw;
+  color: #9aa3ae;
+}
+
+.b-bars .is-on .b-bar-head {
+  color: #f2eee6;
+  font-weight: 600;
+}
+
+.b-bars .is-on .b-bar-head b {
+  color: var(--accent);
+}
+
+.b-bars .bar {
+  display: block;
+  height: 1.3cqw;
+  border-radius: 99px;
+  background: #262c35;
+  overflow: hidden;
+}
+
+.b-bars .bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #3a4452;
+  transform-origin: left center;
+}
+
+.b-bars .is-on .bar-fill {
+  background: var(--accent);
+}
+
+.b-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2cqw;
+}
+
+.b-grid li {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.4cqw;
+  min-height: 15cqw;
+  padding: 2.9cqw;
+  border-radius: 2.2cqw;
+  background: #13171d;
+  border: 0.19cqw solid #262c35;
+}
+
+.b-grid li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.b-grid strong {
+  font-family: var(--font-display);
+  font-size: 5.3cqw;
+  font-weight: 700;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.b-grid span {
+  font-family: var(--font-mono);
+  font-size: 2.04cqw;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9aa3ae;
+}
+
+/* ------------------------------------------------------------ animacao */
+
+.slide[data-enter] .slide-title,
+.slide[data-enter] .slide-head,
+.slide[data-enter] .slide-foot,
+.slide[data-enter] .slide-body > * {
+  animation: slide-in 420ms cubic-bezier(0.22, 0.9, 0.3, 1) backwards;
+}
+
+.slide[data-enter] .slide-body > *:nth-child(1) { animation-delay: 70ms; }
+.slide[data-enter] .slide-body > *:nth-child(2) { animation-delay: 140ms; }
+.slide[data-enter] .slide-body > *:nth-child(3) { animation-delay: 210ms; }
+.slide[data-enter] .slide-body > *:nth-child(n + 4) { animation-delay: 270ms; }
+.slide[data-enter] .slide-foot { animation-delay: 320ms; }
+
+.slide[data-enter="prev"] .slide-title,
+.slide[data-enter="prev"] .slide-body > * {
+  animation-name: slide-in-back;
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translate3d(0, 3.2cqw, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes slide-in-back {
+  from { opacity: 0; transform: translate3d(0, -3.2cqw, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide[data-enter] .slide-title,
+  .slide[data-enter] .slide-head,
+  .slide[data-enter] .slide-foot,
+  .slide[data-enter] .slide-body > * {
+    animation: none;
+  }
+
+  .reel-arrow:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------- telas pequenas */
+
 @media (max-width: 760px) {
-  .wrapped-preview {
-    position: static;
-    order: -1;
+  /* intro compacta no celular: o slide precisa do espaco */
+  .wrapped-intro {
+    gap: 8px;
+  }
+
+  .wrapped-intro .display {
+    font-size: 26px;
+  }
+
+  .wrapped-intro .lead {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* o tamanho do story ja esta escrito nos botoes de baixar: no celular so ocupa espaco */
+  body:has(.wrapped-page) .site-header .meta {
+    display: none;
+  }
+
+  /* no celular tudo vira uma coluna so, com o periodo logo acima do projetor */
+  .wrapped-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .wrapped-side {
+    display: contents;
+  }
+
+  .wrapped-layout .status,
+  .wrapped-layout .notice {
+    order: 1;
+  }
+
+  /* o projetor vem logo depois do aviso: e o que a pessoa veio ver */
+  .projector {
+    order: 2;
+  }
+
+  .deck-bar {
+    order: 3;
+  }
+
+  .tweaks {
+    order: 4;
+  }
+
+  /* pontinhos menores, para 12 caberem numa linha so; numa tela bem estreita quebram */
+  .dot {
+    width: 24px;
+  }
+
+  .dots {
+    gap: 2px;
+  }
+
+  .stage {
+    gap: 0;
+  }
+
+  /* no celular as setas saem das laterais e vao para baixo do palco */
+  .stage .reel-arrow {
+    position: absolute;
+    bottom: -4px;
+    z-index: 2;
+    background: var(--surface-2);
+  }
+
+  .stage {
+    position: relative;
+    padding-bottom: 72px;
+  }
+
+  .stage .reel-arrow:first-child {
+    left: 8px;
+  }
+
+  .stage .reel-arrow:last-child {
+    right: 8px;
+  }
+
+  .deck {
+    height: auto;
+    width: 100%;
+    max-width: 430px;
+  }
+
+  .control--accent {
+    margin-inline-start: 0;
   }
 }

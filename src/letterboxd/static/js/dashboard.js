@@ -887,7 +887,7 @@ async function main() {
   state.stats = stats;
   state.bulk = statsBulk(stats);
   if (stats.films?.length) {
-    state.films = prepareFilms(stats.films);
+    state.films = prepareFilms(stats.films, stats.film_meta);
     // filtros vindos da URL; o que nao existe nos dados e ignorado
     const parsed = parseFilters(location.search, state.films);
     state.filters = parsed.filters;

@@ -16,6 +16,8 @@ class AppConfig:
     cache_path: Path
     output_html: Path
     stats_json: Path
+    # endereco publico do site (ex.: https://usuario.github.io/letterboxd); vazio usa caminhos relativos
+    site_url: str = ""
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -65,6 +67,7 @@ def load_config() -> AppConfig:
     data_dir = _resolve_dir(BASE_DIR, "LETTERBOXD_DATA_DIR", BASE_DIR / "data")
     docs_dir = _resolve_dir(BASE_DIR, "LETTERBOXD_DOCS_DIR", BASE_DIR / "docs")
     tmdb_api_key = os.getenv("TMDB_API_KEY", "").strip()
+    site_url = os.getenv("LETTERBOXD_SITE_URL", "").strip().rstrip("/")
     cache_ttl_days = _read_int("LETTERBOXD_CACHE_TTL_DAYS", 0)
 
     return AppConfig(
@@ -79,6 +82,7 @@ def load_config() -> AppConfig:
         cache_path=data_dir / "tmdb_cache.csv",
         output_html=docs_dir / "mapa_cinema.html",
         stats_json=docs_dir / "stats.json",
+        site_url=site_url,
     )
 
 

@@ -12,7 +12,7 @@ import pandas as pd
 from .bayes import mean_or_none
 from .bulk import BULK_DAY_LIMIT, BulkReport, detect_bulk_days
 from .cache import carregar_cache
-from .filmlog import build_film_log
+from .filmlog import FilmMeta, build_film_log
 from .insights import (
     build_poster_lookup,
     build_rating_lookup,
@@ -24,7 +24,7 @@ from .insights import (
 from .models import CacheEntry, CacheKey
 
 logger = logging.getLogger(__name__)
-STATS_SCHEMA_VERSION = 6
+STATS_SCHEMA_VERSION = 7
 MIN_RELEASE_YEAR = 1870
 MAX_RELEASE_YEAR = 2100
 
@@ -115,6 +115,8 @@ class StatsPayload:
     rewatch_days: dict[str, int] = field(default_factory=dict)
     # uma linha por visualizacao datada (ver filmlog.py): base dos filtros e graficos por filme
     films: list[dict[str, Any]] = field(default_factory=list)
+    # tabelas de diretores e idiomas usadas pelas linhas de `films`
+    film_meta: FilmMeta = field(default_factory=FilmMeta)
     # primeiro e ultimo filme de cada ano com data valida
     year_edges: dict[str, YearEdges] = field(default_factory=dict)
     # dias de importacao suspeita (excluidos por padrao no site); detalhes em bulk_detection
@@ -141,6 +143,7 @@ class StatsPayload:
             "rewatches": self.rewatches,
             "rewatch_days": self.rewatch_days,
             "films": self.films,
+            "film_meta": self.film_meta.to_dict(),
             "year_edges": {year: asdict(edges) for year, edges in self.year_edges.items()},
             "bulk_days": [asdict(day) for day in self.bulk_days],
             "bulk_detection": self.bulk_detection.to_dict() if self.bulk_detection else None,
@@ -397,6 +400,7 @@ def gerar_stats(
         ratings_summary = _build_ratings_summary(ratings_df, build_poster_lookup(cache))
 
     tmdb_summary = build_tmdb_summary(watched, cache, ratings_df) if cache else None
+    film_log, film_meta = build_film_log(timeline, build_rating_lookup(ratings_df), cache)
 
     payload = StatsPayload(
         schema_version=STATS_SCHEMA_VERSION,
@@ -422,7 +426,8 @@ def gerar_stats(
         viewings=viewings,
         rewatches=rewatches,
         rewatch_days=rewatch_days,
-        films=build_film_log(timeline, build_rating_lookup(ratings_df), cache),
+        films=film_log,
+        film_meta=film_meta,
         year_edges=_year_edges(timeline, {day.iso for day in bulk.suspected}),
         bulk_days=[TopDay(date=day.date, count=day.count, iso=day.iso) for day in bulk.suspected],
         bulk_detection=bulk,
