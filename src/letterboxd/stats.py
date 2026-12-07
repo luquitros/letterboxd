@@ -9,16 +9,13 @@ from typing import Any
 
 import pandas as pd
 
+from .bulk import BULK_DAY_LIMIT, BulkReport, detect_bulk_days
 from .cache import carregar_cache
-from .insights import build_poster_lookup, build_tmdb_summary, normalize_key
+from .insights import build_poster_lookup, build_tmdb_summary, normalize_key, parse_runtime
 from .models import CacheEntry, CacheKey
 
 logger = logging.getLogger(__name__)
-STATS_SCHEMA_VERSION = 3
-
-# Dias com pelo menos esta quantidade de registros sao tratados como provavel
-# importacao em massa (ex.: marcar o historico inteiro como assistido de uma vez).
-BULK_DAY_THRESHOLD = 20
+STATS_SCHEMA_VERSION = 4
 MIN_RELEASE_YEAR = 1870
 MAX_RELEASE_YEAR = 2100
 
@@ -78,7 +75,9 @@ class StatsPayload:
     date_source: str = "watched"
     viewings: int = 0
     rewatches: int = 0
+    # dias de importacao suspeita (excluidos por padrao no site); detalhes em bulk_detection
     bulk_days: list[TopDay] = field(default_factory=list)
+    bulk_detection: BulkReport | None = None
     tmdb: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -99,6 +98,7 @@ class StatsPayload:
             "viewings": self.viewings,
             "rewatches": self.rewatches,
             "bulk_days": [asdict(day) for day in self.bulk_days],
+            "bulk_detection": self.bulk_detection.to_dict() if self.bulk_detection else None,
             "tmdb": self.tmdb,
         }
 
@@ -160,8 +160,9 @@ def _load_diary(diary_path: Path) -> pd.DataFrame | None:
     diary = diary.dropna(subset=["Date"]).copy()
     if diary.empty:
         return None
-    if "Rewatch" not in diary.columns:
-        diary["Rewatch"] = ""
+    for column in ("Rewatch", "Name", "Year"):
+        if column not in diary.columns:
+            diary[column] = ""
     return diary
 
 
@@ -173,7 +174,6 @@ def _timeline_stats(timeline: pd.DataFrame) -> dict[str, Any]:
             "heatmap": {},
             "top_day": TopDay(date="", count=0),
             "active_years": 0,
-            "bulk_days": [],
         }
 
     dates = timeline["Date"].dt.normalize()
@@ -183,7 +183,6 @@ def _timeline_stats(timeline: pd.DataFrame) -> dict[str, Any]:
 
     top_date = per_day.idxmax()
     top_day = TopDay(date=top_date.strftime("%d %b %Y"), count=int(per_day.max()), iso=top_date.strftime("%Y-%m-%d"))
-    bulk = per_day[per_day >= BULK_DAY_THRESHOLD].sort_values(ascending=False)
 
     return {
         "by_year": {str(k): int(v) for k, v in by_year.items()},
@@ -191,10 +190,28 @@ def _timeline_stats(timeline: pd.DataFrame) -> dict[str, Any]:
         "heatmap": {day.strftime("%Y-%m-%d"): int(count) for day, count in per_day.items()},
         "top_day": top_day,
         "active_years": int((by_year > 0).sum()),
-        "bulk_days": [
-            TopDay(date=day.strftime("%d %b %Y"), count=int(count), iso=day.strftime("%Y-%m-%d")) for day, count in bulk.items()
-        ],
     }
+
+
+def _runtimes_by_day(timeline: pd.DataFrame, cache: dict[CacheKey, CacheEntry], days: set[str]) -> dict[str, list[int | None]]:
+    """Duracao (cache da TMDB) de cada registro dos dias informados; None quando desconhecida."""
+    if not days or timeline.empty:
+        return {}
+    isos = timeline["Date"].dt.strftime("%Y-%m-%d")
+    out: dict[str, list[int | None]] = {}
+    for iso, name, year in zip(isos, timeline["Name"], timeline["Year"], strict=True):
+        if iso not in days:
+            continue
+        entry = cache.get(normalize_key(name, year))
+        out.setdefault(iso, []).append(parse_runtime(entry.runtime) if entry else None)
+    return out
+
+
+def _bulk_report(timeline: pd.DataFrame, heatmap: dict[str, int], cache: dict[CacheKey, CacheEntry]) -> BulkReport:
+    candidate_days = {iso for iso, count in heatmap.items() if count > BULK_DAY_LIMIT}
+    if not cache or not candidate_days:
+        return detect_bulk_days(heatmap)
+    return detect_bulk_days(heatmap, _runtimes_by_day(timeline, cache, candidate_days))
 
 
 def gerar_stats(
@@ -243,6 +260,18 @@ def gerar_stats(
     if resolved_cache_path:
         _, cache = carregar_cache(resolved_cache_path)
 
+    # Os dados brutos (heatmap, by_year, monthly) continuam completos; o relatorio so
+    # descreve os dias suspeitos para o site exclui-los da visualizacao por padrao.
+    bulk = _bulk_report(timeline, time_stats["heatmap"], cache)
+    if bulk.candidates:
+        logger.info(
+            "   Dias com mais de %s registros: %s; com cara de importacao em massa: %s (%s registros, fora do site por padrao).",
+            bulk.limit,
+            len(bulk.candidates),
+            len(bulk.suspected),
+            bulk.excluded_records,
+        )
+
     ratings_df: pd.DataFrame | None = None
     ratings_summary: RatingsSummary | None = None
     resolved_ratings_path = ratings_path if ratings_path and ratings_path.exists() else None
@@ -275,7 +304,8 @@ def gerar_stats(
         date_source=date_source,
         viewings=viewings,
         rewatches=rewatches,
-        bulk_days=time_stats["bulk_days"],
+        bulk_days=[TopDay(date=day.date, count=day.count, iso=day.iso) for day in bulk.suspected],
+        bulk_detection=bulk,
         tmdb=tmdb_summary,
     )
 

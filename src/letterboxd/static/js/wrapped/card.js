@@ -143,6 +143,19 @@ export function headline(s) {
 }
 
 /**
+ * Linha de aviso sobre importacao em massa no periodo (vazia se nao houver).
+ * @param {import("./model.js").Summary} s
+ */
+export function bulkNote(s) {
+  const b = s.bulk;
+  if (!b?.records || !b.first) return "";
+  const where = b.days === 1 ? `em ${fmtDate(b.first.iso)}` : `em ${b.days} dias`;
+  return b.included
+    ? `inclui importação em massa: ${fmtNum(b.records)} registros ${where}`
+    : `sem ${fmtNum(b.records)} registros de importação em massa (${where})`;
+}
+
+/**
  * Desenha o card completo.
  * @param {CanvasRenderingContext2D} ctx
  * @param {import("./model.js").Summary} s
@@ -213,10 +226,10 @@ export function drawCard(ctx, s, opts = {}) {
     ctx.fillText(line, PAD, y);
     y += 46;
   }
-  if (s.topDay?.bulk) {
+  const note = bulkNote(s);
+  if (note) {
     ctx.font = `500 22px ${FONT.mono}`;
     ctx.fillStyle = C.warn;
-    const note = `inclui importação em massa: ${fmtNum(s.topDay.count)} registros em ${fmtDate(s.topDay.iso)}`;
     ctx.fillText(wrapLines(ctx, note, INNER, 1)[0], PAD, y + 4);
     y += 40;
   }
@@ -286,6 +299,8 @@ export function drawCard(ctx, s, opts = {}) {
  */
 export function describeCard(s) {
   const parts = [`Wrapped ${s.title}: ${plural(s.films, "filme", "filmes")}.`, headline(s)];
+  const note = bulkNote(s);
+  if (note) parts.push(`${note.charAt(0).toUpperCase()}${note.slice(1)}.`);
   for (const stat of pickStats(s)) parts.push(`${stat.value} ${stat.label}.`);
   return parts.join(" ");
 }

@@ -103,6 +103,7 @@ files = [
   "src/letterboxd/tmdb.py",
   "src/letterboxd/mapa.py",
   "src/letterboxd/insights.py",
+  "src/letterboxd/bulk.py",
 ]
 
 [[tool.mypy.overrides]]

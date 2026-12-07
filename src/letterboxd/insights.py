@@ -208,7 +208,7 @@ def _countries(films: list[FilmInfo]) -> list[dict[str, Any]]:
     return [{"name": name, "count": count} for name, count in counts.most_common(TOP_COUNTRIES)]
 
 
-def _parse_runtime(value: str) -> int | None:
+def parse_runtime(value: str) -> int | None:
     try:
         runtime = int(float(value))
     except (TypeError, ValueError):
@@ -217,7 +217,7 @@ def _parse_runtime(value: str) -> int | None:
 
 
 def _runtime(films: list[FilmInfo]) -> dict[str, Any] | None:
-    timed = [(film, runtime) for film in films if (runtime := _parse_runtime(film.entry.runtime)) is not None]
+    timed = [(film, runtime) for film in films if (runtime := parse_runtime(film.entry.runtime)) is not None]
     if not timed:
         return None
     total = sum(runtime for _, runtime in timed)

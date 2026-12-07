@@ -125,6 +125,24 @@
   border: 1px solid var(--warn-line);
 }
 
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--warn);
+}
+
 .swatches {
   display: flex;
   flex-wrap: wrap;
