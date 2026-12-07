@@ -12,8 +12,10 @@ import pandas as pd
 from .bayes import mean_or_none
 from .bulk import BULK_DAY_LIMIT, BulkReport, detect_bulk_days
 from .cache import carregar_cache
+from .filmlog import build_film_log
 from .insights import (
     build_poster_lookup,
+    build_rating_lookup,
     build_tmdb_summary,
     normalize_key,
     parse_runtime,
@@ -22,7 +24,7 @@ from .insights import (
 from .models import CacheEntry, CacheKey
 
 logger = logging.getLogger(__name__)
-STATS_SCHEMA_VERSION = 5
+STATS_SCHEMA_VERSION = 6
 MIN_RELEASE_YEAR = 1870
 MAX_RELEASE_YEAR = 2100
 
@@ -111,6 +113,8 @@ class StatsPayload:
     rewatches: int = 0
     # reassistidos por dia (so com diary.csv); o site filtra por ano e por importacao suspeita
     rewatch_days: dict[str, int] = field(default_factory=dict)
+    # uma linha por visualizacao datada (ver filmlog.py): base dos filtros e graficos por filme
+    films: list[dict[str, Any]] = field(default_factory=list)
     # primeiro e ultimo filme de cada ano com data valida
     year_edges: dict[str, YearEdges] = field(default_factory=dict)
     # dias de importacao suspeita (excluidos por padrao no site); detalhes em bulk_detection
@@ -136,6 +140,7 @@ class StatsPayload:
             "viewings": self.viewings,
             "rewatches": self.rewatches,
             "rewatch_days": self.rewatch_days,
+            "films": self.films,
             "year_edges": {year: asdict(edges) for year, edges in self.year_edges.items()},
             "bulk_days": [asdict(day) for day in self.bulk_days],
             "bulk_detection": self.bulk_detection.to_dict() if self.bulk_detection else None,
@@ -417,6 +422,7 @@ def gerar_stats(
         viewings=viewings,
         rewatches=rewatches,
         rewatch_days=rewatch_days,
+        films=build_film_log(timeline, build_rating_lookup(ratings_df), cache),
         year_edges=_year_edges(timeline, {day.iso for day in bulk.suspected}),
         bulk_days=[TopDay(date=day.date, count=day.count, iso=day.iso) for day in bulk.suspected],
         bulk_detection=bulk,

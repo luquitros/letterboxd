@@ -44,6 +44,22 @@
 
   <div id="dateNotice" class="notice-stack" hidden></div>
 
+  <section class="filters" id="filters" aria-label="Filtros do dashboard" hidden>
+    <div class="filters-row">
+      <span class="filters-label" id="filterYearsLabel">Ano</span>
+      <div id="filterYears" aria-labelledby="filterYearsLabel"></div>
+    </div>
+    <div class="filters-row">
+      <div class="chips" id="filterChips"></div>
+      <span class="filters-status" id="filterStatus" role="status" aria-live="polite"></span>
+      <span class="filters-actions">
+        <button type="button" class="btn" id="drillOpen">Ver filmes</button>
+        <button type="button" class="btn" id="filterClear" hidden>Limpar filtros</button>
+      </span>
+    </div>
+    <p class="filters-hint">Clique em barras, colunas, pontos e dias para filtrar; os filtros se combinam e ficam na URL.</p>
+  </section>
+
   <section class="section reveal" id="raio-x" aria-labelledby="raioxTitle">
     <div class="section-head"><h2 class="section-title" id="raioxTitle">Raio-x</h2></div>
     <div class="insights" id="insights"></div>
@@ -94,6 +110,11 @@
         <div class="panel-body" id="decades"></div>
       </article>
     </div>
+    <article class="panel reveal" id="releasePanel">
+      <h3 class="panel-title">Ano de lançamento × quando você assistiu</h3>
+      <p class="panel-sub" id="releaseSub"></p>
+      <div class="panel-body" id="releasePlot"></div>
+    </article>
   </section>
 
   <section class="section" id="tmdb" aria-labelledby="tmdbTitle">
@@ -105,6 +126,7 @@
       <strong>Gêneros, diretores e tempo de tela aparecem aqui.</strong>
       Rode <code>letterboxd</code> com a <code>TMDB_API_KEY</code> configurada para baixar os detalhes e os pôsteres dos filmes. Depois disso, <code>letterboxd --stats-only</code> funciona sem internet, usando o cache.
     </div>
+    <p class="panel-sub scope-note" id="tmdbScope" hidden></p>
     <div class="section" id="tmdbContent">
       <div class="row">
         <article class="panel panel--accent reveal" id="runtime"></article>
@@ -149,6 +171,7 @@
       <strong>As notas ainda não entraram aqui.</strong>
       Coloque o <code>ratings.csv</code> do export do Letterboxd em <code>data/</code> para ver a distribuição, a média por ano, os destaques nota 5 e a comparação com o público.
     </div>
+    <p class="panel-sub scope-note" id="ratingsScope" hidden></p>
     <div class="section" id="ratingsContent">
       <div class="row">
         <article class="panel reveal">
@@ -162,6 +185,11 @@
           <div class="panel-body" id="ratingYears"></div>
         </article>
       </div>
+      <article class="panel reveal" id="scatterPanel" hidden>
+        <h3 class="panel-title">Sua nota × nota da TMDB</h3>
+        <p class="panel-sub" id="scatterSub"></p>
+        <div class="panel-body" id="scatterPlot"></div>
+      </article>
       <article class="panel reveal" id="vsPanel">
         <h3 class="panel-title">Você vs. o público</h3>
         <p class="panel-sub">Sua nota comparada à média da TMDB nos mesmos filmes.</p>
@@ -199,6 +227,17 @@
     <span>luquitros &middot; letterboxd.com/luquitros</span>
   </div>
 </footer>
+
+<dialog class="drill" id="drill" aria-labelledby="drillTitle">
+  <div class="drill-head">
+    <div>
+      <h2 class="panel-title" id="drillTitle"></h2>
+      <p class="panel-sub" id="drillSub"></p>
+    </div>
+    <button type="button" class="btn" id="drillClose">Fechar</button>
+  </div>
+  <ol class="drill-list" id="drillList"></ol>
+</dialog>
 
 <script>
   if (location.protocol === "file:") document.getElementById("fileWarning").hidden = false;

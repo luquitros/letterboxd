@@ -60,6 +60,7 @@ import { bulkInfo, detectBulkDays, withoutBulk } from "./bulk.js";
  *   rewatches?: number,
  *   rewatch_days?: Record<string, number>,
  *   year_edges?: Record<string, YearEdges>,
+ *   films?: import("./filters.js").FilmRow[],
  *   bulk_days?: TopDay[],
  *   bulk_detection?: import("./bulk.js").BulkReport | null,
  *   tmdb?: TmdbSummary | null,
@@ -98,15 +99,10 @@ export function statsBulk(stats) {
 }
 
 /**
- * Numeros de tempo (ano, mes, dia) derivados do heatmap, com ou sem os dias suspeitos.
- * O stats.json continua com os dados brutos; esta e so a visao exibida.
- * @param {Stats} stats
- * @param {{ includeBulk?: boolean, bulk?: import("./bulk.js").BulkInfo }} [opts]
+ * Numeros de tempo (ano, mes) a partir de um mapa {dia: registros} ja filtrado.
+ * @param {Record<string, number>} heatmap
  */
-export function timelineView(stats, opts = {}) {
-  const bulk = opts.bulk || statsBulk(stats);
-  const include = Boolean(opts.includeBulk);
-  const heatmap = withoutBulk(stats.heatmap || {}, bulk.suspected, include);
+export function viewFromHeatmap(heatmap) {
   /** @type {Record<string, number>} */
   const monthly = {};
   /** @type {Record<string, number>} */
@@ -125,6 +121,20 @@ export function timelineView(stats, opts = {}) {
     viewings,
     activeYears,
     avgPerYear: activeYears ? Math.round(viewings / activeYears) : 0,
+  };
+}
+
+/**
+ * Numeros de tempo (ano, mes, dia) derivados do heatmap, com ou sem os dias suspeitos.
+ * O stats.json continua com os dados brutos; esta e so a visao exibida.
+ * @param {Stats} stats
+ * @param {{ includeBulk?: boolean, bulk?: import("./bulk.js").BulkInfo }} [opts]
+ */
+export function timelineView(stats, opts = {}) {
+  const bulk = opts.bulk || statsBulk(stats);
+  const include = Boolean(opts.includeBulk);
+  return {
+    ...viewFromHeatmap(withoutBulk(stats.heatmap || {}, bulk.suspected, include)),
     excludedDays: include ? 0 : bulk.suspected.size,
     excludedRecords: include ? 0 : bulk.records,
   };

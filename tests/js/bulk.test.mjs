@@ -109,13 +109,13 @@ test("escala por quantil: um pico nao achata os outros dias", () => {
 test("heatmap marca os dias suspeitos e tira o pico da escala", () => {
   const heatmap = { "2023-01-02": 1, "2023-01-03": 2, "2023-07-23": 40 };
   const excluded = String(heatmapYear(heatmap, 2023, { bulk: new Set(["2023-07-23"]) }));
-  assert.match(excluded, /class="heat is-bulk" data-level="0" data-bulk="true" title="23 jul 2023: 40 registros · importação suspeita \(fora das estatísticas\)"/);
+  assert.match(excluded, /class="heat is-bulk" data-level="0" data-bulk="true" data-day="2023-07-23" title="23 jul 2023: 40 registros · importação suspeita \(fora das estatísticas\)"/);
   // sem o pico na escala, o dia de 2 filmes fica no nivel mais alto disponivel
-  assert.match(excluded, /data-level="2" title="3 jan 2023: 2 filmes"/);
+  assert.match(excluded, /data-level="2" data-day="2023-01-03" title="3 jan 2023: 2 filmes"/);
   assert.match(excluded, /importação suspeita/);
 
   const included = String(heatmapYear(heatmap, 2023, { bulk: new Set(["2023-07-23"]), includeBulk: true }));
-  assert.match(included, /data-level="4" data-bulk="true" title="23 jul 2023: 40 registros · importação suspeita \(incluída nas estatísticas\)"/);
+  assert.match(included, /data-level="4" data-bulk="true" data-day="2023-07-23" title="23 jul 2023: 40 registros · importação suspeita \(incluída nas estatísticas\)"/);
 
   const plain = String(heatmapYear({ "2023-01-02": 1 }, 2023));
   assert.doesNotMatch(plain, /is-bulk/);
