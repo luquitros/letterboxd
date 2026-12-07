@@ -9,7 +9,7 @@ from letterboxd.bulk import (
     detect_bulk_days,
     typical_day,
 )
-from letterboxd.stats import gerar_stats
+from letterboxd.stats import STATS_SCHEMA_VERSION, gerar_stats
 
 # um mes de dias "normais" (1 a 2 filmes)
 NORMAL_DAYS = {f"2023-03-{d:02d}": 1 + (d % 2) for d in range(1, 29)}
@@ -105,7 +105,7 @@ def test_stats_preserva_dados_e_descreve_importacao(workspace_tmp_path):
     assert [day.iso for day in payload.bulk_days] == ["2023-07-23"]
 
     data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["schema_version"] == 4
+    assert data["schema_version"] == STATS_SCHEMA_VERSION
     detection = data["bulk_detection"]
     assert detection["limit"] == 8
     assert detection["excluded_days"] == 1

@@ -18,7 +18,8 @@ import {
 import { html, mount, setVisible } from "./lib/html.js";
 import { countUp, revealAll } from "./lib/motion.js";
 import { describeReasons } from "./lib/bulk.js";
-import { loadStats, statsBulk, timelineView } from "./lib/stats.js";
+import { loadStats, rewatchesOn, statsBulk, timelineView, yearEdges } from "./lib/stats.js";
+import { daysInYear, rhythm } from "./lib/timeline.js";
 
 /** @typedef {import("./lib/stats.js").Stats} Stats */
 /** @typedef {ReturnType<typeof timelineView>} View */
@@ -29,7 +30,15 @@ const state = {
   /** @type {import("./lib/bulk.js").BulkInfo | null} */ bulk: null,
   includeBulk: false,
   /** @type {string | null} */ heatYear: null,
+  // rankings: "count" (mais vistos, padrao) ou "rating" (melhor avaliados, media bayesiana)
+  /** @type {Record<"directors" | "actors" | "decades", "count" | "rating">} */
+  rankMode: { directors: "count", actors: "count", decades: "count" },
 };
+
+const RANK_MODES = [
+  { value: "count", label: "mais vistos" },
+  { value: "rating", label: "melhor avaliados" },
+];
 
 /** "2023-07" -> "jul 2023" @param {string} ym */
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -37,19 +46,6 @@ const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 
 /** Maior entrada de um objeto {chave: numero}. @param {Record<string, number>} obj */
 function topEntry(obj) {
   return Object.entries(obj || {}).reduce((best, cur) => (cur[1] > best[1] ? cur : best), ["", 0]);
-}
-
-/** Maior sequencia de dias consecutivos no heatmap. @param {Record<string, number>} heatmap */
-function longestStreak(heatmap) {
-  const days = Object.keys(heatmap).sort();
-  let best = days.length ? 1 : 0;
-  let current = best;
-  for (let i = 1; i < days.length; i++) {
-    const diff = Math.round((parseIsoDate(days[i]).getTime() - parseIsoDate(days[i - 1]).getTime()) / 86400000);
-    current = diff === 1 ? current + 1 : 1;
-    best = Math.max(best, current);
-  }
-  return best;
 }
 
 /** Totais por dia da semana (0 = domingo). @param {Record<string, number>} heatmap */
@@ -155,16 +151,35 @@ function renderDateNotice(s, bulk, include) {
   setVisible("dateNotice", true);
 }
 
+/** @param {{ value: string, label: string }[]} cards */
+const insightCards = (cards) =>
+  cards.map((c) => html`<div class="insight"><div class="insight-value">${c.value}</div><div class="insight-label">${c.label}</div></div>`);
+
+/**
+ * Cartoes de ritmo (sequencias, dias com 2+ filmes, maior pausa), no mesmo formato do Raio-x.
+ * @param {ReturnType<typeof rhythm>} r
+ */
+function rhythmCards(r) {
+  /** @type {{ value: string, label: string }[]} */
+  const cards = [];
+  if (r.dayStreak) cards.push({ value: plural(r.dayStreak.length, "dia", "dias"), label: "maior sequência de dias seguidos" });
+  if (r.weekStreak) cards.push({ value: plural(r.weekStreak.length, "semana", "semanas"), label: "maior sequência de semanas com filme" });
+  cards.push({ value: fmtNum(r.multiFilmDays), label: "dias com dois ou mais filmes" });
+  if (r.gap && r.gap.days > 0) {
+    cards.push({ value: plural(r.gap.days, "dia", "dias"), label: `maior pausa, entre ${fmtDate(r.gap.from)} e ${fmtDate(r.gap.to)}` });
+  }
+  return cards;
+}
+
 /** @param {Stats} s @param {View} v */
 function renderInsights(s, v) {
   /** @type {{ value: string, label: string }[]} */
   const cards = [];
   const heatmap = v.heatmap;
-  const activeDays = Object.keys(heatmap).length;
-  if (activeDays) {
-    cards.push({ value: fmtNum(activeDays), label: "dias com pelo menos um filme" });
-    const streak = longestStreak(heatmap);
-    cards.push({ value: plural(streak, "dia", "dias"), label: "maior sequência de dias seguidos" });
+  const r = rhythm(heatmap);
+  if (r.activeDays) {
+    cards.push({ value: fmtNum(r.activeDays), label: "dias com pelo menos um filme" });
+    cards.push(...rhythmCards(r));
     const wd = weekdayTotals(heatmap);
     cards.push({ value: WEEKDAYS_PLURAL[wd.indexOf(Math.max(...wd))], label: "seu dia da semana mais cinéfilo" });
   }
@@ -174,7 +189,8 @@ function renderInsights(s, v) {
     const [decade, count] = topEntry(s.by_decade);
     cards.push({ value: decade, label: `década dominante (${Math.round((count / total) * 100)}% dos filmes)` });
   }
-  if (s.rewatches) cards.push({ value: fmtNum(s.rewatches), label: "reassistidos no diário" });
+  const rewatches = rewatchesOn(s, heatmap) ?? (s.date_source === "diary" ? s.rewatches : null);
+  if (rewatches) cards.push({ value: fmtNum(rewatches), label: "reassistidos no diário" });
   const t = s.tmdb;
   if (t?.runtime) cards.push({ value: `${fmtNum(t.runtime.total_hours)}h`, label: `de tela, cerca de ${fmtNum(t.runtime.total_days, 1)} dias` });
   if (t?.genres?.length) cards.push({ value: t.genres[0].name, label: "gênero favorito" });
@@ -184,10 +200,7 @@ function renderInsights(s, v) {
     cards.push({ value: `${Math.round((nonEnglish / t.coverage.matched) * 100)}%`, label: "dos filmes fora do inglês" });
   }
 
-  mount(
-    "insights",
-    cards.map((c) => html`<div class="insight"><div class="insight-value">${c.value}</div><div class="insight-label">${c.label}</div></div>`),
-  );
+  mount("insights", insightCards(cards));
   setVisible("raio-x", cards.length > 0);
 }
 
@@ -223,6 +236,29 @@ function renderTime(s, v) {
   for (const [ym, count] of Object.entries(v.monthly)) months[Number(ym.slice(5, 7)) - 1] += count;
   mount("months", barList(months.map((value, i) => ({ label: MONTHS[i], value })), { mono: true }));
 
+  renderDecades(s);
+}
+
+/** Decadas: filmes vistos por decada, ou as melhor avaliadas (media bayesiana). @param {Stats} s */
+function renderDecades(s) {
+  const best = s.ratings?.melhores_decadas;
+  const canRate = Array.isArray(best);
+  const mode = canRate ? state.rankMode.decades : "count";
+  mount("decadesMode", canRate ? pills(RANK_MODES, mode, "Ordem das décadas") : "");
+  if (mode === "rating" && best) {
+    mount(
+      "decades",
+      best.length
+        ? barList(best.map((d) => ({ label: d.name, value: d.bayes_rating ?? 0, display: groupRating(d), title: groupRatingTitle(d) })), {
+            mono: true,
+            labelWidth: 52,
+            valueWidth: 88,
+          })
+        : notEnoughRatings(),
+    );
+    if (best.length) mount("decadesSub", `Pela nota ajustada dos filmes avaliados. Os ${best[0].name} lideram.`);
+    return;
+  }
   const decades = Object.entries(s.by_decade || {}).reverse();
   mount("decades", barList(decades.map(([label, value]) => ({ label, value })), { mono: true, labelWidth: 52 }));
   const [decade] = topEntry(s.by_decade);
@@ -260,6 +296,31 @@ function renderHeatmap(s, v) {
       : ` ${plural(bulkRecords, "registro", "registros")} de importação suspeita (hachurados) fora da conta.`;
   }
   mount("heatSub", sub);
+  renderYearFacts(s, selected, Object.fromEntries(days));
+}
+
+/**
+ * Numeros do ano escolhido no heatmap: primeiro e ultimo filme, sequencias, pausa e reassistidos.
+ * @param {Stats} s @param {string} year @param {Record<string, number>} yearDays dias visiveis do ano
+ */
+function renderYearFacts(s, year, yearDays) {
+  /** @type {{ value: string, label: string }[]} */
+  const cards = [];
+  // sem diario, a data e a do registro no Letterboxd: e o primeiro registro, nao o primeiro filme visto
+  const what = s.date_source === "diary" ? "filme" : "registro";
+  const edges = yearEdges(s, year, state.includeBulk);
+  /** @param {import("./lib/stats.js").DatedFilm} f */
+  const when = (f) => `${fmtDate(f.iso)}${f.same_day ? ` (+${plural(f.same_day, "outro", "outros")} no dia)` : ""}`;
+  if (edges) {
+    cards.push({ value: edges.first.name, label: `primeiro ${what} de ${year}, em ${when(edges.first)}` });
+    cards.push({ value: edges.last.name, label: `último ${what} de ${year}, em ${when(edges.last)}` });
+  }
+  const r = rhythm(yearDays);
+  if (r.activeDays) cards.push(...rhythmCards(r));
+  const rewatches = rewatchesOn(s, yearDays);
+  if (rewatches !== null) cards.push({ value: fmtNum(rewatches), label: `reassistidos em ${year}` });
+  mount("heatFacts", insightCards(cards));
+  setVisible("heatFacts", cards.length > 0);
 }
 
 /** Redesenha tudo o que depende das datas. @param {boolean} animate */
@@ -315,14 +376,7 @@ function renderTmdb(s) {
     ),
   );
 
-  /** @param {import("./lib/stats.js").Ranked[]} people */
-  const rank = (people) =>
-    html`<ol class="rank">${people.slice(0, 10).map(
-      (p, i) =>
-        html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta" title="${groupRatingTitle(p)}">${plural(p.count, "filme", "filmes")}${groupRating(p) ? ` · ${groupRating(p)}` : ""}</span></li>`,
-    )}</ol>`;
-  mount("directors", rank(t.directors));
-  mount("actors", rank(t.actors));
+  renderPeople(t);
   mount("languages", barList(t.languages.slice(0, 10).map((l) => ({ label: l.name, value: l.count })), { labelWidth: 120 }));
   mount("countries", barList(t.countries.slice(0, 10).map((c) => ({ label: c.name, value: c.count })), { labelWidth: 150 }));
 }
@@ -348,6 +402,34 @@ function groupRatingTitle(item) {
 function vsSkipped(vs) {
   if (!vs.skipped_low_votes) return "";
   return ` · ${fmtNum(vs.skipped_low_votes)} fora (menos de ${fmtNum(vs.min_votes ?? 50)} votos)`;
+}
+
+/** @param {import("./lib/stats.js").Ranked[]} people */
+const rankList = (people) =>
+  html`<ol class="rank">${people.slice(0, 10).map(
+    (p, i) =>
+      html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta" title="${groupRatingTitle(p)}">${plural(p.count, "filme", "filmes")}${groupRating(p) ? ` · ${groupRating(p)}` : ""}</span></li>`,
+  )}</ol>`;
+
+/** Aviso de ranking por nota vazio (poucas notas por nome). */
+const notEnoughRatings = () => html`<p class="panel-sub">Ainda não há notas suficientes: o ranking por avaliação pede pelo menos 2 filmes avaliados por nome.</p>`;
+
+/**
+ * Diretores e atores: mais vistos ou melhor avaliados (media bayesiana).
+ * O seletor so aparece quando o stats.json traz o ranking por nota.
+ * @param {import("./lib/stats.js").TmdbSummary} t
+ */
+function renderPeople(t) {
+  for (const [key, byCount, byRating] of /** @type {const} */ ([
+    ["directors", t.directors, t.best_directors],
+    ["actors", t.actors, t.best_actors],
+  ])) {
+    const canRate = Array.isArray(byRating);
+    const mode = canRate ? state.rankMode[key] : "count";
+    mount(`${key}Mode`, canRate ? pills(RANK_MODES, mode, key === "directors" ? "Ordem dos diretores" : "Ordem dos atores") : "");
+    const list = mode === "rating" ? byRating || [] : byCount;
+    mount(key, list.length ? rankList(list) : mode === "rating" ? notEnoughRatings() : "");
+  }
 }
 
 /** Remove imagens que falharam, deixando o titulo de reserva visivel. @param {string} id */
@@ -461,6 +543,16 @@ function bindEvents() {
     state.heatYear = button.dataset.value;
     renderHeatmap(state.stats, timelineView(state.stats, { includeBulk: state.includeBulk, bulk: state.bulk || undefined }));
   });
+  for (const key of /** @type {const} */ (["directors", "actors", "decades"])) {
+    document.getElementById(`${key}Mode`)?.addEventListener("click", (event) => {
+      const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
+      if (!(button instanceof HTMLElement) || !state.stats) return;
+      state.rankMode[key] = button.dataset.value === "rating" ? "rating" : "count";
+      if (key === "decades") renderDecades(state.stats);
+      else if (state.stats.tmdb) renderPeople(state.stats.tmdb);
+      /** @type {HTMLElement | null} */ (document.querySelector(`#${key}Mode button[data-value="${state.rankMode[key]}"]`))?.focus();
+    });
+  }
   document.getElementById("dateNotice")?.addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("#bulkToggle");
     if (!button) return;

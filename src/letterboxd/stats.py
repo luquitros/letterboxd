@@ -9,13 +9,20 @@ from typing import Any
 
 import pandas as pd
 
+from .bayes import mean_or_none
 from .bulk import BULK_DAY_LIMIT, BulkReport, detect_bulk_days
 from .cache import carregar_cache
-from .insights import build_poster_lookup, build_tmdb_summary, normalize_key, parse_runtime
+from .insights import (
+    build_poster_lookup,
+    build_tmdb_summary,
+    normalize_key,
+    parse_runtime,
+    rank_by_rating,
+)
 from .models import CacheEntry, CacheKey
 
 logger = logging.getLogger(__name__)
-STATS_SCHEMA_VERSION = 4
+STATS_SCHEMA_VERSION = 5
 MIN_RELEASE_YEAR = 1870
 MAX_RELEASE_YEAR = 2100
 
@@ -25,6 +32,29 @@ class TopDay:
     date: str
     count: int
     iso: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class DatedFilm:
+    """Um registro com data: o filme, o dia e quantos outros entraram no mesmo dia."""
+
+    name: str
+    year: str
+    iso: str
+    same_day: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class YearEdges:
+    """
+    Primeiro e ultimo filme do ano com e sem os dias de importacao suspeita.
+    `first`/`last` ficam None num ano que so tem dias suspeitos.
+    """
+
+    first: DatedFilm | None
+    last: DatedFilm | None
+    first_with_bulk: DatedFilm
+    last_with_bulk: DatedFilm
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +73,8 @@ class RatingsSummary:
     nota_maxima: list[RatedMovie]
     # quantas notas entraram em cada media anual (para exibir ao lado da media)
     avaliacoes_por_ano: dict[str, int] = field(default_factory=dict)
+    # decadas de lancamento pela media bayesiana das notas (filmes unicos)
+    melhores_decadas: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -77,6 +109,10 @@ class StatsPayload:
     date_source: str = "watched"
     viewings: int = 0
     rewatches: int = 0
+    # reassistidos por dia (so com diary.csv); o site filtra por ano e por importacao suspeita
+    rewatch_days: dict[str, int] = field(default_factory=dict)
+    # primeiro e ultimo filme de cada ano com data valida
+    year_edges: dict[str, YearEdges] = field(default_factory=dict)
     # dias de importacao suspeita (excluidos por padrao no site); detalhes em bulk_detection
     bulk_days: list[TopDay] = field(default_factory=list)
     bulk_detection: BulkReport | None = None
@@ -99,6 +135,8 @@ class StatsPayload:
             "date_source": self.date_source,
             "viewings": self.viewings,
             "rewatches": self.rewatches,
+            "rewatch_days": self.rewatch_days,
+            "year_edges": {year: asdict(edges) for year, edges in self.year_edges.items()},
             "bulk_days": [asdict(day) for day in self.bulk_days],
             "bulk_detection": self.bulk_detection.to_dict() if self.bulk_detection else None,
             "tmdb": self.tmdb,
@@ -112,7 +150,12 @@ def _load_ratings(ratings_path: Path) -> pd.DataFrame:
             ratings_df[column] = ""
     ratings_df["Rating"] = pd.to_numeric(ratings_df["Rating"], errors="coerce")
     ratings_df["Date"] = pd.to_datetime(ratings_df["Date"], errors="coerce")
-    return ratings_df.dropna(subset=["Rating", "Date"]).copy()
+    ratings_df = ratings_df.dropna(subset=["Rating", "Date"]).copy()
+    # um filme, uma nota: se o mesmo filme aparecer mais de uma vez, vale a nota mais recente
+    keys = [normalize_key(n, y) for n, y in zip(ratings_df["Name"], ratings_df["Year"], strict=True)]
+    ratings_df["_key"] = keys
+    ratings_df = ratings_df.sort_values("Date", kind="stable").drop_duplicates("_key", keep="last")
+    return ratings_df.drop(columns="_key").sort_index()
 
 
 def _build_ratings_summary(ratings_df: pd.DataFrame, posters: dict[CacheKey, str] | None = None) -> RatingsSummary | None:
@@ -140,6 +183,7 @@ def _build_ratings_summary(ratings_df: pd.DataFrame, posters: dict[CacheKey, str
         media_por_ano={str(k): float(v) for k, v in average_by_year.items()},
         nota_maxima=nota_maxima,
         avaliacoes_por_ano={str(k): int(v) for k, v in count_by_year.items()},
+        melhores_decadas=_best_decades(ratings_df),
     )
     logger.info("   %s avaliacoes processadas, media %s", summary.total_avaliados, summary.media_geral)
     return summary
@@ -152,6 +196,24 @@ def _decade_counts(years: pd.Series) -> dict[str, int]:
     return {str(k): int(v) for k, v in decades.value_counts().sort_index().items()}
 
 
+def _decade_of(year: str) -> str | None:
+    value = pd.to_numeric(str(year)[:4], errors="coerce")
+    if pd.isna(value) or not MIN_RELEASE_YEAR <= value <= MAX_RELEASE_YEAR:
+        return None
+    return f"{int(value) // 10 * 10}s"
+
+
+def _best_decades(ratings_df: pd.DataFrame) -> list[dict[str, Any]]:
+    """Decadas pela media bayesiana (C = media geral das notas); exige MIN_RATED_FOR_BEST notas."""
+    groups: dict[str, list[float]] = {}
+    for year, rating in zip(ratings_df["Year"], ratings_df["Rating"], strict=True):
+        decade = _decade_of(year)
+        if decade is not None:
+            groups.setdefault(decade, []).append(float(rating))
+    global_mean = mean_or_none(ratings_df["Rating"].astype(float))
+    return rank_by_rating(groups, global_mean)
+
+
 def _load_diary(diary_path: Path) -> pd.DataFrame | None:
     """Le diary.csv e retorna uma linha por visualizacao (com a data real em `Date`)."""
     diary = pd.read_csv(diary_path, dtype=str).fillna("")
@@ -160,7 +222,12 @@ def _load_diary(diary_path: Path) -> pd.DataFrame | None:
         logger.warning("   diary.csv sem coluna de data; usando watched.csv para as datas.")
         return None
 
+    # linhas identicas (export duplicado) contam uma vez so
+    diary = diary.drop_duplicates().reset_index(drop=True)
+    # dia do registro no Letterboxd: so desempata a ordem de filmes do mesmo dia
+    diary["Logged"] = pd.to_datetime(diary["Date"], errors="coerce") if "Date" in diary.columns else pd.NaT
     diary["Date"] = pd.to_datetime(diary[date_column], errors="coerce")
+    # sem data assistida nao ha visualizacao datada (o dia do registro nao a substitui)
     diary = diary.dropna(subset=["Date"]).copy()
     if diary.empty:
         return None
@@ -195,6 +262,43 @@ def _timeline_stats(timeline: pd.DataFrame) -> dict[str, Any]:
         "top_day": top_day,
         "active_years": int((by_year > 0).sum()),
     }
+
+
+def _rewatch_days(diary: pd.DataFrame) -> dict[str, int]:
+    rewatched = diary[diary["Rewatch"].str.strip().str.lower().eq("yes")]
+    per_day = rewatched["Date"].dt.strftime("%Y-%m-%d").value_counts().sort_index()
+    return {str(day): int(count) for day, count in per_day.items()}
+
+
+def _dated_film(rows: pd.DataFrame, position: int) -> DatedFilm:
+    row = rows.iloc[position]
+    iso = row["Date"].strftime("%Y-%m-%d")
+    same_day = int((rows["_iso"] == iso).sum()) - 1
+    return DatedFilm(name=str(row["Name"]).strip(), year=str(row["Year"]).strip(), iso=iso, same_day=same_day)
+
+
+def _year_edges(timeline: pd.DataFrame, suspected: set[str]) -> dict[str, YearEdges]:
+    """
+    Primeiro e ultimo registro datado de cada ano. Filmes do mesmo dia seguem a ordem de
+    registro (coluna Logged do diario, depois a ordem do CSV). A versao padrao ignora os dias
+    de importacao suspeita; `*_with_bulk` considera todos.
+    """
+    if timeline.empty:
+        return {}
+    ordered = timeline.assign(_order=range(len(timeline)))
+    sort_by = ["Date", "Logged", "_order"] if "Logged" in ordered.columns else ["Date", "_order"]
+    ordered = ordered.sort_values(sort_by, kind="stable", na_position="last")
+    ordered["_iso"] = ordered["Date"].dt.strftime("%Y-%m-%d")
+    out: dict[str, YearEdges] = {}
+    for year, rows in ordered.groupby(ordered["Date"].dt.year, sort=True):
+        clean = rows[~rows["_iso"].isin(suspected)]
+        out[str(year)] = YearEdges(
+            first=_dated_film(clean, 0) if not clean.empty else None,
+            last=_dated_film(clean, len(clean) - 1) if not clean.empty else None,
+            first_with_bulk=_dated_film(rows, 0),
+            last_with_bulk=_dated_film(rows, len(rows) - 1),
+        )
+    return out
 
 
 def _runtimes_by_day(timeline: pd.DataFrame, cache: dict[CacheKey, CacheEntry], days: set[str]) -> dict[str, list[int | None]]:
@@ -238,6 +342,8 @@ def gerar_stats(
     for column in ("Name", "Year", "Date"):
         if column not in watched.columns:
             watched[column] = ""
+    # linhas identicas (export duplicado) contam uma vez so
+    watched = watched.drop_duplicates().reset_index(drop=True)
     watched["Date"] = pd.to_datetime(watched["Date"], errors="coerce")
 
     diary: pd.DataFrame | None = None
@@ -248,11 +354,13 @@ def gerar_stats(
     if diary is not None:
         timeline = diary
         date_source = "diary"
-        rewatches = int(diary["Rewatch"].str.strip().str.lower().eq("yes").sum())
+        rewatch_days = _rewatch_days(diary)
+        rewatches = sum(rewatch_days.values())
     else:
         timeline = watched.dropna(subset=["Date"])
         date_source = "watched"
         rewatches = 0
+        rewatch_days = {}
 
     time_stats = _timeline_stats(timeline)
     active_years = time_stats["active_years"]
@@ -308,6 +416,8 @@ def gerar_stats(
         date_source=date_source,
         viewings=viewings,
         rewatches=rewatches,
+        rewatch_days=rewatch_days,
+        year_edges=_year_edges(timeline, {day.iso for day in bulk.suspected}),
         bulk_days=[TopDay(date=day.date, count=day.count, iso=day.iso) for day in bulk.suspected],
         bulk_detection=bulk,
         tmdb=tmdb_summary,

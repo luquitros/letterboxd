@@ -2,8 +2,9 @@
 // Modelo do Wrapped: normaliza os dados (do site ou do export) e resume um ano.
 
 import { bulkInfo, detectBulkDays, withoutBulk } from "../lib/bulk.js";
-import { MONTHS, MONTHS_LONG, parseIsoDate } from "../lib/format.js";
-import { statsBulk } from "../lib/stats.js";
+import { MONTHS, MONTHS_LONG } from "../lib/format.js";
+import { rewatchesOn, statsBulk, yearEdges } from "../lib/stats.js";
+import { rhythm } from "../lib/timeline.js";
 
 /**
  * @typedef {{ name: string, iso: string }} FilmDay
@@ -19,6 +20,7 @@ import { statsBulk } from "../lib/stats.js";
  *   entries: Entry[] | null,
  *   allDecades: Record<string, number>,
  *   bulk: import("../lib/bulk.js").BulkInfo,
+ *   stats: import("../lib/stats.js").Stats | null,
  * }} Source
  *
  * `days` e `entries` guardam os dados brutos; a exclusao dos dias de importacao
@@ -35,6 +37,9 @@ import { statsBulk } from "../lib/stats.js";
  *   activeYears: number,
  *   activeDays: number,
  *   streak: number,
+ *   weekStreak: number,
+ *   multiFilmDays: number,
+ *   gap: { days: number, from: string, to: string } | null,
  *   avgRating: number | null,
  *   rewatches: number | null,
  *   topDecade: { decade: string, share: number } | null,
@@ -84,6 +89,7 @@ export function sourceFromStats(stats, user) {
     entries: null,
     allDecades: stats.by_decade || {},
     bulk: statsBulk(stats),
+    stats,
   };
 }
 
@@ -94,10 +100,15 @@ export function sourceFromStats(stats, user) {
  * @returns {Source}
  */
 export function sourceFromExport(data, fallbackUser) {
-  const diary = (data.diary || [])
-    .map((row) => ({ row, iso: normalizeDate(row["Watched Date"] || row.Date) }))
+  const diaryRows = uniqueRows(data.diary || []);
+  // com a coluna "Watched Date", so ela vale: o dia do registro nao vira data de visualizacao
+  const hasWatchedDate = diaryRows.some((row) => "Watched Date" in row);
+  const diary = diaryRows
+    .map((row) => ({ row, iso: normalizeDate(hasWatchedDate ? row["Watched Date"] : row.Date) }))
     .filter((e) => e.iso);
-  const watched = (data.watched || []).map((row) => ({ row, iso: normalizeDate(row.Date) })).filter((e) => e.iso);
+  const watched = uniqueRows(data.watched || [])
+    .map((row) => ({ row, iso: normalizeDate(row.Date) }))
+    .filter((e) => e.iso);
   const useDiary = diary.length > 0;
   const timeline = /** @type {{ row: Record<string, string>, iso: string }[]} */ (useDiary ? diary : watched);
   if (!timeline.length) {
@@ -149,7 +160,19 @@ export function sourceFromExport(data, fallbackUser) {
     entries,
     allDecades,
     bulk: bulkInfo(detectBulkDays(days)),
+    stats: null,
   };
+}
+
+/** Remove linhas identicas (export duplicado), mantendo a ordem. @param {Record<string, string>[]} rows */
+export function uniqueRows(rows) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    const key = JSON.stringify(Object.entries(row));
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** @param {Record<string, string>[]} rows */
@@ -189,18 +212,6 @@ export function defaultYear(source, includeBulk = false) {
 /** @param {Record<string, number>} days @param {string} year */
 function yearTotal(days, year) {
   return Object.entries(days).reduce((sum, [d, c]) => (d.startsWith(year) ? sum + c : sum), 0);
-}
-
-/** @param {string[]} isoDays ordenados */
-function longestStreak(isoDays) {
-  let best = isoDays.length ? 1 : 0;
-  let current = best;
-  for (let i = 1; i < isoDays.length; i++) {
-    const diff = Math.round((parseIsoDate(isoDays[i]).getTime() - parseIsoDate(isoDays[i - 1]).getTime()) / 86400000);
-    current = diff === 1 ? current + 1 : 1;
-    best = Math.max(best, current);
-  }
-  return best;
 }
 
 /** @param {Record<string, number>} counts */
@@ -262,7 +273,27 @@ export function summarize(source, year, opts = {}) {
   if (diaryHasRatings) avgRating = entryRatings.length ? mean(entryRatings) : null;
   else avgRating = all ? source.overallRating : (source.ratingByYear[year] ?? null);
 
-  const rewatches = entries && source.dateSource === "diary" ? entries.filter((e) => e.rewatch).length : null;
+  const periodDays = Object.fromEntries(dayEntries);
+  let rewatches = null;
+  if (entries && source.dateSource === "diary") rewatches = entries.filter((e) => e.rewatch).length;
+  else if (source.stats) rewatches = rewatchesOn(source.stats, periodDays);
+  const r = rhythm(periodDays);
+
+  // primeiro/ultimo do ano: do export (entradas) ou do stats.json (year_edges)
+  /** @type {FilmDay | null} */
+  let first = null;
+  /** @type {FilmDay | null} */
+  let last = null;
+  if (!all && sorted?.length) {
+    first = { name: sorted[0].name, iso: sorted[0].iso };
+    last = { name: sorted[sorted.length - 1].name, iso: sorted[sorted.length - 1].iso };
+  } else if (!all && source.stats) {
+    const edges = yearEdges(source.stats, year, include);
+    if (edges) {
+      first = { name: edges.first.name, iso: edges.first.iso };
+      last = { name: edges.last.name, iso: edges.last.iso };
+    }
+  }
 
   /** @type {Record<string, number> | null} */
   let decades = null;
@@ -286,13 +317,16 @@ export function summarize(source, year, opts = {}) {
     share: all || !totalViewings ? null : films / totalViewings,
     activeYears: years.length,
     activeDays: dayEntries.length,
-    streak: longestStreak(dayEntries.map(([d]) => d)),
+    streak: r.dayStreak?.length ?? 0,
+    weekStreak: r.weekStreak?.length ?? 0,
+    multiFilmDays: r.multiFilmDays,
+    gap: r.gap,
     avgRating,
     rewatches,
     topDecade: decades ? topDecade(decades) : null,
     topDay: top[1] ? { iso: top[0], count: top[1], bulk: source.bulk.suspected.has(top[0]) } : null,
-    first: !all && sorted?.length ? { name: sorted[0].name, iso: sorted[0].iso } : null,
-    last: !all && sorted?.length ? { name: sorted[sorted.length - 1].name, iso: sorted[sorted.length - 1].iso } : null,
+    first,
+    last,
     dateSource: source.dateSource,
     bulk: {
       days: bulkInPeriod.length,

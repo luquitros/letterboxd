@@ -162,9 +162,35 @@ def rating_fields(ratings: list[float], global_mean: float | None) -> dict[str, 
     }
 
 
-def _ranked_people(
-    films: Iterable[FilmInfo], field_name: str, limit: int, global_mean: float | None = None
+# Rankings por melhor avaliacao so entram grupos com pelo menos isso de notas: com uma nota
+# so, a media bayesiana fica quase igual a media geral e o ranking vira sorteio.
+MIN_RATED_FOR_BEST = 2
+
+
+def rank_by_rating(
+    groups: Mapping[str, list[float]],
+    global_mean: float | None,
+    *,
+    counts: Mapping[str, int] | None = None,
+    limit: int | None = None,
+    min_rated: int = MIN_RATED_FOR_BEST,
 ) -> list[dict[str, Any]]:
+    """
+    Ranking por melhor avaliacao: ordena pela media bayesiana (desempate: mais notas, nome).
+    `count` e quantos filmes o grupo tem (padrao: quantos foram avaliados).
+    """
+    rows = []
+    for name, ratings in groups.items():
+        fields = rating_fields(ratings, global_mean)
+        if fields["rated"] < min_rated or fields["bayes_rating"] is None:
+            continue
+        count = counts.get(name, fields["rated"]) if counts else fields["rated"]
+        rows.append({"name": name, "count": count, **fields})
+    rows.sort(key=lambda row: (-row["bayes_rating"], -row["rated"], row["name"]))
+    return rows[:limit] if limit is not None else rows
+
+
+def _people_ratings(films: Iterable[FilmInfo], field_name: str) -> tuple[Counter[str], dict[str, list[float]]]:
     counts: Counter[str] = Counter()
     ratings: defaultdict[str, list[float]] = defaultdict(list)
     for film in films:
@@ -172,7 +198,18 @@ def _ranked_people(
             counts[person] += 1
             if film.rating is not None:
                 ratings[person].append(film.rating)
+    return counts, ratings
 
+
+def _best_people(films: list[FilmInfo], field_name: str, global_mean: float | None) -> list[dict[str, Any]]:
+    counts, ratings = _people_ratings(films, field_name)
+    return rank_by_rating(ratings, global_mean, counts=counts, limit=TOP_PEOPLE)
+
+
+def _ranked_people(
+    films: Iterable[FilmInfo], field_name: str, limit: int, global_mean: float | None = None
+) -> list[dict[str, Any]]:
+    counts, ratings = _people_ratings(films, field_name)
     fields = {name: rating_fields(ratings.get(name, []), global_mean) for name in counts}
 
     def sort_key(item: tuple[str, int]) -> tuple[int, float, str]:
@@ -340,6 +377,8 @@ def build_tmdb_summary(
         "genres": _genres(films, global_mean),
         "directors": _ranked_people(films, "directors", TOP_PEOPLE, global_mean),
         "actors": _ranked_people(films, "cast", TOP_PEOPLE, global_mean),
+        "best_directors": _best_people(films, "directors", global_mean),
+        "best_actors": _best_people(films, "cast", global_mean),
         "languages": _languages(films),
         "countries": _countries(films),
         "runtime": _runtime(films),

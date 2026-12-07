@@ -65,6 +65,7 @@
         <div id="heatYears"></div>
       </div>
       <div class="panel-body" id="heatmap"></div>
+      <div class="insights panel-facts" id="heatFacts" hidden></div>
     </article>
     <div class="row">
       <article class="panel wide reveal">
@@ -85,7 +86,10 @@
         <div class="panel-body" id="months"></div>
       </article>
       <article class="panel reveal">
-        <h3 class="panel-title">Décadas de lançamento</h3>
+        <div class="section-head">
+          <h3 class="panel-title">Décadas de lançamento</h3>
+          <div id="decadesMode"></div>
+        </div>
         <p class="panel-sub" id="decadesSub"></p>
         <div class="panel-body" id="decades"></div>
       </article>
@@ -112,11 +116,17 @@
       </div>
       <div class="row">
         <article class="panel reveal">
-          <h3 class="panel-title">Diretores que você segue</h3>
+          <div class="section-head">
+            <h3 class="panel-title">Diretores que você segue</h3>
+            <div id="directorsMode"></div>
+          </div>
           <div class="panel-body" id="directors"></div>
         </article>
         <article class="panel reveal">
-          <h3 class="panel-title">Rostos mais frequentes</h3>
+          <div class="section-head">
+            <h3 class="panel-title">Rostos mais frequentes</h3>
+            <div id="actorsMode"></div>
+          </div>
           <div class="panel-body" id="actors"></div>
         </article>
       </div>

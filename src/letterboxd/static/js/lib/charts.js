@@ -174,7 +174,7 @@ export function heatmapYear(heatmap, year, opts = {}) {
 export function pills(options, selected, name) {
   return html`<div class="pills" role="group" aria-label="${name}">
     ${options.map(
-      (o) => html`<button type="button" class="pill" data-value="${o.value}" aria-pressed="${o.value === selected}">${o.label}</button>`,
+      (o) => html`<button type="button" class="pill" data-value="${o.value}" aria-pressed="${String(o.value === selected)}">${o.label}</button>`,
     )}
   </div>`;
 }
