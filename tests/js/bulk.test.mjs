@@ -5,7 +5,7 @@ import test from "node:test";
 import { BULK_DAY_LIMIT, bulkInfo, detectBulkDays, typicalDay, withoutBulk } from "../../src/letterboxd/static/js/lib/bulk.js";
 import { heatmapYear, quantileBreaks, quantileLevel } from "../../src/letterboxd/static/js/lib/charts.js";
 import { statsBulk, timelineView } from "../../src/letterboxd/static/js/lib/stats.js";
-import { bulkNote } from "../../src/letterboxd/static/js/wrapped/card.js";
+import { buildSlides } from "../../src/letterboxd/static/js/wrapped/slides.js";
 import { sourceFromExport, summarize } from "../../src/letterboxd/static/js/wrapped/model.js";
 
 /** Um mes de dias normais (1 a 2 filmes). */
@@ -109,13 +109,13 @@ test("escala por quantil: um pico nao achata os outros dias", () => {
 test("heatmap marca os dias suspeitos e tira o pico da escala", () => {
   const heatmap = { "2023-01-02": 1, "2023-01-03": 2, "2023-07-23": 40 };
   const excluded = String(heatmapYear(heatmap, 2023, { bulk: new Set(["2023-07-23"]) }));
-  assert.match(excluded, /class="heat is-bulk" data-level="0" data-bulk="true" title="23 jul 2023: 40 registros · importação suspeita \(fora das estatísticas\)"/);
+  assert.match(excluded, /class="heat is-bulk" data-level="0" data-bulk="true" data-day="2023-07-23" title="23 jul 2023: 40 registros · importação suspeita \(fora das estatísticas\)"/);
   // sem o pico na escala, o dia de 2 filmes fica no nivel mais alto disponivel
-  assert.match(excluded, /data-level="2" title="3 jan 2023: 2 filmes"/);
+  assert.match(excluded, /data-level="2" data-day="2023-01-03" title="3 jan 2023: 2 filmes"/);
   assert.match(excluded, /importação suspeita/);
 
   const included = String(heatmapYear(heatmap, 2023, { bulk: new Set(["2023-07-23"]), includeBulk: true }));
-  assert.match(included, /data-level="4" data-bulk="true" title="23 jul 2023: 40 registros · importação suspeita \(incluída nas estatísticas\)"/);
+  assert.match(included, /data-level="4" data-bulk="true" data-day="2023-07-23" title="23 jul 2023: 40 registros · importação suspeita \(incluída nas estatísticas\)"/);
 
   const plain = String(heatmapYear({ "2023-01-02": 1 }, 2023));
   assert.doesNotMatch(plain, /is-bulk/);
@@ -134,11 +134,20 @@ test("export com diario: importacao fica fora de reassistidos, notas, decadas e 
   assert.equal(s.avgRating, 4.5);
   assert.equal(s.first?.name, "Primeiro real");
   assert.equal(s.topDecade?.decade, "1990s");
-  assert.equal(bulkNote(s), "sem 20 registros de importação em massa (em 1 jan 2023)");
+  // o aviso aparece no primeiro slide, para a pessoa saber o que ficou de fora
+  const aberturaSem = buildSlides(source, s, "2023").find((slide) => slide.id === "abertura");
+  assert.match(
+    aberturaSem.blocks.find((b) => b.type === "note").text,
+    /1 dia de importação em massa ficou de fora/,
+  );
 
   const inc = summarize(source, "2023", { includeBulk: true });
   assert.equal(inc.films, 22);
   assert.equal(inc.rewatches, 21);
   assert.equal(inc.first?.name, "Import 0");
-  assert.equal(bulkNote(inc), "inclui importação em massa: 20 registros em 1 jan 2023");
+  const aberturaCom = buildSlides(source, inc, "2023", { includeBulk: true }).find((slide) => slide.id === "abertura");
+  assert.match(
+    aberturaCom.blocks.find((b) => b.type === "note").text,
+    /Inclui 20 registros de importação em massa/,
+  );
 });

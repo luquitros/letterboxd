@@ -10,7 +10,7 @@ export function logo(size = 28) {
 }
 
 /**
- * @typedef {{ label: string, value: number, display?: string, title?: string }} Datum
+ * @typedef {{ label: string, value: number, display?: string, title?: string, key?: string }} Datum
  */
 
 /** @param {Datum[]} items */
@@ -21,21 +21,24 @@ function maxOf(items) {
 /**
  * Barras horizontais. O maior valor fica em destaque.
  * @param {Datum[]} items
- * @param {{ labelWidth?: number, valueWidth?: number, mono?: boolean, color?: string, highlight?: boolean }} [opts]
+ * Com `filter`, cada linha vira um botao que liga/desliga esse filtro (`item.key` e o valor);
+ * `selected` e o valor ativo, destacado enquanto as outras linhas esmaecem.
+ * @param {{ labelWidth?: number, valueWidth?: number, mono?: boolean, color?: string, highlight?: boolean, filter?: string, selected?: string | number | null }} [opts]
  */
 export function barList(items, opts = {}) {
-  const { labelWidth = 44, valueWidth = 48, mono = false, color, highlight = true } = opts;
+  const { labelWidth = 44, valueWidth = 48, mono = false, color, highlight = true, filter, selected = null } = opts;
   const max = maxOf(items);
   const style = `--label-w:${labelWidth}px;--value-w:${valueWidth}px${color ? `;--bar-color:${color}` : ""}`;
-  return html`<ul class="bars${mono ? " bars--mono" : ""}" style="${style}">
+  return html`<ul class="bars${mono ? " bars--mono" : ""}${selected !== null ? " has-selection" : ""}" style="${style}">
     ${items.map((item) => {
       const pct = max ? Math.max(1, Math.round((item.value / max) * 100)) : 0;
-      const peak = highlight && max > 0 && item.value === max;
-      return html`<li class="bar-row${peak ? " is-peak" : ""}" title="${item.title ?? ""}">
-        <span class="bar-label">${item.label}</span>
+      const peak = highlight && max > 0 && item.value === max && selected === null;
+      const cells = html`<span class="bar-label">${item.label}</span>
         <span class="bar-track"><span class="bar-fill" style="--w:${pct}%"></span></span>
-        <span class="bar-value">${item.display ?? fmtNum(item.value)}</span>
-      </li>`;
+        <span class="bar-value">${item.display ?? fmtNum(item.value)}</span>`;
+      if (!filter) return html`<li class="bar-row${peak ? " is-peak" : ""}" title="${item.title ?? ""}">${cells}</li>`;
+      const on = selected !== null && String(selected) === item.key;
+      return html`<li><button type="button" class="bar-row bar-row--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}" data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${item.title ?? ""}">${cells}</button></li>`;
     })}
   </ul>`;
 }
@@ -43,20 +46,23 @@ export function barList(items, opts = {}) {
 /**
  * Colunas verticais (ex.: filmes por ano).
  * @param {Datum[]} items
- * @param {{ height?: number, gap?: number, showValues?: boolean }} [opts]
+ * Com `filter`, cada coluna e um botao de filtro (ver barList).
+ * @param {{ height?: number, gap?: number, showValues?: boolean, filter?: string, selected?: string | number | null }} [opts]
  */
 export function columns(items, opts = {}) {
-  const { height = 220, gap = 12, showValues = true } = opts;
+  const { height = 220, gap = 12, showValues = true, filter, selected = null } = opts;
   const max = maxOf(items);
-  return html`<div class="columns" style="--chart-h:${height}px;--col-gap:${gap}px" role="list">
+  return html`<div class="columns${selected !== null ? " has-selection" : ""}" style="--chart-h:${height}px;--col-gap:${gap}px" role="list">
     ${items.map((item) => {
       const pct = max ? Math.max(1, Math.round((item.value / max) * 82)) : 1;
-      const peak = max > 0 && item.value === max;
-      return html`<div class="col${peak ? " is-peak" : ""}" role="listitem" title="${item.title ?? `${item.label}: ${fmtNum(item.value)}`}">
-        ${showValues ? html`<span class="col-value">${item.display ?? fmtNum(item.value)}</span>` : ""}
+      const peak = max > 0 && item.value === max && selected === null;
+      const title = item.title ?? `${item.label}: ${fmtNum(item.value)}`;
+      const inner = html`${showValues ? html`<span class="col-value">${item.display ?? fmtNum(item.value)}</span>` : ""}
         <span class="col-bar" style="--h:${pct}%"></span>
-        <span class="col-label">${item.label}</span>
-      </div>`;
+        <span class="col-label">${item.label}</span>`;
+      if (!filter) return html`<div class="col${peak ? " is-peak" : ""}" role="listitem" title="${title}">${inner}</div>`;
+      const on = selected !== null && String(selected) === (item.key ?? item.label);
+      return html`<button type="button" class="col col--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}" role="listitem" data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${title}">${inner}</button>`;
     })}
   </div>`;
 }
@@ -150,11 +156,11 @@ export function heatmapYear(heatmap, year, opts = {}) {
     if (bulk.has(iso)) {
       const state = include ? "incluída nas estatísticas" : "fora das estatísticas";
       const title = `${fmtDate(iso)}: ${fmtNum(count)} registros · importação suspeita (${state})`;
-      cells.push(html`<span class="heat is-bulk" data-level="${include ? 4 : 0}" data-bulk="true" title="${title}"></span>`);
+      cells.push(html`<span class="heat is-bulk" data-level="${include ? 4 : 0}" data-bulk="true" data-day="${iso}" title="${title}"></span>`);
       continue;
     }
     const title = count ? `${fmtDate(iso)}: ${fmtNum(count)} ${count === 1 ? "filme" : "filmes"}` : fmtDate(iso);
-    cells.push(html`<span class="heat" data-level="${quantileLevel(count, breaks)}" title="${title}"></span>`);
+    cells.push(html`<span class="heat" data-level="${quantileLevel(count, breaks)}" ${count ? raw(`data-day="${iso}"`) : ""} title="${title}"></span>`);
   }
 
   const label = hasBulk ? `Dias com filmes em ${year}, com dias de importação suspeita destacados` : `Dias com filmes em ${year}`;
@@ -170,11 +176,12 @@ export function heatmapYear(heatmap, year, opts = {}) {
  * @param {{ value: string, label: string }[]} options
  * @param {string} selected
  * @param {string} name usado no aria-label do grupo
+ * @param {string} [filter] quando dado, cada pilula tambem liga/desliga esse filtro
  */
-export function pills(options, selected, name) {
+export function pills(options, selected, name, filter) {
   return html`<div class="pills" role="group" aria-label="${name}">
     ${options.map(
-      (o) => html`<button type="button" class="pill" data-value="${o.value}" aria-pressed="${o.value === selected}">${o.label}</button>`,
+      (o) => html`<button type="button" class="pill" data-value="${o.value}" ${filter ? raw(`data-filter="${filter}"`) : ""} aria-pressed="${String(o.value === selected)}">${o.label}</button>`,
     )}
   </div>`;
 }

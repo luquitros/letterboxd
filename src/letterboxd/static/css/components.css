@@ -184,6 +184,7 @@
 }
 
 .bar-fill {
+  display: block;
   height: 100%;
   width: var(--w, 0%);
   border-radius: 99px;
@@ -745,5 +746,352 @@
   .entry-card,
   .bar-fill {
     transition: none;
+  }
+}
+
+/* numeros do periodo logo abaixo de um grafico (mesmo cartao do Raio-x) */
+.panel-facts {
+  margin-top: 20px;
+}
+
+/* filtros globais: mesmas pilulas e botoes do resto do site */
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.filters-label {
+  font: 500 12px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.filters-status {
+  flex: 1 1 200px;
+  font: 500 13px var(--font-mono);
+  color: var(--text-3);
+}
+
+.filters-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filters-actions .btn {
+  min-height: 40px;
+  padding: 6px 14px;
+}
+
+.filters-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+  font: 500 13px var(--font-mono);
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.scope-note {
+  margin-bottom: 8px;
+}
+
+/* barras, colunas e dias clicaveis (filtro e drill-down) */
+button.bar-row,
+button.col {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+button.bar-row {
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+button.col {
+  padding: 0;
+}
+
+button.bar-row:hover .bar-fill,
+button.col:hover .col-bar {
+  filter: brightness(1.25);
+}
+
+.bars.has-selection .bar-row:not(.is-selected) .bar-fill,
+.columns.has-selection .col:not(.is-selected) .col-bar {
+  opacity: 0.4;
+}
+
+.bar-row.is-selected .bar-fill,
+.col.is-selected .col-bar {
+  background: var(--accent);
+}
+
+.bar-row.is-selected .bar-label,
+.bar-row.is-selected .bar-value,
+.col.is-selected .col-label,
+.col.is-selected .col-value {
+  color: var(--accent);
+}
+
+button.bar-row:focus-visible,
+button.col:focus-visible,
+.dot-bin:focus-visible,
+.chip:focus-visible,
+.pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.heat[data-day] {
+  cursor: pointer;
+}
+
+.heat[data-day]:hover {
+  outline: 1px solid var(--text-3);
+}
+
+/* insights que abrem a lista de filmes */
+button.insight {
+  appearance: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.insight--action {
+  cursor: pointer;
+}
+
+.insight--action:hover,
+.insight--action:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.insight--action .insight-label::after {
+  content: " · ver filmes";
+  color: var(--accent);
+}
+
+/* graficos por filme (SVG com tamanho real) */
+.plot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.plot-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.plot-axis {
+  stroke: var(--bar-dim);
+  stroke-width: 1;
+}
+
+.plot-diagonal {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+
+.plot-tick,
+.plot-note,
+.plot-title {
+  fill: var(--muted);
+  font: 400 11px var(--font-mono);
+}
+
+.plot-title {
+  fill: var(--text-3);
+}
+
+.plot-dot {
+  fill-opacity: 0.6;
+}
+
+.plot-dot.is-up,
+.plot-dot.is-first {
+  fill: var(--accent);
+}
+
+.plot-dot.is-down,
+.plot-dot.is-rewatch {
+  fill: var(--warm);
+}
+
+.plot-dot.is-even {
+  fill: var(--text-3);
+}
+
+.plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  font: 400 12px var(--font-mono);
+  color: var(--muted);
+}
+
+.plot-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.plot-legend i.is-warm {
+  background: var(--warm);
+}
+
+.dot-plot {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.dot-bin {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: 400 12px var(--font-mono);
+  cursor: pointer;
+}
+
+.dot-bin svg {
+  display: block;
+  fill: var(--cool);
+  fill-opacity: 0.85;
+}
+
+.dot-bin:hover svg {
+  fill-opacity: 1;
+}
+
+.dot-plot.has-selection .dot-bin:not(.is-selected) svg {
+  fill-opacity: 0.3;
+}
+
+.dot-bin.is-selected svg {
+  fill: var(--accent);
+  fill-opacity: 1;
+}
+
+.dot-label {
+  margin-top: 4px;
+  color: var(--text-2);
+}
+
+.dot-bin.is-selected .dot-label,
+.dot-bin.is-selected .dot-count {
+  color: var(--accent);
+}
+
+/* lista de filmes (drill-down) */
+.drill {
+  width: min(720px, calc(100% - 24px));
+  max-height: 82vh;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.drill::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.drill-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.drill-list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.drill-item {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.drill-date,
+.drill-meta {
+  font: 400 12px var(--font-mono);
+  color: var(--muted);
+}
+
+.drill-name small {
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .drill-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .drill-date {
+    grid-column: 1 / -1;
   }
 }

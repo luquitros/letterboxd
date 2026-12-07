@@ -2,12 +2,14 @@
 // Modelo do Wrapped: normaliza os dados (do site ou do export) e resume um ano.
 
 import { bulkInfo, detectBulkDays, withoutBulk } from "../lib/bulk.js";
-import { MONTHS, MONTHS_LONG, parseIsoDate } from "../lib/format.js";
-import { statsBulk } from "../lib/stats.js";
+import { prepareFilms, uniqueFilms } from "../lib/filters.js";
+import { MONTHS, MONTHS_LONG } from "../lib/format.js";
+import { rewatchesOn, statsBulk, yearEdges } from "../lib/stats.js";
+import { rhythm } from "../lib/timeline.js";
 
 /**
  * @typedef {{ name: string, iso: string }} FilmDay
- * @typedef {{ iso: string, name: string, decade: string | null, rewatch: boolean, rating: number | null }} Entry
+ * @typedef {import("../lib/filters.js").Film} Film
  * @typedef {{
  *   origin: "site" | "export",
  *   user: string,
@@ -16,13 +18,17 @@ import { statsBulk } from "../lib/stats.js";
  *   totalFilms: number,
  *   ratingByYear: Record<string, number>,
  *   overallRating: number | null,
- *   entries: Entry[] | null,
+ *   films: Film[],
+ *   detailed: boolean,
  *   allDecades: Record<string, number>,
  *   bulk: import("../lib/bulk.js").BulkInfo,
+ *   stats: import("../lib/stats.js").Stats | null,
  * }} Source
  *
- * `days` e `entries` guardam os dados brutos; a exclusao dos dias de importacao
- * suspeita acontece so em `summarize`.
+ * As duas origens (site e export) desembocam no mesmo `Film[]` de lib/filters.js.
+ * `detailed` e falso num stats.json antigo, sem o registro por visualizacao: ai valem
+ * os agregados (`ratingByYear`, `year_edges`). `days` e `films` guardam os dados brutos;
+ * a exclusao dos dias de importacao suspeita acontece so em `summarize`.
  *
  * @typedef {{ label: string, value: number }} Point
  * @typedef {{
@@ -35,6 +41,9 @@ import { statsBulk } from "../lib/stats.js";
  *   activeYears: number,
  *   activeDays: number,
  *   streak: number,
+ *   weekStreak: number,
+ *   multiFilmDays: number,
+ *   gap: { days: number, from: string, to: string } | null,
  *   avgRating: number | null,
  *   rewatches: number | null,
  *   topDecade: { decade: string, share: number } | null,
@@ -73,6 +82,7 @@ const mean = (values) => Math.round((values.reduce((a, b) => a + b, 0) / values.
  * @returns {Source}
  */
 export function sourceFromStats(stats, user) {
+  const films = prepareFilms(stats.films, stats.film_meta);
   return {
     origin: "site",
     user,
@@ -81,9 +91,11 @@ export function sourceFromStats(stats, user) {
     totalFilms: stats.total,
     ratingByYear: stats.ratings?.media_por_ano || {},
     overallRating: stats.ratings?.media_geral ?? null,
-    entries: null,
+    films,
+    detailed: films.length > 0,
     allDecades: stats.by_decade || {},
     bulk: statsBulk(stats),
+    stats,
   };
 }
 
@@ -94,32 +106,38 @@ export function sourceFromStats(stats, user) {
  * @returns {Source}
  */
 export function sourceFromExport(data, fallbackUser) {
-  const diary = (data.diary || [])
-    .map((row) => ({ row, iso: normalizeDate(row["Watched Date"] || row.Date) }))
+  const diaryRows = uniqueRows(data.diary || []);
+  // com a coluna "Watched Date", so ela vale: o dia do registro nao vira data de visualizacao
+  const hasWatchedDate = diaryRows.some((row) => "Watched Date" in row);
+  const diary = diaryRows
+    .map((row) => ({ row, iso: normalizeDate(hasWatchedDate ? row["Watched Date"] : row.Date) }))
     .filter((e) => e.iso);
-  const watched = (data.watched || []).map((row) => ({ row, iso: normalizeDate(row.Date) })).filter((e) => e.iso);
+  const watched = uniqueRows(data.watched || [])
+    .map((row) => ({ row, iso: normalizeDate(row.Date) }))
+    .filter((e) => e.iso);
   const useDiary = diary.length > 0;
   const timeline = /** @type {{ row: Record<string, string>, iso: string }[]} */ (useDiary ? diary : watched);
   if (!timeline.length) {
     throw new Error("Não encontrei o watched.csv nem o diary.csv no que foi enviado.");
   }
 
+  // mesmas linhas curtas do stats.json, para passar pelo mesmo `prepareFilms`.
+  // O export nao traz duracao, diretor nem idioma: esses campos ficam vazios.
   /** @type {Record<string, number>} */
   const days = {};
-  /** @type {Entry[]} */
-  const entries = [];
+  /** @type {import("../lib/filters.js").FilmRow[]} */
+  const rows = [];
   for (const { row, iso } of timeline) {
     bump(days, iso);
     const rating = Number.parseFloat(row.Rating);
-    entries.push({
-      iso,
-      name: row.Name || "",
-      decade: decadeOf(row.Year),
-      rewatch: useDiary && (row.Rewatch || "").toLowerCase() === "yes",
-      // notas do diario contam no ano assistido; sem diario, vem do ratings.csv (abaixo)
-      rating: useDiary && Number.isFinite(rating) && rating > 0 ? rating : null,
-    });
+    /** @type {import("../lib/filters.js").FilmRow} */
+    const record = { n: row.Name || "", d: iso, y: (row.Year || "").trim() };
+    // notas do diario contam no ano assistido; sem diario, vem do ratings.csv (abaixo)
+    if (useDiary && Number.isFinite(rating) && rating > 0) record.r = rating;
+    if (useDiary && (row.Rewatch || "").toLowerCase() === "yes") record.w = 1;
+    rows.push(record);
   }
+  const films = prepareFilms(rows);
 
   // decadas do catalogo inteiro (filmes unicos do watched.csv quando existir)
   /** @type {Record<string, number>} */
@@ -134,7 +152,7 @@ export function sourceFromExport(data, fallbackUser) {
   const ratingByYear = {};
   const fromRatings = groupRatingsByYear(data.ratings || []);
   for (const [year, values] of Object.entries(fromRatings)) ratingByYear[year] = mean(values);
-  const diaryRatings = entries.flatMap((e) => (e.rating === null ? [] : [e.rating]));
+  const diaryRatings = films.flatMap((f) => (f.rating === null ? [] : [f.rating]));
   const allRatings = diaryRatings.length ? diaryRatings : Object.values(fromRatings).flat();
 
   const username = (data.profile?.[0]?.Username || "").trim();
@@ -146,10 +164,23 @@ export function sourceFromExport(data, fallbackUser) {
     totalFilms: watched.length || timeline.length,
     ratingByYear,
     overallRating: allRatings.length ? mean(allRatings) : null,
-    entries,
+    films,
+    detailed: films.length > 0,
     allDecades,
     bulk: bulkInfo(detectBulkDays(days)),
+    stats: null,
   };
+}
+
+/** Remove linhas identicas (export duplicado), mantendo a ordem. @param {Record<string, string>[]} rows */
+export function uniqueRows(rows) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    const key = JSON.stringify(Object.entries(row));
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** @param {Record<string, string>[]} rows */
@@ -191,18 +222,6 @@ function yearTotal(days, year) {
   return Object.entries(days).reduce((sum, [d, c]) => (d.startsWith(year) ? sum + c : sum), 0);
 }
 
-/** @param {string[]} isoDays ordenados */
-function longestStreak(isoDays) {
-  let best = isoDays.length ? 1 : 0;
-  let current = best;
-  for (let i = 1; i < isoDays.length; i++) {
-    const diff = Math.round((parseIsoDate(isoDays[i]).getTime() - parseIsoDate(isoDays[i - 1]).getTime()) / 86400000);
-    current = diff === 1 ? current + 1 : 1;
-    best = Math.max(best, current);
-  }
-  return best;
-}
-
 /** @param {Record<string, number>} counts */
 function topDecade(counts) {
   const entries = Object.entries(counts);
@@ -210,6 +229,22 @@ function topDecade(counts) {
   const total = entries.reduce((sum, [, c]) => sum + c, 0);
   const [decade, count] = entries.reduce((best, cur) => (cur[1] > best[1] ? cur : best));
   return { decade, share: count / total };
+}
+
+/**
+ * Visualizacoes do periodo, em ordem cronologica, ja sem os dias de importacao suspeita
+ * (a menos que `includeBulk`). Vazio num stats.json antigo, sem registro por visualizacao.
+ * @param {Source} source
+ * @param {string} year ano ("2023") ou "all"
+ * @param {boolean} [includeBulk]
+ * @returns {Film[]}
+ */
+export function filmsIn(source, year, includeBulk = false) {
+  const days = visibleDays(source, includeBulk);
+  const all = year === "all";
+  return source.films
+    .filter((f) => (all || f.wy === year) && f.iso in days)
+    .sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
 }
 
 /**
@@ -252,24 +287,43 @@ export function summarize(source, year, opts = {}) {
     }
   }
 
-  // visualizacoes do periodo (so no export), respeitando a mesma exclusao
-  const entries = source.entries ? source.entries.filter((e) => inPeriod(e.iso) && e.iso in days) : null;
-  const sorted = entries ? [...entries].sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0)) : null;
+  const sorted = filmsIn(source, year, include);
 
-  const entryRatings = entries ? entries.flatMap((e) => (e.rating === null ? [] : [e.rating])) : [];
-  const diaryHasRatings = Boolean(source.entries?.some((e) => e.rating !== null));
+  // nota media: do que foi assistido no periodo quando ha notas nas linhas; senao, dos agregados
+  const hasFilmRatings = source.films.some((f) => f.rating !== null);
+  const periodRatings = uniqueFilms(sorted).flatMap((f) => (f.rating === null ? [] : [f.rating]));
   let avgRating;
-  if (diaryHasRatings) avgRating = entryRatings.length ? mean(entryRatings) : null;
+  if (hasFilmRatings) avgRating = periodRatings.length ? mean(periodRatings) : null;
   else avgRating = all ? source.overallRating : (source.ratingByYear[year] ?? null);
 
-  const rewatches = entries && source.dateSource === "diary" ? entries.filter((e) => e.rewatch).length : null;
+  const periodDays = Object.fromEntries(dayEntries);
+  let rewatches = null;
+  if (source.detailed && source.dateSource === "diary") rewatches = sorted.filter((f) => f.rewatch).length;
+  else if (source.stats) rewatches = rewatchesOn(source.stats, periodDays);
+  const r = rhythm(periodDays);
+
+  // primeiro/ultimo do ano: do export (entradas) ou do stats.json (year_edges)
+  /** @type {FilmDay | null} */
+  let first = null;
+  /** @type {FilmDay | null} */
+  let last = null;
+  if (!all && sorted.length) {
+    first = { name: sorted[0].name, iso: sorted[0].iso };
+    last = { name: sorted[sorted.length - 1].name, iso: sorted[sorted.length - 1].iso };
+  } else if (!all && source.stats) {
+    const edges = yearEdges(source.stats, year, include);
+    if (edges) {
+      first = { name: edges.first.name, iso: edges.first.iso };
+      last = { name: edges.last.name, iso: edges.last.iso };
+    }
+  }
 
   /** @type {Record<string, number> | null} */
   let decades = null;
   if (all) decades = source.allDecades;
-  else if (entries) {
+  else if (source.detailed) {
     decades = {};
-    for (const e of entries) if (e.decade) bump(decades, e.decade);
+    for (const f of sorted) if (f.decade) bump(decades, f.decade);
   }
 
   const bulkInPeriod = Object.entries(source.days)
@@ -286,13 +340,16 @@ export function summarize(source, year, opts = {}) {
     share: all || !totalViewings ? null : films / totalViewings,
     activeYears: years.length,
     activeDays: dayEntries.length,
-    streak: longestStreak(dayEntries.map(([d]) => d)),
+    streak: r.dayStreak?.length ?? 0,
+    weekStreak: r.weekStreak?.length ?? 0,
+    multiFilmDays: r.multiFilmDays,
+    gap: r.gap,
     avgRating,
     rewatches,
     topDecade: decades ? topDecade(decades) : null,
     topDay: top[1] ? { iso: top[0], count: top[1], bulk: source.bulk.suspected.has(top[0]) } : null,
-    first: !all && sorted?.length ? { name: sorted[0].name, iso: sorted[0].iso } : null,
-    last: !all && sorted?.length ? { name: sorted[sorted.length - 1].name, iso: sorted[sorted.length - 1].iso } : null,
+    first,
+    last,
     dateSource: source.dateSource,
     bulk: {
       days: bulkInPeriod.length,

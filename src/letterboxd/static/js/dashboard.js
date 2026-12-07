@@ -18,10 +18,30 @@ import {
 import { html, mount, setVisible } from "./lib/html.js";
 import { countUp, revealAll } from "./lib/motion.js";
 import { describeReasons } from "./lib/bulk.js";
-import { loadStats, statsBulk, timelineView } from "./lib/stats.js";
+import {
+  activeFilters,
+  emptyFilters,
+  filterFilms,
+  filterLabel,
+  filtersToSearch,
+  heatmapOf,
+  isFiltered,
+  parseFilters,
+  prepareFilms,
+  rhythmDrills,
+  summarizeFilms,
+  toggleFilter,
+  uniqueFilms,
+} from "./lib/filters.js";
+import { dotPlot, ratingGroups, releaseChart, scatterChart, scatterData } from "./lib/plots.js";
+import { loadStats, rewatchesOn, statsBulk, timelineView, viewFromHeatmap, yearEdges } from "./lib/stats.js";
+import { rhythm } from "./lib/timeline.js";
 
 /** @typedef {import("./lib/stats.js").Stats} Stats */
-/** @typedef {ReturnType<typeof timelineView>} View */
+/** @typedef {ReturnType<typeof viewFromHeatmap>} View */
+/** @typedef {import("./lib/filters.js").Film} Film */
+/** @typedef {import("./lib/filters.js").FilterKey} FilterKey */
+/** @typedef {{ value: string, label: string, drill?: { title: string, films: Film[] } | null }} Card */
 
 // estado da pagina: os dias de importacao suspeita ficam fora por padrao
 const state = {
@@ -29,7 +49,50 @@ const state = {
   /** @type {import("./lib/bulk.js").BulkInfo | null} */ bulk: null,
   includeBulk: false,
   /** @type {string | null} */ heatYear: null,
+  // uma linha por visualizacao (null em stats.json antigo: sem filtros nem drill-down)
+  /** @type {Film[] | null} */ films: null,
+  filters: emptyFilters(),
+  /** @type {Map<string, { title: string, films: Film[] }>} */ drills: new Map(),
+  lastWidth: 0,
+  // rankings: "count" (mais vistos, padrao) ou "rating" (melhor avaliados, media bayesiana)
+  /** @type {Record<"directors" | "actors" | "decades", "count" | "rating">} */
+  rankMode: { directors: "count", actors: "count", decades: "count" },
 };
+
+const RANK_MODES = [
+  { value: "count", label: "mais vistos" },
+  { value: "rating", label: "melhor avaliados" },
+];
+
+/**
+ * Visualizacoes que passam pelos filtros. `omit` ignora um filtro (o grafico dessa dimensao
+ * continua mostrando as alternativas); `includeBulk` troca a escolha sobre importacao.
+ * @param {FilterKey | null} [omit] @param {boolean} [includeBulk]
+ * @returns {Film[]}
+ */
+function scopeFilms(omit = null, includeBulk = state.includeBulk) {
+  return filterFilms(state.films || [], state.filters, { omit, suspected: state.bulk?.suspected, includeBulk });
+}
+
+/**
+ * Numeros de tempo do recorte. Sem filtro, sai direto do stats.json (como antes); com filtro,
+ * dos filmes filtrados, que concordam com o heatmap dia a dia.
+ * @param {FilterKey | null} [omit]
+ * @returns {View}
+ */
+function viewFor(omit = null) {
+  const s = /** @type {Stats} */ (state.stats);
+  if (!state.films || !isFiltered(state.filters, omit)) {
+    return timelineView(s, { includeBulk: state.includeBulk, bulk: state.bulk || undefined });
+  }
+  return viewFromHeatmap(heatmapOf(scopeFilms(omit)));
+}
+
+/** Atributos de filtro de um grafico (so quando ha dados por filme). @param {FilterKey} key */
+const filterOpts = (key) => (state.films ? { filter: key, selected: state.filters[key] } : {});
+
+/** Largura util de um painel, em px (para os graficos SVG). @param {string} id */
+const panelWidth = (id) => Math.max(260, Math.floor(document.getElementById(id)?.clientWidth || 600));
 
 /** "2023-07" -> "jul 2023" @param {string} ym */
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -37,19 +100,6 @@ const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 
 /** Maior entrada de um objeto {chave: numero}. @param {Record<string, number>} obj */
 function topEntry(obj) {
   return Object.entries(obj || {}).reduce((best, cur) => (cur[1] > best[1] ? cur : best), ["", 0]);
-}
-
-/** Maior sequencia de dias consecutivos no heatmap. @param {Record<string, number>} heatmap */
-function longestStreak(heatmap) {
-  const days = Object.keys(heatmap).sort();
-  let best = days.length ? 1 : 0;
-  let current = best;
-  for (let i = 1; i < days.length; i++) {
-    const diff = Math.round((parseIsoDate(days[i]).getTime() - parseIsoDate(days[i - 1]).getTime()) / 86400000);
-    current = diff === 1 ? current + 1 : 1;
-    best = Math.max(best, current);
-  }
-  return best;
 }
 
 /** Totais por dia da semana (0 = domingo). @param {Record<string, number>} heatmap */
@@ -80,25 +130,31 @@ function continuousMonths(monthly) {
   return series;
 }
 
-/** @param {Stats} s @param {View} v @param {boolean} animate */
-function renderHero(s, v, animate) {
+/** @param {Stats} s @param {View} v @param {boolean} animate @param {ReturnType<typeof summarizeFilms> | null} scope resumo do recorte (null sem filtro) */
+function renderHero(s, v, animate, scope) {
   const years = Object.keys(v.byYear);
   const [topMonth, topMonthCount] = topEntry(v.monthly);
   const motion = animate ? {} : { duration: 1 };
   if (years.length) {
     mount("heroEyebrow", `programa pessoal · ${years[0]} — ${years[years.length - 1]}`);
   }
-  countUp(document.getElementById("heroTotal"), s.total, motion);
+  countUp(document.getElementById("heroTotal"), scope ? scope.films : s.total, motion);
   countUp(document.getElementById("kpiYears"), v.activeYears, motion);
   countUp(document.getElementById("kpiAvg"), v.avgPerYear, motion);
-  if (s.ratings) countUp(document.getElementById("kpiRating"), s.ratings.media_geral, { decimals: 1, prefix: "★ ", ...motion });
+  const avg = scope ? scope.avgRating : (s.ratings?.media_geral ?? null);
+  if (avg !== null) countUp(document.getElementById("kpiRating"), avg, { decimals: 1, prefix: "★ ", ...motion });
+  else mount("kpiRating", "—");
   if (topMonth) {
     mount("kpiMonthLabel", `mês recorde · ${monthLabel(topMonth)}`);
     countUp(document.getElementById("kpiMonth"), topMonthCount, motion);
+  } else {
+    mount("kpiMonthLabel", "mês recorde");
+    mount("kpiMonth", "—");
   }
 
   const parts = [plural(v.activeYears, "ano de sessões", "anos de sessões")];
-  if (s.ratings) parts.push(plural(s.ratings.total_avaliados, "nota dada", "notas dadas"));
+  const ratedCount = scope ? scope.rated : (s.ratings?.total_avaliados ?? 0);
+  if (scope ? scope.rated : s.ratings) parts.push(plural(ratedCount, "nota dada", "notas dadas"));
   let lead = parts.join(", ");
   if (topMonth) {
     lead += ` e um recorde de ${plural(topMonthCount, "filme", "filmes")} em ${MONTHS_LONG[Number(topMonth.slice(5, 7)) - 1]} de ${topMonth.slice(0, 4)}`;
@@ -155,27 +211,66 @@ function renderDateNotice(s, bulk, include) {
   setVisible("dateNotice", true);
 }
 
-/** @param {Stats} s @param {View} v */
-function renderInsights(s, v) {
-  /** @type {{ value: string, label: string }[]} */
+/** Cartoes com `drill` viram botoes que abrem a lista de filmes por tras do numero. @param {Card[]} cards */
+const insightCards = (cards) =>
+  cards.map((c) => {
+    const body = html`<div class="insight-value">${c.value}</div><div class="insight-label">${c.label}</div>`;
+    if (!c.drill?.films.length) return html`<div class="insight">${body}</div>`;
+    const id = `drill-${state.drills.size}`;
+    state.drills.set(id, c.drill);
+    return html`<button type="button" class="insight insight--action" data-drill="${id}">${body}</button>`;
+  });
+
+/**
+ * Cartoes de ritmo (sequencias, dias com 2+ filmes, maior pausa), no mesmo formato do Raio-x.
+ * @param {ReturnType<typeof rhythm>} r
+ * @param {ReturnType<typeof rhythmDrills> | null} drills filmes de cada numero (null sem dados por filme)
+ * @returns {Card[]}
+ */
+function rhythmCards(r, drills) {
+  /** @type {Card[]} */
+  const cards = [];
+  if (r.dayStreak) {
+    const span = r.dayStreak.from === r.dayStreak.to ? `em ${fmtDate(r.dayStreak.from)}` : `de ${fmtDate(r.dayStreak.from)} a ${fmtDate(r.dayStreak.to)}`;
+    const title = `Maior sequência: ${plural(r.dayStreak.length, "dia", "dias")}, ${span}`;
+    cards.push({ value: plural(r.dayStreak.length, "dia", "dias"), label: "maior sequência de dias seguidos", drill: drills && { title, films: drills.dayStreak } });
+  }
+  if (r.weekStreak) {
+    const title = `Maior sequência: ${plural(r.weekStreak.length, "semana", "semanas")}, a partir de ${fmtDate(r.weekStreak.from)}`;
+    cards.push({ value: plural(r.weekStreak.length, "semana", "semanas"), label: "maior sequência de semanas com filme", drill: drills && { title, films: drills.weekStreak } });
+  }
+  cards.push({ value: fmtNum(r.multiFilmDays), label: "dias com dois ou mais filmes", drill: drills && { title: "Dias com dois ou mais filmes", films: drills.multiFilmDays } });
+  if (r.gap && r.gap.days > 0) {
+    cards.push({ value: plural(r.gap.days, "dia", "dias"), label: `maior pausa, entre ${fmtDate(r.gap.from)} e ${fmtDate(r.gap.to)}` });
+  }
+  return cards;
+}
+
+/** @param {Stats} s @param {View} v @param {ReturnType<typeof summarizeFilms> | null} scope */
+function renderInsights(s, v, scope) {
+  /** @type {Card[]} */
   const cards = [];
   const heatmap = v.heatmap;
-  const activeDays = Object.keys(heatmap).length;
-  if (activeDays) {
-    cards.push({ value: fmtNum(activeDays), label: "dias com pelo menos um filme" });
-    const streak = longestStreak(heatmap);
-    cards.push({ value: plural(streak, "dia", "dias"), label: "maior sequência de dias seguidos" });
+  const r = rhythm(heatmap);
+  const films = state.films ? scopeFilms() : null;
+  const drills = films ? rhythmDrills(r, films) : null;
+  if (r.activeDays) {
+    cards.push({ value: fmtNum(r.activeDays), label: "dias com pelo menos um filme" });
+    cards.push(...rhythmCards(r, drills));
     const wd = weekdayTotals(heatmap);
     cards.push({ value: WEEKDAYS_PLURAL[wd.indexOf(Math.max(...wd))], label: "seu dia da semana mais cinéfilo" });
   }
-  const decades = Object.entries(s.by_decade || {});
+  const decadeCounts = scope ? scope.decades : s.by_decade || {};
+  const decades = Object.entries(decadeCounts);
   if (decades.length) {
     const total = decades.reduce((sum, [, c]) => sum + c, 0);
-    const [decade, count] = topEntry(s.by_decade);
+    const [decade, count] = topEntry(decadeCounts);
     cards.push({ value: decade, label: `década dominante (${Math.round((count / total) * 100)}% dos filmes)` });
   }
-  if (s.rewatches) cards.push({ value: fmtNum(s.rewatches), label: "reassistidos no diário" });
-  const t = s.tmdb;
+  const rewatches = scope ? (s.date_source === "diary" ? scope.rewatches : null) : (rewatchesOn(s, heatmap) ?? (s.date_source === "diary" ? s.rewatches : null));
+  if (rewatches) cards.push({ value: fmtNum(rewatches), label: "reassistidos no diário", drill: drills && { title: "Filmes reassistidos", films: drills.rewatches } });
+  // gêneros, diretores e idiomas vem do resumo da TMDB (histórico inteiro): ficam fora quando ha filtro
+  const t = scope ? null : s.tmdb;
   if (t?.runtime) cards.push({ value: `${fmtNum(t.runtime.total_hours)}h`, label: `de tela, cerca de ${fmtNum(t.runtime.total_days, 1)} dias` });
   if (t?.genres?.length) cards.push({ value: t.genres[0].name, label: "gênero favorito" });
   if (t?.directors?.length) cards.push({ value: t.directors[0].name, label: `diretor mais visto (${plural(t.directors[0].count, "filme", "filmes")})` });
@@ -184,10 +279,7 @@ function renderInsights(s, v) {
     cards.push({ value: `${Math.round((nonEnglish / t.coverage.matched) * 100)}%`, label: "dos filmes fora do inglês" });
   }
 
-  mount(
-    "insights",
-    cards.map((c) => html`<div class="insight"><div class="insight-value">${c.value}</div><div class="insight-label">${c.label}</div></div>`),
-  );
+  mount("insights", insightCards(cards));
   setVisible("raio-x", cards.length > 0);
 }
 
@@ -204,29 +296,60 @@ function renderTime(s, v) {
 
   renderHeatmap(s, v);
 
-  const heatmap = v.heatmap;
-  const byYear = Object.entries(v.byYear);
-  mount("years", columns(byYear.map(([label, value]) => ({ label, value }))));
-  const [bestYear, bestCount] = topEntry(v.byYear);
+  // cada grafico ignora o proprio filtro: mostra as alternativas e destaca a escolhida
+  const yv = viewFor("year");
+  const byYear = Object.entries(yv.byYear);
+  mount("years", columns(byYear.map(([label, value]) => ({ label, value })), filterOpts("year")));
+  const [bestYear, bestCount] = topEntry(yv.byYear);
   const viewings = byYear.reduce((sum, [, c]) => sum + c, 0);
   if (bestYear && viewings) {
     const share = Math.round((bestCount / viewings) * 100);
     mount("yearsSub", share >= 50 ? `${bestYear} sozinho tem ${share}% do histórico.` : `${bestYear} foi o ano mais intenso, com ${plural(bestCount, "filme", "filmes")}.`);
+  } else {
+    mount("yearsSub", "");
   }
 
-  const wd = weekdayTotals(heatmap);
+  const wd = weekdayTotals(viewFor("weekday").heatmap);
   const order = [1, 2, 3, 4, 5, 6, 0];
-  mount("weekdays", barList(order.map((i) => ({ label: WEEKDAYS[i], value: wd[i] })), { mono: true }));
-  if (wd.some(Boolean)) mount("weekdaysSub", `${WEEKDAYS_PLURAL[wd.indexOf(Math.max(...wd))]} lideram.`);
+  mount("weekdays", barList(order.map((i) => ({ label: WEEKDAYS[i], value: wd[i], key: String(i) })), { mono: true, ...filterOpts("weekday") }));
+  mount("weekdaysSub", wd.some(Boolean) ? `${WEEKDAYS_PLURAL[wd.indexOf(Math.max(...wd))]} lideram.` : "");
 
   const months = new Array(12).fill(0);
-  for (const [ym, count] of Object.entries(v.monthly)) months[Number(ym.slice(5, 7)) - 1] += count;
-  mount("months", barList(months.map((value, i) => ({ label: MONTHS[i], value })), { mono: true }));
+  for (const [ym, count] of Object.entries(viewFor("month").monthly)) months[Number(ym.slice(5, 7)) - 1] += count;
+  mount("months", barList(months.map((value, i) => ({ label: MONTHS[i], value, key: String(i + 1) })), { mono: true, ...filterOpts("month") }));
 
-  const decades = Object.entries(s.by_decade || {}).reverse();
-  mount("decades", barList(decades.map(([label, value]) => ({ label, value })), { mono: true, labelWidth: 52 }));
-  const [decade] = topEntry(s.by_decade);
-  if (decade) mount("decadesSub", `Pelo ano de lançamento. Os ${decade} dominam.`);
+  renderDecades(s);
+}
+
+/** Decadas: filmes vistos por decada, ou as melhor avaliadas (media bayesiana). @param {Stats} s */
+function renderDecades(s) {
+  const best = s.ratings?.melhores_decadas;
+  const canRate = Array.isArray(best);
+  const mode = canRate ? state.rankMode.decades : "count";
+  mount("decadesMode", canRate ? pills(RANK_MODES, mode, "Ordem das décadas") : "");
+  if (mode === "rating" && best) {
+    mount(
+      "decades",
+      best.length
+        ? barList(best.map((d) => ({ label: d.name, value: d.bayes_rating ?? 0, display: groupRating(d), title: groupRatingTitle(d), key: d.name })), {
+            mono: true,
+            labelWidth: 52,
+            valueWidth: 88,
+            ...filterOpts("decade"),
+          })
+        : notEnoughRatings(),
+    );
+    // o ranking por nota usa as notas de todo o histórico (a média bayesiana vem do Python)
+    const note = isFiltered(state.filters) ? " Ranking do histórico completo, sem os filtros." : "";
+    if (best.length) mount("decadesSub", `Pela nota ajustada dos filmes avaliados. Os ${best[0].name} lideram.${note}`);
+    return;
+  }
+  // com filtros, conta filmes unicos do recorte (ignorando o filtro de decada); sem filtro, o resumo de sempre
+  const counts = state.films && isFiltered(state.filters, "decade") ? summarizeFilms(scopeFilms("decade")).decades : s.by_decade || {};
+  const decades = Object.entries(counts).sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  mount("decades", barList(decades.map(([label, value]) => ({ label, value, key: label })), { mono: true, labelWidth: 52, ...filterOpts("decade") }));
+  const [decade] = topEntry(counts);
+  mount("decadesSub", decade ? `Pelo ano de lançamento. Os ${decade} dominam.` : "");
 }
 
 /**
@@ -235,9 +358,19 @@ function renderTime(s, v) {
  * @param {Stats} s @param {View} v
  */
 function renderHeatmap(s, v) {
-  const raw = s.heatmap || {};
+  // com filtros, o heatmap mostra so os filmes do recorte (dias suspeitos incluidos, hachurados)
+  const raw = state.films && isFiltered(state.filters) ? heatmapOf(scopeFilms(null, true)) : s.heatmap || {};
   const heatYears = [...new Set(Object.keys(raw).map((d) => d.slice(0, 4)))].sort();
-  if (!heatYears.length) return;
+  setVisible("heatYears", !state.filters.year);
+  if (!heatYears.length) {
+    mount("heatmap", "");
+    mount("heatYears", "");
+    mount("heatSub", state.films && isFiltered(state.filters) ? "Nenhum filme neste recorte." : "");
+    mount("heatFacts", "");
+    setVisible("heatFacts", false);
+    return;
+  }
+  if (state.filters.year && heatYears.includes(state.filters.year)) state.heatYear = state.filters.year;
   if (!state.heatYear || !heatYears.includes(state.heatYear)) {
     // abre no ano mais recente com pelo menos 10 filmes (um ano recem-comecado fica quase vazio)
     const yearTotal = (/** @type {string} */ y) =>
@@ -260,17 +393,67 @@ function renderHeatmap(s, v) {
       : ` ${plural(bulkRecords, "registro", "registros")} de importação suspeita (hachurados) fora da conta.`;
   }
   mount("heatSub", sub);
+  renderYearFacts(s, selected, Object.fromEntries(days));
+}
+
+/**
+ * Numeros do ano escolhido no heatmap: primeiro e ultimo filme, sequencias, pausa e reassistidos.
+ * @param {Stats} s @param {string} year @param {Record<string, number>} yearDays dias visiveis do ano
+ */
+function renderYearFacts(s, year, yearDays) {
+  /** @type {Card[]} */
+  const cards = [];
+  // sem diario, a data e a do registro no Letterboxd: e o primeiro registro, nao o primeiro filme visto
+  const what = s.date_source === "diary" ? "filme" : "registro";
+  const filtered = Boolean(state.films) && isFiltered(state.filters);
+  const films = state.films ? scopeFilms().filter((f) => f.wy === year) : null;
+  /** @param {{ name: string, iso: string, same_day: number }} f */
+  const when = (f) => `${fmtDate(f.iso)}${f.same_day ? ` (+${plural(f.same_day, "outro", "outros")} no dia)` : ""}`;
+  /** @param {Film} f */
+  const sameDay = (f) => ({ name: f.name, iso: f.iso, same_day: (films || []).filter((o) => o.iso === f.iso).length - 1 });
+  // sem filtro vale o primeiro/ultimo do Python (que desempata pela ordem de registro)
+  const edges = filtered && films ? (films.length ? { first: sameDay(films[0]), last: sameDay(films[films.length - 1]) } : null) : yearEdges(s, year, state.includeBulk);
+  if (edges) {
+    cards.push({ value: edges.first.name, label: `primeiro ${what} de ${year}, em ${when(edges.first)}` });
+    cards.push({ value: edges.last.name, label: `último ${what} de ${year}, em ${when(edges.last)}` });
+  }
+  const r = rhythm(yearDays);
+  const drills = films ? rhythmDrills(r, films) : null;
+  if (r.activeDays) cards.push(...rhythmCards(r, drills));
+  const rewatches = films ? (s.date_source === "diary" ? films.filter((f) => f.rewatch).length : null) : rewatchesOn(s, yearDays);
+  if (rewatches !== null) cards.push({ value: fmtNum(rewatches), label: `reassistidos em ${year}`, drill: drills && { title: `Reassistidos em ${year}`, films: drills.rewatches } });
+  mount("heatFacts", insightCards(cards));
+  setVisible("heatFacts", cards.length > 0);
 }
 
 /** Redesenha tudo o que depende das datas. @param {boolean} animate */
 function renderTimeDependent(animate) {
   const s = state.stats;
   if (!s || !state.bulk) return;
-  const v = timelineView(s, { includeBulk: state.includeBulk, bulk: state.bulk });
-  renderHero(s, v, animate);
+  const v = viewFor();
+  const scope = state.films && isFiltered(state.filters) ? summarizeFilms(scopeFilms()) : null;
+  renderHero(s, v, animate, scope);
   renderDateNotice(s, state.bulk, state.includeBulk);
-  renderInsights(s, v);
+  renderInsights(s, v, scope);
   renderTime(s, v);
+  renderRelease();
+}
+
+/** Generos (resumo da TMDB, historico inteiro); clicar liga o filtro de genero. @param {import("./lib/stats.js").TmdbSummary} t */
+function renderGenres(t) {
+  mount(
+    "genres",
+    barList(
+      t.genres.slice(0, 10).map((g) => ({
+        label: g.name,
+        value: g.count,
+        key: g.name,
+        display: groupRating(g) ? `${fmtNum(g.count)} · ${groupRating(g)}` : fmtNum(g.count),
+        title: groupRatingTitle(g),
+      })),
+      { labelWidth: 140, valueWidth: 128, ...filterOpts("genre") },
+    ),
+  );
 }
 
 /** @param {Stats} s */
@@ -302,27 +485,9 @@ function renderTmdb(s) {
     setVisible("runtime", false);
   }
 
-  mount(
-    "genres",
-    barList(
-      t.genres.slice(0, 10).map((g) => ({
-        label: g.name,
-        value: g.count,
-        display: groupRating(g) ? `${fmtNum(g.count)} · ${groupRating(g)}` : fmtNum(g.count),
-        title: groupRatingTitle(g),
-      })),
-      { labelWidth: 140, valueWidth: 128 },
-    ),
-  );
+  renderGenres(t);
 
-  /** @param {import("./lib/stats.js").Ranked[]} people */
-  const rank = (people) =>
-    html`<ol class="rank">${people.slice(0, 10).map(
-      (p, i) =>
-        html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta" title="${groupRatingTitle(p)}">${plural(p.count, "filme", "filmes")}${groupRating(p) ? ` · ${groupRating(p)}` : ""}</span></li>`,
-    )}</ol>`;
-  mount("directors", rank(t.directors));
-  mount("actors", rank(t.actors));
+  renderPeople(t);
   mount("languages", barList(t.languages.slice(0, 10).map((l) => ({ label: l.name, value: l.count })), { labelWidth: 120 }));
   mount("countries", barList(t.countries.slice(0, 10).map((c) => ({ label: c.name, value: c.count })), { labelWidth: 150 }));
 }
@@ -350,6 +515,34 @@ function vsSkipped(vs) {
   return ` · ${fmtNum(vs.skipped_low_votes)} fora (menos de ${fmtNum(vs.min_votes ?? 50)} votos)`;
 }
 
+/** @param {import("./lib/stats.js").Ranked[]} people */
+const rankList = (people) =>
+  html`<ol class="rank">${people.slice(0, 10).map(
+    (p, i) =>
+      html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta" title="${groupRatingTitle(p)}">${plural(p.count, "filme", "filmes")}${groupRating(p) ? ` · ${groupRating(p)}` : ""}</span></li>`,
+  )}</ol>`;
+
+/** Aviso de ranking por nota vazio (poucas notas por nome). */
+const notEnoughRatings = () => html`<p class="panel-sub">Ainda não há notas suficientes: o ranking por avaliação pede pelo menos 2 filmes avaliados por nome.</p>`;
+
+/**
+ * Diretores e atores: mais vistos ou melhor avaliados (media bayesiana).
+ * O seletor so aparece quando o stats.json traz o ranking por nota.
+ * @param {import("./lib/stats.js").TmdbSummary} t
+ */
+function renderPeople(t) {
+  for (const [key, byCount, byRating] of /** @type {const} */ ([
+    ["directors", t.directors, t.best_directors],
+    ["actors", t.actors, t.best_actors],
+  ])) {
+    const canRate = Array.isArray(byRating);
+    const mode = canRate ? state.rankMode[key] : "count";
+    mount(`${key}Mode`, canRate ? pills(RANK_MODES, mode, key === "directors" ? "Ordem dos diretores" : "Ordem dos atores") : "");
+    const list = mode === "rating" ? byRating || [] : byCount;
+    mount(key, list.length ? rankList(list) : mode === "rating" ? notEnoughRatings() : "");
+  }
+}
+
 /** Remove imagens que falharam, deixando o titulo de reserva visivel. @param {string} id */
 function handleBrokenImages(id) {
   document.getElementById(id)?.querySelectorAll("img").forEach((img) => {
@@ -363,13 +556,6 @@ function renderRatings(s) {
   setVisible("ratingsEmpty", !r);
   setVisible("ratingsContent", Boolean(r));
   if (!r) return;
-
-  const order = ["0.5", "1.0", "1.5", "2.0", "2.5", "3.0", "3.5", "4.0", "4.5", "5.0"];
-  const labels = ["½", "1", "1½", "2", "2½", "3", "3½", "4", "4½", "5"];
-  const dist = order.map((key, i) => ({ label: labels[i], value: r.distribuicao[key] || 0, title: `★${labels[i]}: ${fmtNum(r.distribuicao[key] || 0)}` }));
-  mount("ratingDist", columns(dist, { height: 180, gap: 6, showValues: false }));
-  const [mostGiven] = topEntry(r.distribuicao);
-  mount("ratingDistSub", `${plural(r.total_avaliados, "avaliação", "avaliações")}. A nota mais dada é ★${fmtNum(Number(mostGiven), Number(mostGiven) % 1 ? 1 : 0)}.`);
 
   const perYear = Object.entries(r.media_por_ano || {});
   if (perYear.length) {
@@ -446,6 +632,157 @@ function renderRatings(s) {
   draw();
 }
 
+/** Distribuicao das notas: dot plot por filme (filtravel) ou, sem dados por filme, as colunas de antes. @param {Stats} s */
+function renderDistribution(s) {
+  const r = s.ratings;
+  if (!r) return;
+  if (state.films?.some((f) => f.rating !== null)) {
+    const groups = ratingGroups(scopeFilms("rating"));
+    const total = [...groups.values()].reduce((sum, g) => sum + g.length, 0);
+    mount("ratingDist", dotPlot(groups, { width: panelWidth("ratingDist"), selected: state.filters.rating }));
+    const top = [...groups.entries()].reduce((best, cur) => (cur[1].length > best[1].length ? cur : best));
+    const scope = isFiltered(state.filters, "rating") ? " neste recorte" : "";
+    mount(
+      "ratingDistSub",
+      total
+        ? `${plural(total, "filme avaliado", "filmes avaliados")}${scope}, um ponto por filme. A nota mais dada é ★${fmtNum(top[0], top[0] % 1 ? 1 : 0)}.`
+        : `Nenhum filme avaliado${scope}.`,
+    );
+    return;
+  }
+  const order = ["0.5", "1.0", "1.5", "2.0", "2.5", "3.0", "3.5", "4.0", "4.5", "5.0"];
+  const labels = ["½", "1", "1½", "2", "2½", "3", "3½", "4", "4½", "5"];
+  const dist = order.map((key, i) => ({ label: labels[i], value: r.distribuicao[key] || 0, title: `★${labels[i]}: ${fmtNum(r.distribuicao[key] || 0)}` }));
+  mount("ratingDist", columns(dist, { height: 180, gap: 6, showValues: false }));
+  const [mostGiven] = topEntry(r.distribuicao);
+  mount("ratingDistSub", `${plural(r.total_avaliados, "avaliação", "avaliações")}. A nota mais dada é ★${fmtNum(Number(mostGiven), Number(mostGiven) % 1 ? 1 : 0)}.`);
+}
+
+/** Dispersao: sua nota x nota da TMDB, com a diagonal de referencia. */
+function renderScatter() {
+  const available = Boolean(state.films?.some((f) => f.rating !== null && f.tmdb !== null));
+  setVisible("scatterPanel", available);
+  if (!available) return;
+  const { points, skipped } = scatterData(scopeFilms());
+  if (!points.length) {
+    mount("scatterPlot", "");
+    mount("scatterSub", "Nenhum filme com a sua nota e a da TMDB neste recorte.");
+    return;
+  }
+  mount("scatterPlot", scatterChart(points, { width: panelWidth("scatterPlot") }));
+  const skippedText = skipped ? ` ${plural(skipped, "filme com menos de 50 votos na TMDB ficou", "filmes com menos de 50 votos na TMDB ficaram")} de fora.` : "";
+  mount(
+    "scatterSub",
+    `${plural(points.length, "filme", "filmes")}. A linha tracejada é onde a sua nota seria igual à do público; abaixo dela, você gostou mais.${skippedText} Os pontos têm um leve desvio horizontal para não se sobrepor.`,
+  );
+}
+
+/** Ano de lancamento x data em que cada filme foi assistido. */
+function renderRelease() {
+  setVisible("releasePanel", Boolean(state.films));
+  if (!state.films) return;
+  const films = scopeFilms();
+  const chart = releaseChart(films, { width: panelWidth("releasePlot") });
+  if (!chart) {
+    mount("releasePlot", "");
+    mount("releaseSub", "Nenhuma visualização com ano de lançamento neste recorte.");
+    return;
+  }
+  const hasRewatch = films.some((f) => f.rewatch);
+  mount(
+    "releasePlot",
+    html`${chart}<p class="plot-legend"><span><i></i>${hasRewatch ? "primeira vez" : "visualização"}</span>${hasRewatch ? html`<span><i class="is-warm"></i>reassistido</span>` : ""}<span>linha tracejada: lançado no ano em que você viu</span></p>`,
+  );
+  mount("releaseSub", `${plural(films.length, "visualização", "visualizações")}, uma por ponto. Quanto mais abaixo da linha, mais antigo era o filme quando você o assistiu.`);
+}
+
+/** Avisa quais paineis nao seguem os filtros (resumos da TMDB e medias historicas). */
+function renderScopeNotes() {
+  const filtered = Boolean(state.films) && isFiltered(state.filters);
+  setVisible("tmdbScope", filtered);
+  setVisible("ratingsScope", filtered);
+  mount("tmdbScope", "Estes painéis resumem o histórico completo; os filtros não se aplicam a eles. Clicar em um gênero aqui filtra os demais gráficos.");
+  mount("ratingsScope", "A distribuição e a dispersão seguem os filtros; a média por ano, a comparação com o público e a nota máxima mostram o histórico completo.");
+}
+
+/** Barra de filtros: pilulas de ano, filtros ativos como chips e contagem do recorte. */
+function renderFilterBar() {
+  setVisible("filters", Boolean(state.films));
+  if (!state.films) return;
+  const years = [...new Set(state.films.map((f) => f.wy))].sort();
+  mount(
+    "filterYears",
+    pills([{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.filters.year ?? "", "Filtrar por ano", "year"),
+  );
+  const chips = activeFilters(state.filters).filter((f) => f.key !== "year");
+  mount(
+    "filterChips",
+    chips.map((f) => {
+      const label = filterLabel(f.key, f.value);
+      return html`<button type="button" class="chip" data-clear="${f.key}" aria-label="Remover filtro: ${label}">${label} ×</button>`;
+    }),
+  );
+  const films = scopeFilms();
+  const unique = uniqueFilms(films).length;
+  const filtered = isFiltered(state.filters);
+  mount(
+    "filterStatus",
+    films.length
+      ? `${plural(films.length, "visualização", "visualizações")} · ${plural(unique, "filme", "filmes")}${filtered ? " no recorte" : ""}`
+      : "Nenhum filme neste recorte",
+  );
+  setVisible("filterClear", filtered);
+  const open = /** @type {HTMLButtonElement | null} */ (document.getElementById("drillOpen"));
+  if (open) open.disabled = films.length === 0;
+}
+
+/** Mantem os filtros na URL (sem criar historico), para compartilhar ou recarregar. */
+function syncUrl() {
+  if (!state.films) return;
+  try {
+    history.replaceState(null, "", `${location.pathname}${filtersToSearch(state.filters, state.includeBulk)}${location.hash}`);
+  } catch {
+    // paginas abertas fora de um servidor podem bloquear replaceState; os filtros seguem funcionando
+  }
+}
+
+/** Redesenha tudo o que depende de filtros ou da escolha sobre importacao. @param {boolean} [animate] */
+function refresh(animate = false) {
+  const s = state.stats;
+  if (!s || !state.bulk) return;
+  state.drills.clear();
+  syncUrl();
+  renderFilterBar();
+  renderTimeDependent(animate);
+  if (s.tmdb) renderGenres(s.tmdb);
+  renderDistribution(s);
+  renderScatter();
+  renderScopeNotes();
+}
+
+const MAX_DRILL = 500;
+
+/**
+ * Lista de visualizacoes por tras de um numero, em um dialogo.
+ * @param {string} title @param {Film[]} films
+ */
+function openDrill(title, films) {
+  const dialog = /** @type {HTMLDialogElement | null} */ (document.getElementById("drill"));
+  if (!dialog) return;
+  const unique = uniqueFilms(films).length;
+  const dates = state.stats?.date_source === "diary" ? "" : " Datas de registro no Letterboxd.";
+  mount("drillTitle", title);
+  mount("drillSub", `${plural(films.length, "visualização", "visualizações")} · ${plural(unique, "filme", "filmes")}.${films.length > MAX_DRILL ? ` Mostrando as primeiras ${MAX_DRILL}.` : ""}${dates}`);
+  mount(
+    "drillList",
+    films.slice(0, MAX_DRILL).map((f) => {
+      const meta = [f.rating !== null ? fmtStars(f.rating) : "", f.rewatch ? "reassistido" : ""].filter(Boolean).join(" · ");
+      return html`<li class="drill-item"><span class="drill-date">${fmtDate(f.iso)}</span><span class="drill-name">${f.name}${f.year ? html` <small>(${f.year})</small>` : ""}</span><span class="drill-meta">${meta}</span></li>`;
+    }),
+  );
+  if (!dialog.open) dialog.showModal();
+}
+
 function renderError() {
   mount("updatedAt", "dados não encontrados");
   mount(
@@ -461,12 +798,81 @@ function bindEvents() {
     state.heatYear = button.dataset.value;
     renderHeatmap(state.stats, timelineView(state.stats, { includeBulk: state.includeBulk, bulk: state.bulk || undefined }));
   });
+  for (const key of /** @type {const} */ (["directors", "actors", "decades"])) {
+    document.getElementById(`${key}Mode`)?.addEventListener("click", (event) => {
+      const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
+      if (!(button instanceof HTMLElement) || !state.stats) return;
+      state.rankMode[key] = button.dataset.value === "rating" ? "rating" : "count";
+      if (key === "decades") renderDecades(state.stats);
+      else if (state.stats.tmdb) renderPeople(state.stats.tmdb);
+      /** @type {HTMLElement | null} */ (document.querySelector(`#${key}Mode button[data-value="${state.rankMode[key]}"]`))?.focus();
+    });
+  }
   document.getElementById("dateNotice")?.addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("#bulkToggle");
     if (!button) return;
     state.includeBulk = !state.includeBulk;
-    renderTimeDependent(false);
+    refresh(false);
     document.getElementById("bulkToggle")?.focus();
+  });
+
+  // filtros: qualquer elemento com data-filter liga/desliga o valor; o foco volta ao mesmo controle
+  document.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement} */ (event.target);
+    const control = target.closest("[data-filter]");
+    if (control instanceof HTMLElement && state.films) {
+      const key = /** @type {FilterKey} */ (control.dataset.filter);
+      const value = control.dataset.value ?? "";
+      state.filters = toggleFilter(state.filters, key, value);
+      refresh(false);
+      /** @type {HTMLElement | null} */ (document.querySelector(`[data-filter="${key}"][data-value="${CSS.escape(value)}"]`))?.focus();
+      return;
+    }
+    const chip = target.closest("[data-clear]");
+    if (chip instanceof HTMLElement) {
+      state.filters = { ...state.filters, [/** @type {FilterKey} */ (chip.dataset.clear)]: null };
+      refresh(false);
+      return;
+    }
+    const drill = target.closest("[data-drill]");
+    if (drill instanceof HTMLElement) {
+      const entry = state.drills.get(drill.dataset.drill ?? "");
+      if (entry) openDrill(entry.title, entry.films);
+      return;
+    }
+    const day = target.closest("[data-day]");
+    if (day instanceof HTMLElement && state.films) {
+      const iso = day.dataset.day ?? "";
+      openDrill(fmtDate(iso), scopeFilms(null, true).filter((f) => f.iso === iso));
+    }
+  });
+  document.getElementById("filterClear")?.addEventListener("click", () => {
+    state.filters = emptyFilters();
+    refresh(false);
+  });
+  document.getElementById("drillOpen")?.addEventListener("click", () => {
+    const labels = activeFilters(state.filters).map((f) => filterLabel(f.key, f.value));
+    openDrill(labels.length ? labels.join(" · ") : "Todos os filmes", scopeFilms());
+  });
+  const dialog = /** @type {HTMLDialogElement | null} */ (document.getElementById("drill"));
+  document.getElementById("drillClose")?.addEventListener("click", () => dialog?.close());
+  dialog?.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close(); // clique no fundo escurecido
+  });
+
+  // os graficos SVG usam a largura real do painel: redesenha quando a tela muda de largura
+  state.lastWidth = document.documentElement.clientWidth;
+  let frame = 0;
+  window.addEventListener("resize", () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const width = document.documentElement.clientWidth;
+      if (width === state.lastWidth || !state.stats) return;
+      state.lastWidth = width;
+      renderDistribution(state.stats);
+      renderScatter();
+      renderRelease();
+    });
   });
 }
 
@@ -480,10 +886,17 @@ async function main() {
   }
   state.stats = stats;
   state.bulk = statsBulk(stats);
+  if (stats.films?.length) {
+    state.films = prepareFilms(stats.films, stats.film_meta);
+    // filtros vindos da URL; o que nao existe nos dados e ignorado
+    const parsed = parseFilters(location.search, state.films);
+    state.filters = parsed.filters;
+    state.includeBulk = parsed.includeBulk;
+  }
   bindEvents();
-  renderTimeDependent(true);
   renderTmdb(stats);
   renderRatings(stats);
+  refresh(true);
   revealAll();
 }
 

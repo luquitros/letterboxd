@@ -91,6 +91,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/stats.json docs/index.html docs/dashboard.html docs/wrapped_generator.html docs/static
+          git add docs/stats.json docs/index.html docs/dashboard.html docs/wrapped_generator.html docs/og.png docs/static
           git diff --cached --quiet || git commit -m "atualiza dashboard [bot]"
           git push

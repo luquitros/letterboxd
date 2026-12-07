@@ -15,6 +15,7 @@ on:
       - "src/letterboxd/templates/**"
       - "src/letterboxd/static/**"
       - "src/letterboxd/site_renderer.py"
+      - "src/letterboxd/og.py"
       - ".github/workflows/pages.yml"
   workflow_run:
     workflows: ["atualizar dashboard"]
@@ -50,11 +51,15 @@ jobs:
       - name: instalar dependencias
         run: pip install -r requirements.txt -e .
 
-      - name: renderizar paginas a partir de docs/stats.json
-        run: letterboxd-build-site
-
       - name: configurar pages
+        id: pages
         uses: actions/configure-pages@v5
+
+      # o endereco publicado entra nas tags Open Graph, que precisam de URL absoluta
+      - name: renderizar paginas a partir de docs/stats.json
+        env:
+          LETTERBOXD_SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: letterboxd-build-site
 
       - name: enviar docs/
         uses: actions/upload-pages-artifact@v3
