@@ -41,6 +41,8 @@ class RatingsSummary:
     distribuicao: dict[str, int]
     media_por_ano: dict[str, float]
     nota_maxima: list[RatedMovie]
+    # quantas notas entraram em cada media anual (para exibir ao lado da media)
+    avaliacoes_por_ano: dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -123,6 +125,7 @@ def _build_ratings_summary(ratings_df: pd.DataFrame, posters: dict[CacheKey, str
 
     distribution = ratings_df["Rating"].value_counts().sort_index()
     average_by_year = ratings_df.groupby("year")["Rating"].mean().round(2)
+    count_by_year = ratings_df.groupby("year")["Rating"].count()
     top_rated = ratings_df[ratings_df["Rating"] == 5.0][["Name", "Year"]]
 
     nota_maxima = []
@@ -136,6 +139,7 @@ def _build_ratings_summary(ratings_df: pd.DataFrame, posters: dict[CacheKey, str
         distribuicao={str(k): int(v) for k, v in distribution.items()},
         media_por_ano={str(k): float(v) for k, v in average_by_year.items()},
         nota_maxima=nota_maxima,
+        avaliacoes_por_ano={str(k): int(v) for k, v in count_by_year.items()},
     )
     logger.info("   %s avaliacoes processadas, media %s", summary.total_avaliados, summary.media_geral)
     return summary

@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from letterboxd.stats import STATS_SCHEMA_VERSION, StatsPayload, gerar_stats
 
 
@@ -32,6 +34,9 @@ def test_gerar_stats_com_ratings(watched_csv, ratings_csv, workspace_tmp_path):
     assert data["ratings"] is not None
     assert data["ratings"]["total_avaliados"] == 4
     assert data["ratings"]["media_geral"] == round((5 + 4.5 + 5 + 3.5) / 4, 2)
+    # quantas notas entram em cada media anual (exibida ao lado da media)
+    assert sum(data["ratings"]["avaliacoes_por_ano"].values()) == 4
+    assert data["ratings"]["avaliacoes_por_ano"].keys() == data["ratings"]["media_por_ano"].keys()
 
 
 
@@ -143,7 +148,12 @@ def test_secao_tmdb_a_partir_do_cache(watched_csv, ratings_csv, detailed_cache_c
     generos = {g["name"]: g for g in tmdb["genres"]}
     assert generos["Animação"]["count"] == 2
     assert generos["Ficção científica"]["count"] == 2
-    assert generos["Animação"]["avg_rating"] == 4.75
+    assert generos["Animação"]["avg_rating"] == 4.75  # media simples preservada
+    assert generos["Animação"]["rated"] == 2
+    referencia = tmdb["rating_reference"]
+    assert referencia["global_mean"] == round((5 + 4.5 + 5 + 3.5) / 4, 2)
+    c, m = referencia["global_mean"], referencia["m"]
+    assert generos["Animação"]["bayes_rating"] == pytest.approx((2 * 4.75 + m * c) / (2 + m), abs=0.01)
     assert [lang["name"] for lang in tmdb["languages"]] == ["Inglês", "Japonês"]
     assert tmdb["runtime"]["total_minutes"] == 175 + 124 + 81 + 155
     assert tmdb["runtime"]["longest"]["name"] == "The Godfather"

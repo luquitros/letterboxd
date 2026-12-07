@@ -11,9 +11,13 @@ import { bulkInfo, detectBulkDays, withoutBulk } from "./bulk.js";
  *   media_geral: number,
  *   distribuicao: Record<string, number>,
  *   media_por_ano: Record<string, number>,
+ *   avaliacoes_por_ano?: Record<string, number>,
  *   nota_maxima: RatedMovie[],
  * }} Ratings
- * @typedef {{ name: string, count: number, avg_rating?: number | null, share?: number, code?: string }} Ranked
+ * @typedef {{
+ *   name: string, count: number, share?: number, code?: string,
+ *   avg_rating?: number | null, bayes_rating?: number | null, rated?: number,
+ * }} Ranked
  * @typedef {{ name: string, year: string, poster: string, rating: number, tmdb: number, diff: number }} Comparison
  * @typedef {{
  *   coverage: { matched: number, total: number },
@@ -27,8 +31,10 @@ import { bulkInfo, detectBulkDays, withoutBulk } from "./bulk.js";
  *     longest: { name: string, year: string, minutes: number },
  *     shortest: { name: string, year: string, minutes: number },
  *   },
+ *   rating_reference?: { global_mean: number | null, m: number, rated: number },
  *   rating_vs_tmdb: null | {
  *     compared: number, avg_diff: number, your_avg: number, tmdb_avg: number,
+ *     min_votes?: number, skipped_low_votes?: number,
  *     more_generous: Comparison[], harsher: Comparison[],
  *   },
  * }} TmdbSummary

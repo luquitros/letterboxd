@@ -200,7 +200,7 @@ def test_enrich_grava_detalhes_e_atualiza_entradas_antigas():
 
     def fake_detalhes(name: str, year: str, _key: str) -> MovieDetails:
         calls.append(name)
-        return MovieDetails(tmdb_id=149, countries=["Japan"], genres=["Animation"], directors=["Katsuhiro Otomo"], runtime=124)
+        return MovieDetails(tmdb_id=149, countries=["Japan"], genres=["Animation"], directors=["Katsuhiro Otomo"], runtime=124, vote_count=4000)
 
     novos, por_pais, paises, summary = pipeline_enrich(
         df, cache, tmdb_api_key="k", logger=_LoggerStub(), sleep_fn=lambda _s: None, buscar_detalhes_fn=fake_detalhes
@@ -211,6 +211,7 @@ def test_enrich_grava_detalhes_e_atualiza_entradas_antigas():
     assert summary.cache_hits == 1
     assert novos[0]["Directors"] == "Katsuhiro Otomo"
     assert novos[0]["DetailsVersion"] == "2"
+    assert novos[0]["VoteCount"] == "4000"
     assert cache[("Akira", "1988")].has_details is True
     assert por_pais == {"Japan": ["Akira"]}
     assert paises == {"Japan"}

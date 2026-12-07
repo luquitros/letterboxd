@@ -135,6 +135,7 @@ def details_to_cache_entry(movie: MovieRecord, details: MovieDetails | None) -> 
         poster=details.poster_path,
         vote_average=f"{details.vote_average:.1f}" if details.vote_average is not None else "",
         details_version=DETAILS_VERSION,
+        vote_count=str(details.vote_count) if details.vote_count is not None else "",
     )
 
 

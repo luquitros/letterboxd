@@ -52,6 +52,8 @@ class CacheEntry:
     poster: str = ""
     vote_average: str = ""
     details_version: str = ""
+    # quantidade de votos na TMDB; vazio em entradas antigas do cache
+    vote_count: str = ""
 
     @property
     def cache_key(self) -> CacheKey:
@@ -81,6 +83,7 @@ class CacheEntry:
             poster=get("Poster"),
             vote_average=get("VoteAverage"),
             details_version=get("DetailsVersion"),
+            vote_count=get("VoteCount"),
         )
 
     def to_mapping(self, *, fetched_at: str | None = None) -> dict[str, str]:
@@ -98,6 +101,7 @@ class CacheEntry:
             "Poster": self.poster,
             "VoteAverage": self.vote_average,
             "DetailsVersion": self.details_version,
+            "VoteCount": self.vote_count,
         }
 
 

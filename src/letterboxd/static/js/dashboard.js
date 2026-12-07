@@ -308,9 +308,10 @@ function renderTmdb(s) {
       t.genres.slice(0, 10).map((g) => ({
         label: g.name,
         value: g.count,
-        display: g.avg_rating != null ? `${fmtNum(g.count)} · ${fmtStars(g.avg_rating)}` : fmtNum(g.count),
+        display: groupRating(g) ? `${fmtNum(g.count)} · ${groupRating(g)}` : fmtNum(g.count),
+        title: groupRatingTitle(g),
       })),
-      { labelWidth: 140, valueWidth: 88 },
+      { labelWidth: 140, valueWidth: 128 },
     ),
   );
 
@@ -318,12 +319,35 @@ function renderTmdb(s) {
   const rank = (people) =>
     html`<ol class="rank">${people.slice(0, 10).map(
       (p, i) =>
-        html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta">${plural(p.count, "filme", "filmes")}${p.avg_rating != null ? ` · ${fmtStars(p.avg_rating)}` : ""}</span></li>`,
+        html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta" title="${groupRatingTitle(p)}">${plural(p.count, "filme", "filmes")}${groupRating(p) ? ` · ${groupRating(p)}` : ""}</span></li>`,
     )}</ol>`;
   mount("directors", rank(t.directors));
   mount("actors", rank(t.actors));
   mount("languages", barList(t.languages.slice(0, 10).map((l) => ({ label: l.name, value: l.count })), { labelWidth: 120 }));
   mount("countries", barList(t.countries.slice(0, 10).map((c) => ({ label: c.name, value: c.count })), { labelWidth: 150 }));
+}
+
+/**
+ * Media de um grupo (genero, diretor, ator) para exibir: a bayesiana quando o stats.json
+ * a tiver, senao a simples (stats antigos), com quantas notas entraram.
+ * @param {import("./lib/stats.js").Ranked} item
+ */
+function groupRating(item) {
+  const value = item.bayes_rating ?? item.avg_rating;
+  if (value == null) return "";
+  return item.rated != null ? `${fmtStars(value)} (${fmtNum(item.rated)})` : fmtStars(value);
+}
+
+/** Explica a media no tooltip, com a media simples preservada. @param {import("./lib/stats.js").Ranked} item */
+function groupRatingTitle(item) {
+  if (item.bayes_rating == null || item.avg_rating == null) return "";
+  return `média ajustada ${fmtStars(item.bayes_rating)} com ${plural(item.rated ?? 0, "nota", "notas")} (média simples ${fmtStars(item.avg_rating)})`;
+}
+
+/** Quantos filmes ficaram fora da comparação por terem poucos votos na TMDB. @param {NonNullable<import("./lib/stats.js").TmdbSummary["rating_vs_tmdb"]>} vs */
+function vsSkipped(vs) {
+  if (!vs.skipped_low_votes) return "";
+  return ` · ${fmtNum(vs.skipped_low_votes)} fora (menos de ${fmtNum(vs.min_votes ?? 50)} votos)`;
 }
 
 /** Remove imagens que falharam, deixando o titulo de reserva visivel. @param {string} id */
@@ -351,13 +375,20 @@ function renderRatings(s) {
   if (perYear.length) {
     mount(
       "ratingYears",
-      lineChart(perYear.map(([label, value]) => ({ label, value, display: fmtStars(value) })), {
-        label: "Nota média por ano",
-        min: 0,
-        max: 5,
-        area: false,
-        height: 160,
-      }),
+      lineChart(
+        perYear.map(([label, value]) => {
+          const n = r.avaliacoes_por_ano?.[label];
+          const count = n != null ? ` · ${plural(n, "nota", "notas")}` : "";
+          return { label, value, display: fmtStars(value), title: `${label}: ${fmtStars(value)}${count}` };
+        }),
+        {
+          label: "Nota média por ano",
+          min: 0,
+          max: 5,
+          area: false,
+          height: 160,
+        },
+      ),
     );
     const [firstY, firstV] = perYear[0];
     const [lastY, lastV] = perYear[perYear.length - 1];
@@ -380,7 +411,7 @@ function renderRatings(s) {
       html`<div class="vs-head">
           <div><p class="vs-num">${fmtStars(vs.your_avg)}</p><p class="vs-cap">sua média</p></div>
           <div><p class="vs-num is-cool">${fmtStars(vs.tmdb_avg)}</p><p class="vs-cap">média da TMDB</p></div>
-          <div><p class="vs-num">${fmtSigned(vs.avg_diff, 2)}</p><p class="vs-cap">${tone}<br>${plural(vs.compared, "filme comparado", "filmes comparados")}</p></div>
+          <div><p class="vs-num">${fmtSigned(vs.avg_diff, 2)}</p><p class="vs-cap">${tone}<br>${plural(vs.compared, "filme comparado", "filmes comparados")}${vsSkipped(vs)}</p></div>
         </div>
         <div class="vs-cols">
           <div class="vs-col"><h4>você gostou bem mais</h4><ul class="vs-list">${vs.more_generous.map(item)}</ul></div>
