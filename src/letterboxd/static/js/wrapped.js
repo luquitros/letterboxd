@@ -2,7 +2,7 @@
 // Pagina do Wrapped: abre com os dados do site e aceita o export do Letterboxd de qualquer pessoa.
 
 import { logo, pills } from "./lib/charts.js";
-import { plural } from "./lib/format.js";
+import { fmtDate, fmtNum, plural } from "./lib/format.js";
 import { html, mount, setVisible } from "./lib/html.js";
 import { revealAll } from "./lib/motion.js";
 import { loadStats } from "./lib/stats.js";
@@ -19,6 +19,7 @@ const nameInput = /** @type {HTMLInputElement} */ ($("cardName"));
 const fileInput = /** @type {HTMLInputElement} */ ($("exportInput"));
 const downloadButton = /** @type {HTMLButtonElement} */ ($("download"));
 const shareButton = /** @type {HTMLButtonElement} */ ($("share"));
+const bulkInput = /** @type {HTMLInputElement} */ ($("includeBulk"));
 
 const state = {
   /** @type {Source | null} */ site: null,
@@ -83,16 +84,31 @@ async function draw() {
   }
   state.fontsReady ||= ensureFonts();
   await state.fontsReady;
-  const summary = summarize(source, state.year);
+  const summary = summarize(source, state.year, { includeBulk: bulkInput.checked });
   drawCard(ctx, summary, { accent: state.accent.color, name: nameInput.value, user: source.user });
   canvas.setAttribute("aria-label", describeCard(summary));
   state.title = summary.title;
   downloadButton.disabled = false;
 }
 
+/** Mostra a opcao de incluir importacoes so quando ha dias suspeitos. @param {Source} source */
+function renderBulkControl(source) {
+  const suspected = source.bulk.report.candidates.filter((d) => d.suspected);
+  setVisible("bulkControl", suspected.length > 0);
+  bulkInput.checked = false;
+  if (!suspected.length) return;
+  const first = suspected[0];
+  const days = plural(suspected.length, "dia parece", "dias parecem");
+  mount(
+    "bulkHint",
+    `${days} importação em massa (ex.: ${fmtDate(first.iso)} com ${fmtNum(first.count)} registros). Por padrão esses ${plural(source.bulk.records, "registro fica", "registros ficam")} fora do card; os dados originais não mudam.`,
+  );
+}
+
 /** @param {Source} source */
 function useSource(source) {
   state.source = source;
+  renderBulkControl(source);
   state.year = defaultYear(source);
   nameInput.value = source.user;
   setVisible("useSiteData", source.origin === "export" && Boolean(state.site));
@@ -181,6 +197,7 @@ function bindEvents() {
   });
 
   nameInput.addEventListener("input", scheduleDraw);
+  bulkInput.addEventListener("change", scheduleDraw);
 
   fileInput.addEventListener("change", () => handleFiles([...(fileInput.files || [])]));
 

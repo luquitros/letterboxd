@@ -120,3 +120,13 @@ def test_carregar_cache_le_detalhes(detailed_cache_csv):
 def test_cache_antigo_nao_tem_detalhes(cache_csv):
     _, cache = carregar_cache(cache_csv)
     assert cache[("Akira", "1988")].has_details is False
+
+
+def test_cache_guarda_vote_count(detailed_cache_csv, workspace_tmp_path):
+    df, _ = carregar_cache(detailed_cache_csv)
+    novos = [{"Name": "Novo", "Year": "2024", "Countries": "Brazil", "VoteCount": "42"}]
+    out = workspace_tmp_path / "cache_votes.csv"
+    salvar_cache(df, novos, out)
+    _, cache = carregar_cache(out)
+    assert cache[("Novo", "2024")].vote_count == "42"
+    assert cache[("Akira", "1988")].vote_count == ""  # entrada antiga continua valida

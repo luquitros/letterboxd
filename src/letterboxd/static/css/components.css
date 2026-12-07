@@ -118,6 +118,23 @@
   color: var(--warn);
 }
 
+.notice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notice--bulk > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.notice--bulk .btn[aria-pressed="true"] {
+  border-color: var(--warn);
+}
+
 .notice--ok {
   border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
   background: color-mix(in srgb, var(--accent) 7%, var(--bg));
@@ -466,6 +483,20 @@
 .heat[data-level="3"] { background: color-mix(in srgb, var(--accent) 75%, var(--track)); }
 .heat[data-level="4"] { background: var(--accent); }
 .heat.is-empty { visibility: hidden; }
+
+/* importacao suspeita: hachura laranja, diferente de qualquer nivel de verde */
+.heat.is-bulk {
+  background: repeating-linear-gradient(135deg, var(--warn) 0 2px, transparent 2px 4px), var(--track);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+
+.heat.is-bulk[data-level="4"] {
+  background: repeating-linear-gradient(135deg, var(--warn) 0 2px, var(--accent) 2px 4px);
+}
+
+.heat-legend-gap {
+  width: 12px;
+}
 
 .heat-legend {
   display: flex;

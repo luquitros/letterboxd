@@ -17,9 +17,19 @@ import {
 } from "./lib/format.js";
 import { html, mount, setVisible } from "./lib/html.js";
 import { countUp, revealAll } from "./lib/motion.js";
-import { bulkDays, loadStats } from "./lib/stats.js";
+import { describeReasons } from "./lib/bulk.js";
+import { loadStats, statsBulk, timelineView } from "./lib/stats.js";
 
 /** @typedef {import("./lib/stats.js").Stats} Stats */
+/** @typedef {ReturnType<typeof timelineView>} View */
+
+// estado da pagina: os dias de importacao suspeita ficam fora por padrao
+const state = {
+  /** @type {Stats | null} */ stats: null,
+  /** @type {import("./lib/bulk.js").BulkInfo | null} */ bulk: null,
+  includeBulk: false,
+  /** @type {string | null} */ heatYear: null,
+};
 
 /** "2023-07" -> "jul 2023" @param {string} ym */
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -70,23 +80,24 @@ function continuousMonths(monthly) {
   return series;
 }
 
-/** @param {Stats} s */
-function renderHero(s) {
-  const years = Object.keys(s.by_year || {});
-  const [topMonth, topMonthCount] = topEntry(s.monthly);
+/** @param {Stats} s @param {View} v @param {boolean} animate */
+function renderHero(s, v, animate) {
+  const years = Object.keys(v.byYear);
+  const [topMonth, topMonthCount] = topEntry(v.monthly);
+  const motion = animate ? {} : { duration: 1 };
   if (years.length) {
     mount("heroEyebrow", `programa pessoal · ${years[0]} — ${years[years.length - 1]}`);
   }
-  countUp(document.getElementById("heroTotal"), s.total);
-  countUp(document.getElementById("kpiYears"), s.active_years);
-  countUp(document.getElementById("kpiAvg"), s.avg_per_year);
-  if (s.ratings) countUp(document.getElementById("kpiRating"), s.ratings.media_geral, { decimals: 1, prefix: "★ " });
+  countUp(document.getElementById("heroTotal"), s.total, motion);
+  countUp(document.getElementById("kpiYears"), v.activeYears, motion);
+  countUp(document.getElementById("kpiAvg"), v.avgPerYear, motion);
+  if (s.ratings) countUp(document.getElementById("kpiRating"), s.ratings.media_geral, { decimals: 1, prefix: "★ ", ...motion });
   if (topMonth) {
     mount("kpiMonthLabel", `mês recorde · ${monthLabel(topMonth)}`);
-    countUp(document.getElementById("kpiMonth"), topMonthCount);
+    countUp(document.getElementById("kpiMonth"), topMonthCount, motion);
   }
 
-  const parts = [plural(s.active_years, "ano de sessões", "anos de sessões")];
+  const parts = [plural(v.activeYears, "ano de sessões", "anos de sessões")];
   if (s.ratings) parts.push(plural(s.ratings.total_avaliados, "nota dada", "notas dadas"));
   let lead = parts.join(", ");
   if (topMonth) {
@@ -97,32 +108,58 @@ function renderHero(s) {
   mount("footerDate", `gerado em ${fmtDate(s.gerado_em)} a partir do export do Letterboxd`);
 }
 
-/** @param {Stats} s */
-function renderDateNotice(s) {
+/** Aviso sobre a origem das datas. @param {Stats} s */
+function dateSourceNotice(s) {
   if (s.date_source === "diary") {
     const rewatches = s.rewatches ? ` · ${plural(s.rewatches, "reassistido", "reassistidos")}` : "";
-    mount(
-      "dateNotice",
-      html`<p class="notice notice--ok">${checkIcon()}<span>Datas reais vindas do <code>diary.csv</code>: ${plural(s.viewings ?? s.total, "visualização registrada", "visualizações registradas")}${rewatches}.</span></p>`,
-    );
-    setVisible("dateNotice", true);
-    return;
+    return html`<p class="notice notice--ok">${checkIcon()}<span>Datas reais vindas do <code>diary.csv</code>: ${plural(s.viewings ?? s.total, "visualização registrada", "visualizações registradas")}${rewatches}.</span></p>`;
   }
-  const bulk = bulkDays(s);
-  if (!bulk.length) return;
-  const first = bulk[0];
-  mount(
-    "dateNotice",
-    html`<p class="notice">${warnIcon()}<span>As datas vêm do <code>watched.csv</code>, que guarda o dia do <strong>registro</strong>. ${plural(bulk.length, "dia parece", "dias parecem")} importação em massa (ex.: ${fmtDate(first.iso || first.date)} com ${fmtNum(first.count)} filmes). Coloque o <code>diary.csv</code> do export em <code>data/</code> para usar as datas reais.</span></p>`,
-  );
+  return html`<p class="notice">${warnIcon()}<span>As datas vêm do <code>watched.csv</code>, que guarda o dia do <strong>registro</strong>, não o dia em que você viu o filme. Coloque o <code>diary.csv</code> do export em <code>data/</code> para usar as datas reais.</span></p>`;
+}
+
+/**
+ * Aviso de importacao em massa, com o botao para incluir/excluir esses dias.
+ * @param {import("./lib/bulk.js").BulkInfo} bulk
+ * @param {boolean} include
+ */
+function bulkNotice(bulk, include) {
+  const candidates = bulk.report.candidates;
+  const suspected = candidates.filter((d) => d.suspected);
+  const kept = candidates.filter((d) => !d.suspected);
+  if (!candidates.length) return "";
+
+  const keptText = kept.length
+    ? html` ${plural(kept.length, "outro dia", "outros dias")} com mais de ${bulk.report.limit} filmes ${kept.length === 1 ? "parece" : "parecem"} sessão real e ${kept.length === 1 ? "continua" : "continuam"} na conta (${kept
+        .slice(0, 3)
+        .map((d) => `${fmtDate(d.iso)}: ${fmtNum(d.count)}, ${describeReasons(d.reasons)}`)
+        .join(" · ")}).`
+    : "";
+  if (!suspected.length) {
+    return html`<p class="notice notice--ok">${checkIcon()}<span>Nenhum dia parece importação em massa.${keptText}</span></p>`;
+  }
+
+  const first = suspected[0];
+  const days = plural(suspected.length, "dia parece", "dias parecem");
+  const status = include
+    ? html`Eles <strong>estão incluídos</strong> nos gráficos e indicadores de tempo.`
+    : html`Esses ${plural(bulk.records, "registro fica", "registros ficam")} <strong>fora</strong> dos gráficos e indicadores de tempo (os dados originais não mudam).`;
+  return html`<div class="notice notice--bulk">${warnIcon()}<div>
+      <p>${days} importação em massa: ${fmtDate(first.iso)} com ${fmtNum(first.count)} registros (${describeReasons(first.reasons)})${suspected.length > 1 ? `, entre outros` : ""}. ${status}${keptText}</p>
+      <button type="button" class="btn" id="bulkToggle" aria-pressed="${String(include)}">${include ? "Excluir registros em massa" : "Incluir registros em massa"}</button>
+    </div></div>`;
+}
+
+/** @param {Stats} s @param {import("./lib/bulk.js").BulkInfo} bulk @param {boolean} include */
+function renderDateNotice(s, bulk, include) {
+  mount("dateNotice", html`${dateSourceNotice(s)}${bulkNotice(bulk, include)}`);
   setVisible("dateNotice", true);
 }
 
-/** @param {Stats} s */
-function renderInsights(s) {
+/** @param {Stats} s @param {View} v */
+function renderInsights(s, v) {
   /** @type {{ value: string, label: string }[]} */
   const cards = [];
-  const heatmap = s.heatmap || {};
+  const heatmap = v.heatmap;
   const activeDays = Object.keys(heatmap).length;
   if (activeDays) {
     cards.push({ value: fmtNum(activeDays), label: "dias com pelo menos um filme" });
@@ -154,9 +191,9 @@ function renderInsights(s) {
   setVisible("raio-x", cards.length > 0);
 }
 
-/** @param {Stats} s */
-function renderTime(s) {
-  const series = continuousMonths(s.monthly || {});
+/** @param {Stats} s @param {View} v */
+function renderTime(s, v) {
+  const series = continuousMonths(v.monthly);
   mount(
     "timeline",
     lineChart(
@@ -165,33 +202,12 @@ function renderTime(s) {
     ),
   );
 
-  // heatmap com seletor de ano
-  const heatmap = s.heatmap || {};
-  const heatYears = [...new Set(Object.keys(heatmap).map((d) => d.slice(0, 4)))].sort();
-  if (heatYears.length) {
-    // abre no ano mais recente com pelo menos 10 filmes (um ano recem-comecado fica quase vazio)
-    const yearTotal = (/** @type {string} */ y) =>
-      Object.entries(heatmap).reduce((sum, [d, c]) => (d.startsWith(y) ? sum + c : sum), 0);
-    let selected = [...heatYears].reverse().find((y) => yearTotal(y) >= 10) || heatYears[heatYears.length - 1];
-    const draw = () => {
-      mount("heatYears", pills(heatYears.map((y) => ({ value: y, label: y })), selected, "Ano do heatmap"));
-      mount("heatmap", heatmapYear(heatmap, Number(selected)));
-      const days = Object.entries(heatmap).filter(([d]) => d.startsWith(selected));
-      const films = days.reduce((sum, [, c]) => sum + c, 0);
-      mount("heatSub", `${selected}: ${plural(films, "filme", "filmes")} em ${plural(days.length, "dia", "dias")}.`);
-    };
-    document.getElementById("heatYears")?.addEventListener("click", (event) => {
-      const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
-      if (!(button instanceof HTMLElement) || !button.dataset.value) return;
-      selected = button.dataset.value;
-      draw();
-    });
-    draw();
-  }
+  renderHeatmap(s, v);
 
-  const byYear = Object.entries(s.by_year || {});
+  const heatmap = v.heatmap;
+  const byYear = Object.entries(v.byYear);
   mount("years", columns(byYear.map(([label, value]) => ({ label, value }))));
-  const [bestYear, bestCount] = topEntry(s.by_year);
+  const [bestYear, bestCount] = topEntry(v.byYear);
   const viewings = byYear.reduce((sum, [, c]) => sum + c, 0);
   if (bestYear && viewings) {
     const share = Math.round((bestCount / viewings) * 100);
@@ -204,13 +220,57 @@ function renderTime(s) {
   if (wd.some(Boolean)) mount("weekdaysSub", `${WEEKDAYS_PLURAL[wd.indexOf(Math.max(...wd))]} lideram.`);
 
   const months = new Array(12).fill(0);
-  for (const [ym, count] of Object.entries(s.monthly || {})) months[Number(ym.slice(5, 7)) - 1] += count;
+  for (const [ym, count] of Object.entries(v.monthly)) months[Number(ym.slice(5, 7)) - 1] += count;
   mount("months", barList(months.map((value, i) => ({ label: MONTHS[i], value })), { mono: true }));
 
   const decades = Object.entries(s.by_decade || {}).reverse();
   mount("decades", barList(decades.map(([label, value]) => ({ label, value })), { mono: true, labelWidth: 52 }));
   const [decade] = topEntry(s.by_decade);
   if (decade) mount("decadesSub", `Pelo ano de lançamento. Os ${decade} dominam.`);
+}
+
+/**
+ * Heatmap do ano escolhido. Usa os dados brutos para mostrar os dias suspeitos
+ * (hachurados), mas so conta os demais quando eles estao excluidos.
+ * @param {Stats} s @param {View} v
+ */
+function renderHeatmap(s, v) {
+  const raw = s.heatmap || {};
+  const heatYears = [...new Set(Object.keys(raw).map((d) => d.slice(0, 4)))].sort();
+  if (!heatYears.length) return;
+  if (!state.heatYear || !heatYears.includes(state.heatYear)) {
+    // abre no ano mais recente com pelo menos 10 filmes (um ano recem-comecado fica quase vazio)
+    const yearTotal = (/** @type {string} */ y) =>
+      Object.entries(v.heatmap).reduce((sum, [d, c]) => (d.startsWith(y) ? sum + c : sum), 0);
+    state.heatYear = [...heatYears].reverse().find((y) => yearTotal(y) >= 10) || heatYears[heatYears.length - 1];
+  }
+  const selected = state.heatYear;
+  const suspected = state.bulk?.suspected || new Set();
+  mount("heatYears", pills(heatYears.map((y) => ({ value: y, label: y })), selected, "Ano do heatmap"));
+  mount("heatmap", heatmapYear(raw, Number(selected), { bulk: suspected, includeBulk: state.includeBulk }));
+
+  const days = Object.entries(v.heatmap).filter(([d]) => d.startsWith(selected));
+  const films = days.reduce((sum, [, c]) => sum + c, 0);
+  const bulkDays = Object.entries(raw).filter(([d]) => d.startsWith(selected) && suspected.has(d));
+  const bulkRecords = bulkDays.reduce((sum, [, c]) => sum + c, 0);
+  let sub = `${selected}: ${plural(films, "filme", "filmes")} em ${plural(days.length, "dia", "dias")}.`;
+  if (bulkDays.length) {
+    sub += state.includeBulk
+      ? ` Inclui ${plural(bulkRecords, "registro", "registros")} de importação suspeita.`
+      : ` ${plural(bulkRecords, "registro", "registros")} de importação suspeita (hachurados) fora da conta.`;
+  }
+  mount("heatSub", sub);
+}
+
+/** Redesenha tudo o que depende das datas. @param {boolean} animate */
+function renderTimeDependent(animate) {
+  const s = state.stats;
+  if (!s || !state.bulk) return;
+  const v = timelineView(s, { includeBulk: state.includeBulk, bulk: state.bulk });
+  renderHero(s, v, animate);
+  renderDateNotice(s, state.bulk, state.includeBulk);
+  renderInsights(s, v);
+  renderTime(s, v);
 }
 
 /** @param {Stats} s */
@@ -248,9 +308,10 @@ function renderTmdb(s) {
       t.genres.slice(0, 10).map((g) => ({
         label: g.name,
         value: g.count,
-        display: g.avg_rating != null ? `${fmtNum(g.count)} · ${fmtStars(g.avg_rating)}` : fmtNum(g.count),
+        display: groupRating(g) ? `${fmtNum(g.count)} · ${groupRating(g)}` : fmtNum(g.count),
+        title: groupRatingTitle(g),
       })),
-      { labelWidth: 140, valueWidth: 88 },
+      { labelWidth: 140, valueWidth: 128 },
     ),
   );
 
@@ -258,12 +319,35 @@ function renderTmdb(s) {
   const rank = (people) =>
     html`<ol class="rank">${people.slice(0, 10).map(
       (p, i) =>
-        html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta">${plural(p.count, "filme", "filmes")}${p.avg_rating != null ? ` · ${fmtStars(p.avg_rating)}` : ""}</span></li>`,
+        html`<li class="rank-item"><span class="rank-pos">${String(i + 1).padStart(2, "0")}</span><span class="rank-name" title="${p.name}">${p.name}</span><span class="rank-meta" title="${groupRatingTitle(p)}">${plural(p.count, "filme", "filmes")}${groupRating(p) ? ` · ${groupRating(p)}` : ""}</span></li>`,
     )}</ol>`;
   mount("directors", rank(t.directors));
   mount("actors", rank(t.actors));
   mount("languages", barList(t.languages.slice(0, 10).map((l) => ({ label: l.name, value: l.count })), { labelWidth: 120 }));
   mount("countries", barList(t.countries.slice(0, 10).map((c) => ({ label: c.name, value: c.count })), { labelWidth: 150 }));
+}
+
+/**
+ * Media de um grupo (genero, diretor, ator) para exibir: a bayesiana quando o stats.json
+ * a tiver, senao a simples (stats antigos), com quantas notas entraram.
+ * @param {import("./lib/stats.js").Ranked} item
+ */
+function groupRating(item) {
+  const value = item.bayes_rating ?? item.avg_rating;
+  if (value == null) return "";
+  return item.rated != null ? `${fmtStars(value)} (${fmtNum(item.rated)})` : fmtStars(value);
+}
+
+/** Explica a media no tooltip, com a media simples preservada. @param {import("./lib/stats.js").Ranked} item */
+function groupRatingTitle(item) {
+  if (item.bayes_rating == null || item.avg_rating == null) return "";
+  return `média ajustada ${fmtStars(item.bayes_rating)} com ${plural(item.rated ?? 0, "nota", "notas")} (média simples ${fmtStars(item.avg_rating)})`;
+}
+
+/** Quantos filmes ficaram fora da comparação por terem poucos votos na TMDB. @param {NonNullable<import("./lib/stats.js").TmdbSummary["rating_vs_tmdb"]>} vs */
+function vsSkipped(vs) {
+  if (!vs.skipped_low_votes) return "";
+  return ` · ${fmtNum(vs.skipped_low_votes)} fora (menos de ${fmtNum(vs.min_votes ?? 50)} votos)`;
 }
 
 /** Remove imagens que falharam, deixando o titulo de reserva visivel. @param {string} id */
@@ -291,13 +375,20 @@ function renderRatings(s) {
   if (perYear.length) {
     mount(
       "ratingYears",
-      lineChart(perYear.map(([label, value]) => ({ label, value, display: fmtStars(value) })), {
-        label: "Nota média por ano",
-        min: 0,
-        max: 5,
-        area: false,
-        height: 160,
-      }),
+      lineChart(
+        perYear.map(([label, value]) => {
+          const n = r.avaliacoes_por_ano?.[label];
+          const count = n != null ? ` · ${plural(n, "nota", "notas")}` : "";
+          return { label, value, display: fmtStars(value), title: `${label}: ${fmtStars(value)}${count}` };
+        }),
+        {
+          label: "Nota média por ano",
+          min: 0,
+          max: 5,
+          area: false,
+          height: 160,
+        },
+      ),
     );
     const [firstY, firstV] = perYear[0];
     const [lastY, lastV] = perYear[perYear.length - 1];
@@ -320,7 +411,7 @@ function renderRatings(s) {
       html`<div class="vs-head">
           <div><p class="vs-num">${fmtStars(vs.your_avg)}</p><p class="vs-cap">sua média</p></div>
           <div><p class="vs-num is-cool">${fmtStars(vs.tmdb_avg)}</p><p class="vs-cap">média da TMDB</p></div>
-          <div><p class="vs-num">${fmtSigned(vs.avg_diff, 2)}</p><p class="vs-cap">${tone}<br>${plural(vs.compared, "filme comparado", "filmes comparados")}</p></div>
+          <div><p class="vs-num">${fmtSigned(vs.avg_diff, 2)}</p><p class="vs-cap">${tone}<br>${plural(vs.compared, "filme comparado", "filmes comparados")}${vsSkipped(vs)}</p></div>
         </div>
         <div class="vs-cols">
           <div class="vs-col"><h4>você gostou bem mais</h4><ul class="vs-list">${vs.more_generous.map(item)}</ul></div>
@@ -363,6 +454,22 @@ function renderError() {
   );
 }
 
+function bindEvents() {
+  document.getElementById("heatYears")?.addEventListener("click", (event) => {
+    const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
+    if (!(button instanceof HTMLElement) || !button.dataset.value || !state.stats) return;
+    state.heatYear = button.dataset.value;
+    renderHeatmap(state.stats, timelineView(state.stats, { includeBulk: state.includeBulk, bulk: state.bulk || undefined }));
+  });
+  document.getElementById("dateNotice")?.addEventListener("click", (event) => {
+    const button = /** @type {HTMLElement} */ (event.target).closest("#bulkToggle");
+    if (!button) return;
+    state.includeBulk = !state.includeBulk;
+    renderTimeDependent(false);
+    document.getElementById("bulkToggle")?.focus();
+  });
+}
+
 async function main() {
   mount("brandLogo", logo());
   const stats = await loadStats();
@@ -371,10 +478,10 @@ async function main() {
     revealAll();
     return;
   }
-  renderHero(stats);
-  renderDateNotice(stats);
-  renderInsights(stats);
-  renderTime(stats);
+  state.stats = stats;
+  state.bulk = statsBulk(stats);
+  bindEvents();
+  renderTimeDependent(true);
   renderTmdb(stats);
   renderRatings(stats);
   revealAll();

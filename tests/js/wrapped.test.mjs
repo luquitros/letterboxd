@@ -87,14 +87,33 @@ test("export com diary usa datas reais, reassistidos e usuario do perfil", () =>
   assert.deepEqual(all.series.map((p) => p.value), [3, 1]);
 });
 
-test("export so com watched marca importacao em massa", () => {
-  const rows = Array.from({ length: 25 }, (_, i) => ({ Date: "2023-07-23", Name: `F${i}`, Year: "2001" }));
+test("export so com watched exclui importacao em massa por padrao e permite incluir", () => {
+  const rows = [
+    ...Array.from({ length: 25 }, (_, i) => ({ Date: "2023-07-23", Name: `F${i}`, Year: "2001" })),
+    { Date: "2023-08-01", Name: "Normal", Year: "1999" },
+    { Date: "2023-08-02", Name: "Outro", Year: "1985" },
+  ];
   const source = sourceFromExport({ watched: rows, files: [] }, "eu");
-  const summary = summarize(source, "2023");
   assert.equal(source.dateSource, "watched");
-  assert.equal(summary.topDay?.count, 25);
-  assert.equal(summary.topDay?.bulk, true);
+  assert.deepEqual([...source.bulk.suspected], ["2023-07-23"]);
+  assert.equal(source.days["2023-07-23"], 25); // dado bruto preservado
+
+  const summary = summarize(source, "2023");
+  assert.equal(summary.films, 2);
+  assert.equal(summary.topDay?.count, 1);
+  assert.equal(summary.topDay?.bulk, false);
+  assert.equal(summary.peak?.long, "agosto");
+  assert.deepEqual(summary.bulk, { days: 1, records: 25, first: { iso: "2023-07-23", count: 25 }, included: false });
   assert.equal(summary.rewatches, null);
+
+  const withBulk = summarize(source, "2023", { includeBulk: true });
+  assert.equal(withBulk.films, 27);
+  assert.equal(withBulk.topDay?.count, 25);
+  assert.equal(withBulk.topDay?.bulk, true);
+  assert.equal(withBulk.bulk.included, true);
+
+  const all = summarize(source, "all");
+  assert.equal(all.films, 27); // filmes unicos do catalogo nao mudam
 });
 
 test("export vazio gera erro claro", () => {

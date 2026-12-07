@@ -30,6 +30,7 @@ class MovieDetails:
     original_language: str = ""
     poster_path: str = ""
     vote_average: float | None = None
+    vote_count: int | None = None
 
 
 def _get(url: str, params: dict[str, Any]) -> dict[str, Any] | None:
@@ -86,6 +87,7 @@ def _parse_details(movie_id: int, detalhes: dict[str, Any]) -> MovieDetails:
         original_language=str(detalhes.get("original_language") or ""),
         poster_path=str(detalhes.get("poster_path") or ""),
         vote_average=float(vote_average) if isinstance(vote_average, int | float) and vote_count > 0 else None,
+        vote_count=int(vote_count) if isinstance(vote_count, int | float) else None,
     )
 
 

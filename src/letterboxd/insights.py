@@ -14,6 +14,7 @@ from typing import Any
 import pandas as pd
 import pycountry
 
+from .bayes import BAYES_M, bayesian_average, mean_or_none
 from .cache import cache_miss
 from .models import CacheEntry, CacheKey, split_list
 
@@ -22,6 +23,8 @@ TOP_PEOPLE = 15
 TOP_LANGUAGES = 12
 TOP_COUNTRIES = 15
 TOP_DIFF = 8
+# Na comparacao com a TMDB, filmes com menos votos que isso tem media publica instavel.
+MIN_TMDB_VOTES = 50
 
 GENRES_PT = {
     "Action": "Ação",
@@ -141,7 +144,27 @@ def _collect_films(
     return films
 
 
-def _ranked_people(films: Iterable[FilmInfo], field_name: str, limit: int) -> list[dict[str, Any]]:
+def _round(value: float | None) -> float | None:
+    return round(value, 2) if value is not None else None
+
+
+def rating_fields(ratings: list[float], global_mean: float | None) -> dict[str, Any]:
+    """
+    Medias de um grupo: a simples (`avg_rating`, preservada) e a bayesiana
+    (`bayes_rating`, usada para ordenar e exibir), mais quantas notas entraram (`rated`).
+    Sem notas no grupo, as duas ficam None (a referencia nao vira nota do grupo).
+    """
+    mean = mean_or_none(ratings)
+    return {
+        "avg_rating": _round(mean),
+        "bayes_rating": _round(bayesian_average(mean, len(ratings), global_mean)) if ratings else None,
+        "rated": len(ratings),
+    }
+
+
+def _ranked_people(
+    films: Iterable[FilmInfo], field_name: str, limit: int, global_mean: float | None = None
+) -> list[dict[str, Any]]:
     counts: Counter[str] = Counter()
     ratings: defaultdict[str, list[float]] = defaultdict(list)
     for film in films:
@@ -150,28 +173,19 @@ def _ranked_people(films: Iterable[FilmInfo], field_name: str, limit: int) -> li
             if film.rating is not None:
                 ratings[person].append(film.rating)
 
+    fields = {name: rating_fields(ratings.get(name, []), global_mean) for name in counts}
+
     def sort_key(item: tuple[str, int]) -> tuple[int, float, str]:
+        # mais vistos primeiro; no empate, a media bayesiana (sem notas = fim da fila)
         name, count = item
-        rated = ratings.get(name, [])
-        avg = sum(rated) / len(rated) if rated else 0.0
-        return -count, -avg, name
+        bayes = fields[name]["bayes_rating"]
+        return -count, -(bayes if bayes is not None else -1.0), name
 
     ranked = sorted(counts.items(), key=sort_key)[:limit]
-    result = []
-    for name, count in ranked:
-        rated = ratings.get(name, [])
-        result.append(
-            {
-                "name": name,
-                "count": count,
-                "avg_rating": round(sum(rated) / len(rated), 2) if rated else None,
-                "rated": len(rated),
-            }
-        )
-    return result
+    return [{"name": name, "count": count, **fields[name]} for name, count in ranked]
 
 
-def _genres(films: list[FilmInfo]) -> list[dict[str, Any]]:
+def _genres(films: list[FilmInfo], global_mean: float | None = None) -> list[dict[str, Any]]:
     counts: Counter[str] = Counter()
     ratings: defaultdict[str, list[float]] = defaultdict(list)
     for film in films:
@@ -185,7 +199,7 @@ def _genres(films: list[FilmInfo]) -> list[dict[str, Any]]:
             "name": name,
             "count": count,
             "share": round(count / len(films), 3) if films else 0.0,
-            "avg_rating": round(sum(ratings[name]) / len(ratings[name]), 2) if ratings.get(name) else None,
+            **rating_fields(ratings.get(name, []), global_mean),
         }
         for name, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     ]
@@ -208,7 +222,7 @@ def _countries(films: list[FilmInfo]) -> list[dict[str, Any]]:
     return [{"name": name, "count": count} for name, count in counts.most_common(TOP_COUNTRIES)]
 
 
-def _parse_runtime(value: str) -> int | None:
+def parse_runtime(value: str) -> int | None:
     try:
         runtime = int(float(value))
     except (TypeError, ValueError):
@@ -217,7 +231,7 @@ def _parse_runtime(value: str) -> int | None:
 
 
 def _runtime(films: list[FilmInfo]) -> dict[str, Any] | None:
-    timed = [(film, runtime) for film in films if (runtime := _parse_runtime(film.entry.runtime)) is not None]
+    timed = [(film, runtime) for film in films if (runtime := parse_runtime(film.entry.runtime)) is not None]
     if not timed:
         return None
     total = sum(runtime for _, runtime in timed)
@@ -252,11 +266,25 @@ class RatingComparison:
     diff: float
 
 
+def _parse_vote_count(value: str) -> int | None:
+    try:
+        count = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    return count if count >= 0 else None
+
+
 def _rating_vs_tmdb(films: list[FilmInfo]) -> dict[str, Any] | None:
     pairs: list[RatingComparison] = []
+    low_votes = 0
     for film in films:
         vote = _parse_vote(film.entry.vote_average)
         if film.rating is None or vote is None:
+            continue
+        votes = _parse_vote_count(film.entry.vote_count)
+        if votes is not None and votes < MIN_TMDB_VOTES:
+            # media publica com poucos votos e instavel; sem vote_count no cache, o filme entra
+            low_votes += 1
             continue
         tmdb_stars = round(vote / 2, 2)
         pairs.append(
@@ -272,7 +300,7 @@ def _rating_vs_tmdb(films: list[FilmInfo]) -> dict[str, Any] | None:
     if not pairs:
         return None
 
-    pairs.sort(key=lambda item: item.diff)
+    pairs.sort(key=lambda item: (item.diff, item.name))
     generous = [item for item in reversed(pairs) if item.diff > 0][:TOP_DIFF]
     harsh = [item for item in pairs if item.diff < 0][:TOP_DIFF]
     count = len(pairs)
@@ -281,6 +309,8 @@ def _rating_vs_tmdb(films: list[FilmInfo]) -> dict[str, Any] | None:
         "avg_diff": round(sum(item.diff for item in pairs) / count, 2),
         "your_avg": round(sum(item.rating for item in pairs) / count, 2),
         "tmdb_avg": round(sum(item.tmdb for item in pairs) / count, 2),
+        "min_votes": MIN_TMDB_VOTES,
+        "skipped_low_votes": low_votes,
         "more_generous": [asdict(item) for item in generous],
         "harsher": [asdict(item) for item in harsh],
     }
@@ -296,13 +326,20 @@ def build_tmdb_summary(
     films = _collect_films(watched_df, cache, ratings)
     if not films:
         return None
+    # referencia C da media bayesiana: todas as notas do usuario, nao so as dos filmes no cache
+    global_mean = mean_or_none(ratings.values())
 
     unique_total = len({normalize_key(n, y) for n, y in zip(watched_df["Name"], watched_df["Year"], strict=False)})
     return {
         "coverage": {"matched": len(films), "total": unique_total},
-        "genres": _genres(films),
-        "directors": _ranked_people(films, "directors", TOP_PEOPLE),
-        "actors": _ranked_people(films, "cast", TOP_PEOPLE),
+        "rating_reference": {
+            "global_mean": _round(global_mean),
+            "m": BAYES_M,
+            "rated": len(ratings),
+        },
+        "genres": _genres(films, global_mean),
+        "directors": _ranked_people(films, "directors", TOP_PEOPLE, global_mean),
+        "actors": _ranked_people(films, "cast", TOP_PEOPLE, global_mean),
         "languages": _languages(films),
         "countries": _countries(films),
         "runtime": _runtime(films),

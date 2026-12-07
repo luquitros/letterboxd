@@ -93,6 +93,7 @@ def test_buscar_detalhes_extrai_creditos_e_metadados(mock_get):
     assert detalhes.cast == ["Ator 6", "Ator 5", "Ator 4", "Ator 3", "Ator 2"]
     assert detalhes.runtime == 124
     assert detalhes.vote_average == 7.95
+    assert detalhes.vote_count == 4000
     assert mock_get.call_args_list[1].args[1]["append_to_response"] == "credits"
 
 

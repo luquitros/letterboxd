@@ -97,24 +97,49 @@ export function lineChart(points, opts) {
 }
 
 /**
- * Heatmap de um ano (colunas = semanas, linhas = dias da semana, domingo no topo).
- * @param {Record<string, number>} heatmap
- * @param {number} year
+ * Limites de uma escala por quantil: cada nivel cobre uma faixa da distribuicao dos
+ * dias, entao um pico isolado nao apaga os demais (como faria uma escala linear).
+ * Retorna os limites superiores dos niveis 1..levels-1, sem repeticoes.
+ * @param {number[]} values contagens (> 0)
+ * @param {number} [levels]
  */
-export function heatmapYear(heatmap, year) {
+export function quantileBreaks(values, levels = 4) {
+  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  if (!sorted.length) return [];
+  /** @type {number[]} */
+  const breaks = [];
+  for (let i = 1; i < levels; i++) {
+    const value = sorted[Math.min(sorted.length - 1, Math.ceil((i / levels) * sorted.length) - 1)];
+    if (!breaks.includes(value) && value < sorted[sorted.length - 1]) breaks.push(value);
+  }
+  return breaks;
+}
+
+/** Nivel (1..4) de uma contagem pelos limites do quantil. @param {number} count @param {number[]} breaks */
+export function quantileLevel(count, breaks) {
+  if (!count) return 0;
+  let level = 1;
+  for (const limit of breaks) if (count > limit) level += 1;
+  return Math.min(level, 4);
+}
+
+/**
+ * Heatmap de um ano (colunas = semanas, linhas = dias da semana, domingo no topo).
+ * Dias de importacao suspeita aparecem hachurados em laranja; ficam fora da escala
+ * (e da contagem) quando `includeBulk` e falso.
+ * @param {Record<string, number>} heatmap dados brutos (todos os dias)
+ * @param {number} year
+ * @param {{ bulk?: Set<string>, includeBulk?: boolean }} [opts]
+ */
+export function heatmapYear(heatmap, year, opts = {}) {
+  const bulk = opts.bulk || new Set();
+  const include = Boolean(opts.includeBulk);
   const first = new Date(year, 0, 1);
   const last = new Date(year, 11, 31);
   const counts = Object.entries(heatmap).filter(([iso]) => iso.startsWith(`${year}-`));
-  const max = counts.reduce((m, [, c]) => Math.max(m, c), 0);
-  /** @param {number} count */
-  const level = (count) => {
-    if (!count || !max) return 0;
-    const ratio = count / max;
-    if (ratio > 0.75) return 4;
-    if (ratio > 0.5) return 3;
-    if (ratio > 0.25) return 2;
-    return 1;
-  };
+  // a escala vem so dos dias normais: o pico de uma importacao nao achata o resto
+  const breaks = quantileBreaks(counts.filter(([iso]) => !bulk.has(iso)).map(([, c]) => c));
+  const hasBulk = counts.some(([iso]) => bulk.has(iso));
 
   /** @type {unknown[]} */
   const cells = [];
@@ -122,13 +147,21 @@ export function heatmapYear(heatmap, year) {
   for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
     const iso = toIsoDate(d);
     const count = heatmap[iso] || 0;
+    if (bulk.has(iso)) {
+      const state = include ? "incluída nas estatísticas" : "fora das estatísticas";
+      const title = `${fmtDate(iso)}: ${fmtNum(count)} registros · importação suspeita (${state})`;
+      cells.push(html`<span class="heat is-bulk" data-level="${include ? 4 : 0}" data-bulk="true" title="${title}"></span>`);
+      continue;
+    }
     const title = count ? `${fmtDate(iso)}: ${fmtNum(count)} ${count === 1 ? "filme" : "filmes"}` : fmtDate(iso);
-    cells.push(html`<span class="heat" data-level="${level(count)}" title="${title}"></span>`);
+    cells.push(html`<span class="heat" data-level="${quantileLevel(count, breaks)}" title="${title}"></span>`);
   }
 
-  return html`<div class="heatmap" role="img" aria-label="Dias com filmes em ${year}">${cells}</div>
+  const label = hasBulk ? `Dias com filmes em ${year}, com dias de importação suspeita destacados` : `Dias com filmes em ${year}`;
+  return html`<div class="heatmap" role="img" aria-label="${label}">${cells}</div>
     <div class="heat-legend" aria-hidden="true">menos
       ${[0, 1, 2, 3, 4].map((l) => html`<span class="heat" data-level="${l}"></span>`)} mais
+      ${hasBulk ? html`<span class="heat-legend-gap"></span><span class="heat is-bulk"></span> importação suspeita` : ""}
     </div>`;
 }
 
