@@ -261,3 +261,21 @@ def test_render_svg_devolve_viewbox_e_camadas():
     view, layers = render_svg(build_country_entries({"Brazil": 1}))
     assert len(view.split()) == 4
     assert layers.startswith('<g class="land">') and layers.endswith("</g>")
+
+
+def test_svg_do_mapa_tem_title_desc_e_tabela():
+    from letterboxd.mapa import build_country_entries, render_page
+
+    page = render_page(build_country_entries({"Brazil": ["A", "B"], "Japan": ["C"]}))
+    assert 'aria-labelledby="map-title"' in page and 'aria-describedby="map-desc"' in page
+    assert '<title id="map-title">' in page
+    assert "<desc id=\"map-desc\">2 países com filmes. Mais filmes: Brazil (2 filmes)" in page
+    assert '<th scope="row">Brazil</th><td>2</td>' in page
+    assert '<meta http-equiv="Content-Security-Policy"' in page
+
+
+def test_descricao_do_mapa_escapa_nomes():
+    from letterboxd.mapa import build_country_entries, render_page
+
+    page = render_page(build_country_entries({"Brazil": ["<b>x</b>"]}))
+    assert "<b>x</b>" not in page

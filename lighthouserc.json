@@ -1,0 +1,39 @@
+{
+  "ci": {
+    "collect": {
+      "staticDistDir": "build/lighthouse-site",
+      "url": [
+        "http://localhost/index.html",
+        "http://localhost/dashboard.html",
+        "http://localhost/wrapped_generator.html",
+        "http://localhost/mapa_cinema.html"
+      ],
+      "numberOfRuns": 3,
+      "settings": {
+        "chromeFlags": "--headless=new --no-sandbox",
+        "onlyCategories": ["performance", "accessibility", "best-practices", "seo"]
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:performance": ["error", { "minScore": 0.9 }],
+        "categories:accessibility": ["error", { "minScore": 0.95 }],
+        "categories:best-practices": ["error", { "minScore": 0.95 }],
+        "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
+        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
+        "total-blocking-time": ["error", { "maxNumericValue": 300 }],
+        "errors-in-console": ["error", { "maxLength": 0 }],
+        "resource-summary:third-party:count": ["error", { "maxNumericValue": 0 }],
+        "resource-summary:document:size": ["error", { "maxNumericValue": 160000 }],
+        "resource-summary:script:size": ["error", { "maxNumericValue": 140000 }],
+        "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 45000 }],
+        "resource-summary:font:size": ["error", { "maxNumericValue": 120000 }],
+        "resource-summary:total:size": ["error", { "maxNumericValue": 450000 }]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": ".lighthouseci/reports"
+    }
+  }
+}

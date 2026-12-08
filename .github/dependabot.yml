@@ -1,0 +1,29 @@
+# Atualizacoes automaticas de dependencias (PRs semanais, agrupados para nao virar ruido).
+# As actions estao fixadas por SHA com a tag no comentario (`@<sha> # v4`): o Dependabot
+# atualiza os dois juntos.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+
+  # so ferramentas de teste do front-end (playwright, axe-core); o site nao tem dependencias npm
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      testes-front-end:
+        patterns: ["*"]

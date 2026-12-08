@@ -20,6 +20,7 @@ from typing import Any
 
 import pycountry
 
+from .csp import map_policy, with_csp
 from .worldgeo import ANTARCTICA, load_world
 
 logger = logging.getLogger(__name__)
@@ -272,6 +273,16 @@ def _json_for_script(payload: object) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+def map_description(entries: Sequence[CountryEntry]) -> str:
+    """Resumo em texto do mapa (o <desc> do SVG): quantos paises e quais lideram."""
+    if not entries:
+        return "Nenhum país com filmes."
+    top = sorted(entries, key=lambda e: -e.count)[:3]
+    leaders = ", ".join(f"{e.name} ({_plural(e.count)})" for e in top)
+    noun = "país" if len(entries) == 1 else "países"
+    return f"{len(entries)} {noun} com filmes. Mais filmes: {leaders}. A tabela abaixo do mapa lista todos."
+
+
 def render_page(entries: Sequence[CountryEntry]) -> str:
     """A pagina inteira: HTML, CSS e JS inline, para a unica requisicao ser a do proprio arquivo."""
     view, layers = render_svg(entries)
@@ -280,7 +291,7 @@ def render_page(entries: Sequence[CountryEntry]) -> str:
     payload = {
         e.iso: {"n": e.name, "c": e.count, "t": list(e.titles), **({"x": e.extra} if e.extra else {})} for e in shown
     }
-    listing = "".join(f"<li>{escape(e.name)}: {_plural(e.count)}</li>" for e in shown)
+    listing = "".join(f'<tr><th scope="row">{escape(e.name)}</th><td>{e.count}</td></tr>' for e in shown)
     parts = {
         "STYLE": (TEMPLATE_DIR / "mapa.css").read_text(encoding="utf-8").strip(),
         "SCRIPT": (TEMPLATE_DIR / "mapa.js").read_text(encoding="utf-8").strip(),
@@ -289,10 +300,12 @@ def render_page(entries: Sequence[CountryEntry]) -> str:
         "LEGEND": render_legend(entries),
         "DATA": _json_for_script(payload),
         "LIST": listing,
+        "DESC": escape(map_description(shown)),
     }
     template = (TEMPLATE_DIR / "mapa.html").read_text(encoding="utf-8")
     # uma passada so: um titulo de filme com "{{...}}" nao pode virar placeholder
-    return _PLACEHOLDER.sub(lambda m: parts[m.group(1)], template)
+    page = _PLACEHOLDER.sub(lambda m: parts[m.group(1)], template)
+    return with_csp(page, map_policy(page))
 
 
 def gerar_mapa(dados: Mapping[str, int | Sequence[str]] | Any, output_path: str = "mapa_filmes.html") -> None:

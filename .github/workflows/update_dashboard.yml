@@ -10,13 +10,15 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
-permissions:
-  contents: read
+# nada por padrao: cada job pede so o que usa
+permissions: {}
 
 jobs:
   secret-scan:
     name: secret scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: checkout
@@ -32,6 +34,8 @@ jobs:
     name: lint e testes
     runs-on: ubuntu-latest
     needs: secret-scan
+    permissions:
+      contents: read
 
     steps:
       - name: checkout
@@ -56,6 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: testes
     permissions:
+      # unico job com escrita: commita docs/ quando os dados mudam
       contents: write
 
     steps:

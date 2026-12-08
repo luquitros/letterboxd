@@ -6,6 +6,7 @@
 <title>Dashboard &middot; luquitros no cinema</title>
 <meta name="description" content="Estatísticas pessoais do Letterboxd: ritmo, gêneros, diretores, notas e mapa de produção.">
 {{OG_TAGS}}
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="static/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="static/css/tokens.css">
@@ -25,10 +26,10 @@
   </div>
 </header>
 
-<main class="container page" id="main">
+<main class="container page awaits-js" id="main">
   <p class="notice" id="fileWarning" hidden>Abra esta página por um servidor (<code>letterboxd-build-site --open</code>) ou pelo site publicado. Direto do disco, o navegador bloqueia os scripts.</p>
 
-  <section class="hero reveal" aria-labelledby="heroTitle">
+  <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
       <p class="eyebrow" id="heroEyebrow">programa pessoal</p>
       <h1 class="display" id="heroTitle"><span id="heroTotal">&mdash;</span> filmes.</h1>

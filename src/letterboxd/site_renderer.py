@@ -1,10 +1,13 @@
 import html
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
 
+from .budget import module_graph
 from .config import CONFIG, AppConfig
+from .csp import site_policy, with_csp
 from .og import OG_HEIGHT, OG_WIDTH, render_og_image
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -16,6 +19,28 @@ STATS_PLACEHOLDER = "{{EMBEDDED_STATS}}"
 OG_PLACEHOLDER = "{{OG_TAGS}}"
 OG_IMAGE_NAME = "og.png"
 SITE_NAME = "luquitros \u00b7 cinema"
+_MODULE_ENTRY = re.compile(r'<script type="module" src="static/([^"]+)"></script>')
+
+
+def module_preloads(page: str, static_dir: Path = STATIC_DIR) -> str:
+    """Declara no <head> os modulos que a entrada importa (rel=modulepreload).
+
+    Sem isso o navegador so descobre lib/*.js depois de baixar e analisar a entrada: uma ida e
+    volta a mais antes do primeiro render feito por JS (LCP do dashboard).
+    """
+    match = _MODULE_ENTRY.search(page)
+    if not match or "</head>" not in page:
+        return page
+    entry = (static_dir / match.group(1)).resolve()
+    if not entry.is_file():
+        return page
+    root = static_dir.resolve()
+    links = "".join(
+        f'<link rel="modulepreload" href="static/{module.relative_to(root).as_posix()}">\n'
+        for module in module_graph(static_dir, entry)
+        if module != entry
+    )
+    return page.replace("</head>", links + "</head>", 1)
 
 
 def load_stats_payload(config: AppConfig = CONFIG) -> str:
@@ -40,10 +65,18 @@ def embed_json(payload: str) -> str:
     """
     Prepara o JSON para ir dentro de <script type="application/json">.
 
-    Escapa `</` (ex.: um titulo com "</script>") e os separadores U+2028/U+2029;
-    o resultado continua sendo JSON valido.
+    Escapa todo `<`, `>` e `&` como \\u003c/\\u003e/\\u0026: nao basta `</`, porque `<!--` e
+    `<script` tambem mudam o estado do parser de HTML dentro de um <script>. Escapa tambem os
+    separadores U+2028/U+2029. O resultado continua sendo JSON valido e com o mesmo conteudo
+    (esses caracteres so aparecem dentro de strings).
     """
-    return payload.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return (
+        payload.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
 
 
 def _year_hours(stats: dict[str, Any], year: str) -> int | None:
@@ -143,6 +176,9 @@ def render_docs_pages(stats_payload: str | None = None, *, config: AppConfig = C
             page = page.replace(STATS_PLACEHOLDER, payload)
         if OG_PLACEHOLDER in page:
             page = page.replace(OG_PLACEHOLDER, og_tags(stats, page_name, config.site_url))
+        page = module_preloads(page)
+        # a CSP vai por ultimo: os hashes cobrem os scripts inline exatamente como ficaram
+        page = with_csp(page, site_policy(page))
         output_path.write_text(page, encoding="utf-8")
 
     write_og_image(config.docs_dir)

@@ -94,7 +94,11 @@ function showCurrent(direction) {
       el.setAttribute("data-enter", direction);
     }
   });
+  // os pontos sao redesenhados: se o foco estava neles (teclado), volta para o ponto do slide atual
+  const dotsEl = $("dots");
+  const hadFocus = dotsEl.contains(document.activeElement);
   mount("dots", renderDots(state.slides, state.current));
+  if (hadFocus) /** @type {HTMLElement | null} */ (dotsEl.querySelector('[aria-selected="true"]'))?.focus();
   prevButton.disabled = state.current === 0;
   nextButton.disabled = state.current === state.slides.length - 1;
   const slide = state.slides[state.current];

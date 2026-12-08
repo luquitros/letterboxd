@@ -5,6 +5,7 @@
 
 import { MIN_TMDB_VOTES, uniqueFilms } from "./filters.js";
 import { fmtDate, fmtNum, fmtStars, MONTHS } from "./format.js";
+import { dataTable, uid } from "./charts.js";
 import { html } from "./html.js";
 import { dayNumber } from "./timeline.js";
 
@@ -12,6 +13,9 @@ import { dayNumber } from "./timeline.js";
 
 export const RATING_BINS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const RATING_LABELS = ["½", "1", "1½", "2", "2½", "3", "3½", "4", "4½", "5"];
+
+/** Diferenca com sinal e uma casa: "+1,5", "−0,5", "0". @param {number} value */
+const signed = (value) => (value > 0 ? `+${fmtNum(value, 1)}` : value < 0 ? `−${fmtNum(-value, 1)}` : "0");
 
 /** @param {number} value @param {number} min @param {number} max */
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -54,8 +58,22 @@ export function scatterChart(points, { width }) {
   const y = (/** @type {number} */ v) => height - m.bottom - (v / max) * (height - m.top - m.bottom);
   const ticks = [1, 2, 3, 4, 5];
   const label = `Dispersão entre a sua nota e a nota da TMDB em ${points.length} filmes`;
+  const above = points.filter((f) => (f.rating ?? 0) > (f.tmdb ?? 0)).length;
+  const below = points.filter((f) => (f.rating ?? 0) < (f.tmdb ?? 0)).length;
+  const summary = `Em ${above} filmes a sua nota é maior que a da TMDB, em ${below} é menor e em ${points.length - above - below} é igual.`;
+  const titleId = uid("plot-title");
+  const descId = uid("plot-desc");
+  const table = dataTable(
+    label,
+    ["Filme", "Sua nota", "TMDB", "Diferença"],
+    [...points]
+      .sort((a, b) => (b.rating ?? 0) - (b.tmdb ?? 0) - ((a.rating ?? 0) - (a.tmdb ?? 0)))
+      .map((f) => [`${f.name}${f.year ? ` (${f.year})` : ""}`, fmtStars(f.rating ?? 0), fmtStars(f.tmdb ?? 0), signed((f.rating ?? 0) - (f.tmdb ?? 0))]),
+  );
 
-  return html`<svg class="plot" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${label}">
+  return html`<svg class="plot" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-labelledby="${titleId}" aria-describedby="${descId}">
+    <title id="${titleId}">${label}</title>
+    <desc id="${descId}">${summary}</desc>
     ${ticks.map(
       (t) => html`<line class="plot-grid" x1="${x(0)}" x2="${x(max)}" y1="${y(t)}" y2="${y(t)}"></line>
         <line class="plot-grid" x1="${x(t)}" x2="${x(t)}" y1="${y(0)}" y2="${y(max)}"></line>
@@ -76,7 +94,8 @@ export function scatterChart(points, { width }) {
       const tone = diff > 0 ? "is-up" : diff < 0 ? "is-down" : "is-even";
       return html`<circle class="plot-dot ${tone}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.4"><title>${f.name}${f.year ? ` (${f.year})` : ""}: você ${fmtStars(f.rating ?? 0)} · TMDB ${fmtStars(f.tmdb ?? 0)}</title></circle>`;
     })}
-  </svg>`;
+  </svg>
+  ${table}`;
 }
 
 /** Ano (com fracao) de um dia ISO, para a diagonal. @param {number} year */
@@ -122,7 +141,29 @@ export function releaseChart(films, { width }) {
 
   const clip = "release-clip";
   const label = `Ano de lançamento de ${points.length} visualizações em função da data em que foram assistidas`;
-  return html`<svg class="plot" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${label}">
+  // a tabela resume por ano assistido (uma linha por visualizacao seria longa demais para ler)
+  /** @type {Map<number, number[]>} */
+  const byWatch = new Map();
+  for (const { f, release } of points) {
+    const list = byWatch.get(Number(f.wy)) ?? [];
+    list.push(release);
+    byWatch.set(Number(f.wy), list);
+  }
+  const rows = [...byWatch.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([watch, years]) => {
+      const sorted = [...years].sort((a, b) => a - b);
+      const median = sorted[Math.floor((sorted.length - 1) / 2)];
+      return [String(watch), String(years.length), String(median), String(sorted[0]), String(watch - median)];
+    });
+  const oldest = Math.min(...releases);
+  const summary = `Lançamentos de ${oldest} a ${Math.max(...releases)}, assistidos entre ${minWatch} e ${maxWatch}. A tabela traz a mediana por ano assistido.`;
+  const titleId = uid("plot-title");
+  const descId = uid("plot-desc");
+  const table = dataTable(label, ["Ano assistido", "Visualizações", "Lançamento mediano", "Mais antigo", "Idade mediana (anos)"], rows);
+  return html`<svg class="plot" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-labelledby="${titleId}" aria-describedby="${descId}">
+    <title id="${titleId}">${label}</title>
+    <desc id="${descId}">${summary}</desc>
     <defs><clipPath id="${clip}"><rect x="${m.left}" y="${m.top}" width="${width - m.left - m.right}" height="${height - m.top - m.bottom}"></rect></clipPath></defs>
     ${yTicks.map(
       (v) => html`<line class="plot-grid" x1="${m.left}" x2="${width - m.right}" y1="${y(v)}" y2="${y(v)}"></line>
@@ -141,7 +182,8 @@ export function releaseChart(films, { width }) {
       return html`<circle class="plot-dot ${tone}" cx="${x(day).toFixed(1)}" cy="${y(release).toFixed(1)}" r="2.6"><title>${f.name} (${release}) · assistido em ${fmtDate(f.iso)}${f.rewatch ? " · reassistido" : ""}</title></circle>`;
     })}
     </g>
-  </svg>`;
+  </svg>
+  ${table}`;
 }
 
 /**
@@ -203,10 +245,14 @@ export function dotPlot(groups, { width, selected, height: maxHeight = 190 }) {
       return html`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${layout.r}"><title>${f.name}${f.year ? ` (${f.year})` : ""}</title></circle>`;
     });
     const name = `Nota ${fmtNum(bin, bin % 1 ? 1 : 0)}: ${films.length === 1 ? "1 filme" : `${fmtNum(films.length)} filmes`}`;
-    return html`<button type="button" class="dot-bin${pressed ? " is-selected" : ""}" data-filter="rating" data-value="${bin}" aria-pressed="${String(pressed)}" aria-label="${name}${pressed ? ", filtro ativo" : ""}">
+    // o nome acessivel vem do texto escondido ("Nota 1,5: 3 filmes"); os rotulos visiveis (½, contagem)
+    // ficam fora da arvore de acessibilidade para nao repetir. Sem aria-label: assim o nome sempre
+    // contem o que esta escrito no botao (WCAG 2.5.3, "label in name").
+    return html`<button type="button" class="dot-bin${pressed ? " is-selected" : ""}" data-filter="rating" data-value="${bin}" aria-pressed="${String(pressed)}">
       <svg width="${binWidth}" height="${height}" viewBox="0 0 ${binWidth} ${height}" aria-hidden="true">${dots}</svg>
-      <span class="dot-label">${RATING_LABELS[index]}</span>
-      <span class="dot-count">${fmtNum(films.length)}</span>
+      <span class="dot-label" aria-hidden="true">${RATING_LABELS[index]}</span>
+      <span class="dot-count" aria-hidden="true">${fmtNum(films.length)}</span>
+      <span class="visually-hidden">${name}</span>
     </button>`;
   });
   return html`<div class="dot-plot${selected !== null ? " has-selection" : ""}" style="--bin-w:${binWidth}px" role="group" aria-label="Notas dos filmes, um ponto por filme">${columns}</div>`;

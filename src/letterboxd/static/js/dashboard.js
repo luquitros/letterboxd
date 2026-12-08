@@ -1,7 +1,7 @@
 // @ts-check
 // Dashboard: monta cada painel a partir do stats.json.
 
-import { barList, checkIcon, columns, heatmapYear, lineChart, logo, pills, warnIcon } from "./lib/charts.js";
+import { barList, checkIcon, columns, heatmapKeydown, heatmapYear, lineChart, logo, pills, warnIcon } from "./lib/charts.js";
 import {
   MONTHS,
   MONTHS_LONG,
@@ -294,7 +294,7 @@ function renderTime(s, v) {
     "timeline",
     lineChart(
       series.map((p) => ({ label: monthLabel(p.key), value: p.value, title: `${monthLabel(p.key)}: ${plural(p.value, "filme", "filmes")}` })),
-      { label: "Filmes por mês ao longo do histórico", height: 170 },
+      { label: "Filmes por mês ao longo do histórico", height: 170, header: ["Mês", "Filmes"] },
     ),
   );
 
@@ -384,7 +384,7 @@ function renderHeatmap(s, v) {
   const selected = state.heatYear;
   const suspected = state.bulk?.suspected || new Set();
   mount("heatYears", pills(heatYears.map((y) => ({ value: y, label: y })), selected, "Ano do heatmap"));
-  mount("heatmap", heatmapYear(raw, Number(selected), { bulk: suspected, includeBulk: state.includeBulk }));
+  mount("heatmap", heatmapYear(raw, Number(selected), { bulk: suspected, includeBulk: state.includeBulk, interactive: Boolean(state.films) }));
 
   const days = Object.entries(v.heatmap).filter(([d]) => d.startsWith(selected));
   const films = days.reduce((sum, [, c]) => sum + c, 0);
@@ -573,6 +573,7 @@ function renderRatings(s) {
         }),
         {
           label: "Nota média por ano",
+          header: ["Ano", "Nota média"],
           min: 0,
           max: 5,
           area: false,
@@ -849,6 +850,9 @@ function bindEvents() {
       const iso = day.dataset.day ?? "";
       openDrill(fmtDate(iso), scopeFilms(null, true).filter((f) => f.iso === iso));
     }
+  });
+  document.getElementById("heatmap")?.addEventListener("keydown", (event) => {
+    heatmapKeydown(event);
   });
   document.getElementById("filterClear")?.addEventListener("click", () => {
     state.filters = emptyFilters();

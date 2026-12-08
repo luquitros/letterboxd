@@ -23,8 +23,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
+# nada por padrao: cada job pede so o que usa
+permissions: {}
 
 concurrency:
   group: pages
@@ -35,6 +35,10 @@ jobs:
     name: montar o site
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # configure-pages so le a configuracao do Pages (endereco publicado)
+      pages: read
 
     steps:
       - name: checkout

@@ -224,6 +224,28 @@ Testes do JavaScript (leitura do export e resumo do Wrapped), com Node 22+ e sem
 node --test "tests/js/*.test.mjs"
 ```
 
+## Seguranca
+
+- **CSP**: o GitHub Pages nao deixa definir cabecalhos, entao a politica vai num
+  `<meta http-equiv="Content-Security-Policy">` gerado por `src/letterboxd/csp.py` no build. Os
+  scripts e `<style>` inline entram por hash sha256 (sem `unsafe-inline` em `script-src`);
+  `default-src 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`; imagens so
+  do proprio site, de `image.tmdb.org` e `data:`/`blob:` (card do Wrapped). Limites do `<meta>`:
+  `frame-ancestors`, `report-uri` e `sandbox` sao ignorados, e `style-src-attr 'unsafe-inline'`
+  continua liberado porque varios graficos passam valores por `style="--var: ..."`.
+- **JSON embutido**: `embed_json` troca `<`, `>`, `&`, U+2028 e U+2029 por escapes `\uXXXX`, entao
+  nenhum titulo de filme fecha o `<script>` (ha um teste com `</script>` de proposito).
+- **Workflows**: `permissions: {}` no topo e permissao por job, so o necessario
+  (`contents: write` apenas no job que commita; `pages: write` + `id-token: write` apenas no deploy).
+- **Actions fixadas por SHA**: rode, com o `gh` autenticado,
+  `python scripts/pin_actions.py` para trocar cada `uses: dono/acao@vN` por
+  `uses: dono/acao@<sha de 40 caracteres> # vN`. `python scripts/pin_actions.py --check` lista o que
+  falta fixar (o CI ja roda esse passo, por enquanto sem bloquear). O Dependabot
+  (`.github/dependabot.yml`) atualiza os SHAs e os comentarios toda semana, junto com pip e npm.
+- **Dados pessoais**: `tests/test_public_data.py` falha se um CSV do export, `profile.csv` ou
+  `deleted/` for versionado, se aparecer um e-mail em arquivo versionado, ou se o `docs/stats.json`
+  publico tiver a lista de filmes.
+
 O projeto agora usa cobertura via `pytest-cov` no CI e ela tambem fica disponivel localmente depois de atualizar as dependencias. O CI tambem roda os testes do JavaScript e um scan de segredos com `gitleaks` antes dos testes.
 
 ## Testes
@@ -242,12 +264,72 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_og.py` (PNG do Open Graph e tags de compartilhamento)
 - `tests/js/wrapped.test.mjs` (Node: CSV, `.zip` do export e resumo do Wrapped)
 - `tests/js/slides.test.mjs` (Node: regras do arquetipo e montagem dos slides)
+- `tests/test_csp.py` (politica de seguranca de conteudo e hashes dos scripts inline)
+- `tests/test_public_data.py` (nenhum export pessoal versionado, `stats.json` publico sem historico individual)
+- `tests/test_budget.py` (orcamento de bytes por pagina e `modulepreload`)
+- `tests/test_pin_actions.py` (script que fixa as GitHub Actions por SHA)
+- `tests/e2e/` (navegador: Playwright + axe-core, ver abaixo)
 
 Para rodar tudo:
 
 ```powershell
 python -m pytest -v
 ```
+
+### Testes de navegador (Playwright + axe-core)
+
+Rodam as paginas de verdade num Chromium headless, contra um site gerado com dados sinteticos e
+deterministicos (`tests/e2e/fixture_site.py`: 140 filmes, reassistidos, um dia de importacao em
+massa, filmes sem TMDB e dois titulos hostis como `</script><img onerror=...>`). Nenhum dado
+pessoal entra nesses testes.
+
+```powershell
+npm ci                                  # playwright + axe-core (devDependencies)
+npx playwright install chromium         # so na primeira vez, fora do CI
+npm run test:e2e
+```
+
+O que e conferido, no desktop e em 390x844:
+
+- `pages.test.mjs`: nenhum erro ou aviso no console, nenhuma requisicao para fora do site
+  (a TMDB e interceptada e servida com um PNG local), zero violacoes do axe-core (WCAG 2.0/2.1
+  A e AA), CSP presente e sem `unsafe-inline` em `script-src`, titulo hostil sem executar,
+  posteres com `width`/`height`/`alt` e ordem de Tab com foco visivel.
+- `dashboard.test.mjs`: graficos com `<title>`/`<desc>` e tabela de dados, filtros por ano, nota e
+  dia da semana (URL, `aria-pressed`, chips, recarregar a pagina), heatmap navegavel por teclado,
+  dialogo do dia, sem rolagem horizontal em 360px.
+- `wrapped.test.mjs`: navegacao por setas, Home/End, botoes e pontos; ano, cor e nome; download
+  do PNG 1080x1920; upload do export (CSV) sem rede; export invalido; mapa dentro da CSP.
+
+O axe-core e injetado com `page.evaluate`, entao a CSP da pagina continua ligada durante o teste.
+Para reaproveitar um site ja gerado: `E2E_SITE_DIR=build/e2e-site npm run test:e2e`. Para gerar o
+site de teste sem rodar nada: `python -m tests.e2e.fixture_site build/e2e-site`.
+
+### Desempenho: Lighthouse CI e orcamento de bytes
+
+`lighthouserc.json` roda o Lighthouse (perfil movel, 3 execucoes por pagina) nas quatro paginas
+do site de teste e falha se: desempenho < 0,9, acessibilidade ou boas praticas < 0,95,
+LCP > 2,5 s, CLS > 0,1, TBT > 300 ms, qualquer erro no console, qualquer requisicao de terceiros,
+ou se o peso transferido passar dos tetos por tipo (documento, script, CSS, fonte e total).
+
+```powershell
+python -m tests.e2e.fixture_site build/lighthouse-site --no-posters
+npx --yes @lhci/cli@0.16.1 autorun      # precisa de um Chrome; use CHROME_PATH se preciso
+```
+
+Os relatorios ficam em `.lighthouseci/` (ignorado pelo git). No CI eles sao guardados como
+artefato do job `lighthouse`.
+
+O orcamento estatico (`src/letterboxd/budget.py`) soma HTML, CSS, fontes pre-carregadas e o
+grafo inteiro de modulos JS de cada pagina, sem navegador:
+
+```powershell
+letterboxd-budget docs                  # ou: python -m letterboxd.budget docs
+```
+
+Os tetos ficam em `BUDGETS` (cerca de 30% acima do medido); `tests/test_budget.py` falha se uma
+pagina do site de teste passar deles. O HTML do dashboard e do Wrapped cresce com o historico,
+porque o `stats.json` vai embutido: confira o comando acima depois de gerar o site real.
 
 ## Atualizacao automatica
 

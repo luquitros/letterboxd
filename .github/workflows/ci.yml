@@ -6,8 +6,8 @@ on:
       - main
   pull_request:
 
-permissions:
-  contents: read
+# nada por padrao: cada job pede so o que usa
+permissions: {}
 
 jobs:
   secret-scan:
@@ -37,6 +37,8 @@ jobs:
     name: lint e testes
     runs-on: ubuntu-latest
     needs: secret-scan
+    permissions:
+      contents: read
 
     steps:
       - name: checkout
@@ -69,3 +71,90 @@ jobs:
 
       - name: rodar testes do javascript
         run: node --test 'tests/js/*.test.mjs'
+
+      # vira bloqueante (tire o continue-on-error) depois de rodar `python scripts/pin_actions.py`
+      # uma vez com o gh logado: daqui em diante o Dependabot mantem os SHAs
+      - name: conferir actions fixadas por SHA
+        continue-on-error: true
+        run: python scripts/pin_actions.py --check
+
+  e2e:
+    name: navegador (playwright + axe)
+    runs-on: ubuntu-latest
+    needs: secret-scan
+    permissions:
+      contents: read
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: configurar python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: instalar o pacote
+        run: pip install -r requirements.txt -e .
+
+      - name: configurar node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: instalar playwright e axe-core
+        run: npm ci
+
+      - name: instalar o chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: gerar o site de teste e rodar os testes de navegador
+        run: npm run test:e2e
+
+  lighthouse:
+    name: lighthouse ci
+    runs-on: ubuntu-latest
+    needs: secret-scan
+    permissions:
+      contents: read
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: configurar python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: instalar o pacote
+        run: pip install -r requirements.txt -e .
+
+      - name: configurar node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # dados sinteticos e sem posteres: mede o site, nao a rede da TMDB
+      - name: gerar o site de teste
+        run: python -m tests.e2e.fixture_site build/lighthouse-site --no-posters
+
+      # relatorios ficam no runner (target filesystem): nada e enviado para servidor externo
+      - name: rodar o lighthouse ci (orcamentos em lighthouserc.json)
+        run: npx --yes @lhci/cli@0.16.1 autorun
+
+      - name: guardar os relatorios do lighthouse
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci/
+          include-hidden-files: true
+          retention-days: 14

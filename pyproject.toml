@@ -49,6 +49,7 @@ Changelog = "https://github.com/luquitros/letterboxd/blob/main/CHANGELOG.md"
 letterboxd = "letterboxd.main:main"
 letterboxd-build-data = "letterboxd.build_data:main"
 letterboxd-build-site = "letterboxd.build_site:main"
+letterboxd-budget = "letterboxd.budget:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -107,6 +108,8 @@ files = [
   "src/letterboxd/bayes.py",
   "src/letterboxd/filmlog.py",
   "src/letterboxd/og.py",
+  "src/letterboxd/csp.py",
+  "src/letterboxd/budget.py",
 ]
 
 [[tool.mypy.overrides]]

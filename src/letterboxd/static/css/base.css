@@ -162,6 +162,19 @@ code {
   letter-spacing: -0.02em;
 }
 
+/* o logo e montado por JS: o espaco fica reservado para o cabecalho nao
+   mudar de altura (e empurrar a pagina) quando ele aparece */
+#brandLogo {
+  display: flex;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+#brandLogo .logo {
+  display: block;
+}
+
 .nav {
   display: flex;
   flex-wrap: wrap;
@@ -283,6 +296,13 @@ code {
 .is-revealed .reveal {
   animation: rise 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
   animation-delay: var(--delay, 0ms);
+}
+
+/* paginas montadas por JS (dashboard): o que vem depois do topo so aparece
+   com o conteudo pronto. Sem isso, a primeira pintura (antes dos modulos)
+   mostra secoes vazias que depois sao empurradas para baixo (CLS). */
+body:not(.is-revealed) .awaits-js > :not(.hero) {
+  visibility: hidden;
 }
 
 @keyframes rise {

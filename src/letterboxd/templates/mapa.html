@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Mapa de produção</title>
+<meta name="description" content="Mapa dos países de produção dos filmes assistidos, com a contagem por país.">
 <style>
 {{STYLE}}
 </style>
@@ -12,7 +13,9 @@
 <body>
 <main class="map" id="map">
   <div class="stage" id="stage">
-    <svg id="world" viewBox="{{VIEW}}" data-view="{{VIEW}}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Mapa mundial de filmes por país de produção">
+    <svg id="world" viewBox="{{VIEW}}" data-view="{{VIEW}}" preserveAspectRatio="xMidYMid meet" role="group" aria-labelledby="map-title" aria-describedby="map-desc">
+      <title id="map-title">Mapa mundial de filmes por país de produção</title>
+      <desc id="map-desc">{{DESC}}</desc>
       {{LAYERS}}
     </svg>
     <div class="tools" role="group" aria-label="Zoom do mapa" hidden>
@@ -26,7 +29,11 @@
     {{LEGEND}}
     <p class="hint">Ctrl + rolagem ou pinça para aproximar</p>
   </footer>
-  <ul class="visually-hidden">{{LIST}}</ul>
+  <table class="visually-hidden">
+    <caption>Filmes por país de produção</caption>
+    <thead><tr><th scope="col">País</th><th scope="col">Filmes</th></tr></thead>
+    <tbody>{{LIST}}</tbody>
+  </table>
 </main>
 <script type="application/json" id="data">{{DATA}}</script>
 <script>

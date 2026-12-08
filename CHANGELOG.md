@@ -5,6 +5,16 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- Testes de navegador com Playwright e axe-core (`npm run test:e2e`, job `e2e` no CI) sobre um site gerado com dados sinteticos: console sem erros, nenhuma requisicao externa, zero violacoes WCAG 2.1 AA, fluxos do Wrapped, filtros e graficos do dashboard, navegacao por teclado.
+- Lighthouse CI (`lighthouserc.json`, job `lighthouse`) com limites de desempenho, acessibilidade, LCP, CLS, TBT, erros no console, terceiros e peso por tipo de recurso.
+- Orcamento de bytes por pagina (`letterboxd-budget`, `src/letterboxd/budget.py`) com teste no pytest.
+- Content Security Policy em `<meta>` gerada no build (`src/letterboxd/csp.py`), com hashes dos scripts inline.
+- Tabelas de dados ("Ver em tabela") para todos os graficos do dashboard e para o mapa; `<title>`/`<desc>` ligados por `aria-labelledby`/`aria-describedby` em cada SVG.
+- Heatmap navegavel por teclado (setas, Home/End, Enter); pontos do Wrapped seguem o padrao de abas com foco preservado; troca de slide anunciada.
+- `modulepreload` para o grafo de modulos de cada pagina e favicon local.
+- `.github/dependabot.yml` (Actions, pip e npm) e `scripts/pin_actions.py` para fixar as Actions por SHA.
+- `tests/test_public_data.py`: falha se export pessoal, e-mail ou historico individual for versionado.
+
 - Mapa de producao em SVG pre-renderizado em Python (`mapa.py` + `worldgeo.py`), com ids ISO por pais, tooltip por mouse, toque e teclado, zoom (botoes, Ctrl+rolagem, pinca) e arraste. `docs/mapa_cinema.html` caiu de 4,86 MB para cerca de 75 KB e nao faz mais nenhuma requisicao externa. A geometria (Natural Earth 1:110m, dominio publico) esta pre-projetada em `src/letterboxd/geo/world_110m.json`.
 - Paises pequenos demais para o contorno em 110m (Hong Kong, Singapura, Malta, Monaco...) aparecem como marcadores no mapa; antes ficavam de fora.
 - Fontes Inter, Space Grotesk e IBM Plex Mono (WOFF2, licenca OFL) hospedadas em `static/fonts/`, com `preload` das duas principais.
@@ -15,6 +25,10 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Workflow `pages.yml` que publica `docs/` no GitHub Pages via Actions, inclusive depois da atualizacao semanal.
 
 ### Changed
+- `embed_json` escapa tambem `>`, `&`, U+2028 e U+2029, alem de `<`.
+- Workflows com `permissions: {}` no topo e permissao minima por job.
+- Dashboard no celular (Lighthouse, perfil movel): CLS de 0,88 para 0,035 e LCP de 2,6 s para 1,4 s. O logo do cabecalho tem espaco reservado, o topo nao espera mais a animacao de entrada e as secoes montadas por JS so aparecem prontas.
+- `favicon.svg` local: acabou o 404 de `/favicon.ico` que aparecia como erro no console.
 - Cor do mapa em escala logaritmica (a linear deixava quase todos os paises com a mesma cor escura perto dos EUA); a legenda mostra a escala.
 - O quadro do mapa no dashboard acompanha a proporcao do mapa e, no celular, reserva um cartao com os filmes do pais tocado.
 - Grade de posteres usa `minmax(min(140px, 44%), 1fr)`: em telas de 320 a 360px passa a ter duas colunas em vez de uma.
