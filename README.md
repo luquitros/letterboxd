@@ -132,6 +132,20 @@ Defina `LETTERBOXD_SITE_URL` (ex.: `https://usuario.github.io/letterboxd`) para 
 esperam. Sem ela as tags usam caminho relativo. No GitHub Pages o workflow ja passa o
 endereco publicado sozinho.
 
+## Mapa e geometria
+
+`docs/mapa_cinema.html` e um arquivo so, com HTML, CSS, JS e o SVG inline (cerca de 75 KB, 30 KB com gzip), e roda no GitHub Pages sem backend nem requisicao externa. Cada pais e um `<path id="BRA">` com o codigo ISO-3166 alpha-3; so os paises com filmes sao interativos (mouse, toque e teclado). Paises sem poligono em 110m (Hong Kong, Singapura, Malta...) aparecem como marcadores.
+
+A geometria vem do [Natural Earth](https://www.naturalearthdata.com/) (dominio publico), projetada em Natural Earth e simplificada. Ela ja esta no repositorio; so e preciso regenerar se quiser outra escala:
+
+```powershell
+curl -O https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_countries.geojson
+curl -O https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson
+python -m letterboxd.worldgeo ne_110m_admin_0_countries.geojson ne_50m_admin_0_countries.geojson
+```
+
+As fontes (Inter, Space Grotesk e IBM Plex Mono, WOFF2) tambem ficam no repositorio, em `src/letterboxd/static/fonts/`, com as licencas OFL: as paginas nao chamam o Google Fonts.
+
 ## Estrutura Python
 
 A logica principal agora vive no pacote `letterboxd` dentro de `src/letterboxd/`.
@@ -144,6 +158,8 @@ Arquitetura atual:
 - `letterboxd.insights` deriva generos, diretores, elenco, idiomas, duracao e comparacao com a TMDB a partir do cache
 - `letterboxd.models` concentra domain dataclasses como filmes e entradas de cache
 - `letterboxd.site_renderer` cuida apenas da renderizacao das paginas em `docs/` e das tags Open Graph
+- `letterboxd.mapa` gera o mapa de producao: uma pagina HTML autonoma com o SVG montado em Python (sem biblioteca de graficos no navegador)
+- `letterboxd.worldgeo` converte o Natural Earth (GeoJSON) na geometria pre-projetada de `geo/world_110m.json`; so e usado para regenerar esse arquivo
 - `letterboxd.og` desenha a imagem de compartilhamento (PNG 1200x630) so com a biblioteca padrao
 - `letterboxd.filmlog` monta o registro por visualizacao que alimenta filtros, graficos e slides
 - `letterboxd.build_data` expoe um comando dedicado para atualizar so os artefatos de dados
@@ -217,7 +233,8 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_cache.py`
 - `tests/test_cli.py`
 - `tests/test_config.py`
-- `tests/test_mapa.py`
+- `tests/test_mapa.py` (SVG, ids ISO, escape dos titulos, pagina sem requisicoes externas)
+- `tests/test_worldgeo.py` (projecao, caminhos SVG e a geometria empacotada)
 - `tests/test_pipeline.py`
 - `tests/test_site_renderer.py`
 - `tests/test_stats.py`

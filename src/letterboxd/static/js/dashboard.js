@@ -33,11 +33,15 @@ import {
   toggleFilter,
   uniqueFilms,
 } from "./lib/filters.js";
+import { posterAt, posterSrcset } from "./lib/poster.js";
 import { dotPlot, ratingGroups, releaseChart, scatterChart, scatterData } from "./lib/plots.js";
 import { loadStats, rewatchesOn, statsBulk, timelineView, viewFromHeatmap, yearEdges } from "./lib/stats.js";
 import { rhythm } from "./lib/timeline.js";
 
 /** @typedef {import("./lib/stats.js").Stats} Stats */
+
+/** Largura que um poster ocupa na grade (components.css, .posters), medida de 320 a 1360px de tela. */
+const POSTER_SIZES = "(max-width: 520px) 40vw, (max-width: 700px) 200px, 160px";
 /** @typedef {ReturnType<typeof viewFromHeatmap>} View */
 /** @typedef {import("./lib/filters.js").Film} Film */
 /** @typedef {import("./lib/filters.js").FilterKey} FilterKey */
@@ -587,7 +591,7 @@ function renderRatings(s) {
   if (vs) {
     /** @param {import("./lib/stats.js").Comparison} f */
     const item = (f) =>
-      html`<li class="vs-item">${f.poster ? html`<img class="thumb" src="${f.poster}" alt="" loading="lazy">` : html`<span class="thumb"></span>`}
+      html`<li class="vs-item">${f.poster ? html`<img class="thumb" src="${posterAt(f.poster, 92)}" srcset="${posterSrcset(f.poster, [92, 154])}" sizes="36px" width="36" height="54" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : html`<span class="thumb"></span>`}
         <div>${f.name}<small>${f.year} · você ${fmtStars(f.rating)} · tmdb ${fmtStars(f.tmdb)}</small></div>
         <span class="vs-diff ${f.diff > 0 ? "is-up" : "is-down"}">${fmtSigned(f.diff)}</span></li>`;
     const tone =
@@ -620,7 +624,7 @@ function renderRatings(s) {
       items.length
         ? html`<ul class="posters">${items.map(
             (f) => html`<li><figure class="poster">
-              <div class="poster-frame"><span class="poster-fallback">${f.name}</span>${f.poster ? html`<img src="${f.poster}" alt="Pôster de ${f.name}" loading="lazy">` : ""}</div>
+              <div class="poster-frame"><span class="poster-fallback">${f.name}</span>${f.poster ? html`<img src="${f.poster}" srcset="${posterSrcset(f.poster)}" sizes="${POSTER_SIZES}" width="185" height="278" alt="Pôster de ${f.name}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</div>
               <figcaption>${f.name}<span>${f.year}</span></figcaption>
             </figure></li>`,
           )}</ul>`

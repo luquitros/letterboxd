@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Mapa de produção</title>
+<style>
+{{STYLE}}
+</style>
+</head>
+<body>
+<main class="map" id="map">
+  <div class="stage" id="stage">
+    <svg id="world" viewBox="{{VIEW}}" data-view="{{VIEW}}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Mapa mundial de filmes por país de produção">
+      {{LAYERS}}
+    </svg>
+    <div class="tools" role="group" aria-label="Zoom do mapa" hidden>
+      <button type="button" data-zoom="in" aria-label="Aproximar">+</button>
+      <button type="button" data-zoom="out" aria-label="Afastar">−</button>
+      <button type="button" data-zoom="reset" aria-label="Voltar ao mapa inteiro">⟲</button>
+    </div>
+  </div>
+  <div class="tip" id="tip" role="status" hidden></div>
+  <footer class="legend">
+    {{LEGEND}}
+    <p class="hint">Ctrl + rolagem ou pinça para aproximar</p>
+  </footer>
+  <ul class="visually-hidden">{{LIST}}</ul>
+</main>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+{{SCRIPT}}
+</script>
+</body>
+</html>
