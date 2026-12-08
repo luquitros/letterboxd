@@ -1,5 +1,6 @@
 import argparse
 import logging
+import os
 import socket
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from . import pipeline
 from .config import CONFIG, AppConfig
 from .models import CacheEntry
 from .pipeline import ExecutionSummary, PipelineOptions
+from .privacy import install_log_redaction
 from .site_renderer import render_docs_pages
 from .tmdb import buscar_detalhes
 
@@ -47,8 +49,10 @@ def build_options(args: argparse.Namespace) -> PipelineOptions:
 
 
 
-def configure_logging() -> None:
+def configure_logging(config: AppConfig = CONFIG) -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    # chaves e tokens nunca chegam ao terminal nem ao log do Actions
+    install_log_redaction([config.tmdb_api_key, os.getenv("TMDB_API_KEY", "")])
 
 
 
@@ -102,9 +106,9 @@ def open_dashboard(*, config: AppConfig = CONFIG) -> None:
 
 
 
-def render_site(*, config: AppConfig = CONFIG) -> None:
-    logger.info("\nRenderizando paginas do site...")
-    render_docs_pages(config=config)
+def render_site(*, config: AppConfig = CONFIG, public: bool = False) -> None:
+    logger.info("\nRenderizando paginas do site%s...", " (versao publica, sem historico individual)" if public else "")
+    render_docs_pages(config=config, public=public)
 
 
 

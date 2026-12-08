@@ -91,6 +91,13 @@ jobs:
         if: steps.watched_csv.outputs.exists == 'true'
         run: letterboxd --stats-only --no-open
 
+      # o repositorio e publico: o que e commitado em docs/ ja vai na versao publica
+      - name: versao publica e conferencia de privacidade
+        if: steps.watched_csv.outputs.exists == 'true'
+        run: |
+          letterboxd-build-site --public
+          letterboxd-verify-public docs
+
       - name: commit e push se houve mudanca
         if: steps.watched_csv.outputs.exists == 'true'
         run: |

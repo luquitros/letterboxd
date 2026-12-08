@@ -9,6 +9,7 @@ from .budget import module_graph
 from .config import CONFIG, AppConfig
 from .csp import site_policy, with_csp
 from .og import OG_HEIGHT, OG_WIDTH, render_og_image
+from .privacy import public_stats_payload
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = PACKAGE_DIR / "templates"
@@ -162,8 +163,19 @@ def copy_static_assets(docs_dir: Path, static_dir: Path | None = None) -> Path:
     return target
 
 
-def render_docs_pages(stats_payload: str | None = None, *, config: AppConfig = CONFIG) -> None:
+def render_docs_pages(stats_payload: str | None = None, *, config: AppConfig = CONFIG, public: bool = False) -> None:
+    """Renderiza as paginas em `config.docs_dir`.
+
+    `public=True` e o modo de publicacao: tira do stats.json o historico individual (`films`,
+    `film_meta`) antes de embutir nas paginas e regrava o `stats.json` da pasta so com a versao
+    publica. O dashboard e o Wrapped funcionam com os agregados; filtros por filme, detalhe do dia
+    e graficos por filme ficam so na versao local.
+    """
     raw = stats_payload if stats_payload is not None else load_stats_payload(config)
+    if public:
+        raw = public_stats_payload(raw)
+        if config.stats_json.parent.resolve() == config.docs_dir.resolve():
+            config.stats_json.write_text(raw, encoding="utf-8")
     payload = embed_json(raw)
     stats = json.loads(raw)
     config.docs_dir.mkdir(parents=True, exist_ok=True)

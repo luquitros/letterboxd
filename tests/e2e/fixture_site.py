@@ -113,11 +113,12 @@ def build_data(data_dir: Path, seed: int = 42, *, posters: bool = True) -> dict[
     return {country: titles for country, titles in by_country.items() if split_list(country)}
 
 
-def build_site(out_dir: Path, *, posters: bool = True) -> Path:
+def build_site(out_dir: Path, *, posters: bool = True, public: bool = False) -> Path:
     """Monta o site em `out_dir` (pagina inicial, dashboard, wrapped, mapa, estaticos).
 
     `posters=False` deixa os filmes sem poster: e o modo do Lighthouse CI, que roda com rede de
-    verdade e, com posteres ficticios, mediria 404 da TMDB em vez do site.
+    verdade e, com posteres ficticios, mediria 404 da TMDB em vez do site. `public=True` gera a
+    versao de publicacao (sem historico individual), como o workflow do Pages.
     """
     data_dir = out_dir.parent / f"{out_dir.name}-data"
     by_country = build_data(data_dir, posters=posters)
@@ -137,12 +138,12 @@ def build_site(out_dir: Path, *, posters: bool = True) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     gerar_stats(config.csv_path, config.stats_json, config.ratings_path, diary_path=config.diary_path, cache_path=config.cache_path)
     gerar_mapa(by_country, str(config.output_html))
-    render_docs_pages(config=config)
+    render_docs_pages(config=config, public=public)
     return out_dir
 
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     target = Path(args[0] if args else "build/e2e-site").resolve()
-    build_site(target, posters="--no-posters" not in sys.argv)
+    build_site(target, posters="--no-posters" not in sys.argv, public="--public" in sys.argv)
     print(target)

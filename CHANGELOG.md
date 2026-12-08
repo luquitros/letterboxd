@@ -5,6 +5,10 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- Versao publica do site (`letterboxd-build-site --public`): paginas e `stats.json` sem o historico individual (`films`, `film_meta`); destaques e agregados continuam.
+- `letterboxd-verify-public`: revisa a pasta antes de publicar (export, `profile.csv`, `deleted/`, e-mail, tokens, historico individual, inclusive no JSON embutido). Roda no `pages.yml` e no workflow semanal.
+- Mascaramento de chaves e tokens em todos os logs; no GitHub Actions os avisos nao citam titulos de filmes.
+
 - Testes de navegador com Playwright e axe-core (`npm run test:e2e`, job `e2e` no CI) sobre um site gerado com dados sinteticos: console sem erros, nenhuma requisicao externa, zero violacoes WCAG 2.1 AA, fluxos do Wrapped, filtros e graficos do dashboard, navegacao por teclado.
 - Lighthouse CI (`lighthouserc.json`, job `lighthouse`) com limites de desempenho, acessibilidade, LCP, CLS, TBT, erros no console, terceiros e peso por tipo de recurso.
 - Orcamento de bytes por pagina (`letterboxd-budget`, `src/letterboxd/budget.py`) com teste no pytest.
@@ -25,6 +29,7 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Workflow `pages.yml` que publica `docs/` no GitHub Pages via Actions, inclusive depois da atualizacao semanal.
 
 ### Changed
+- O `pages.yml` publica a versao publica e o workflow semanal so commita `docs/` depois da revisao de privacidade.
 - `embed_json` escapa tambem `>`, `&`, U+2028 e U+2029, alem de `<`.
 - Workflows com `permissions: {}` no topo e permissao minima por job.
 - Dashboard no celular (Lighthouse, perfil movel): CLS de 0,88 para 0,035 e LCP de 2,6 s para 1,4 s. O logo do cabecalho tem espaco reservado, o topo nao espera mais a animacao de entrada e as secoes montadas por JS so aparecem prontas.

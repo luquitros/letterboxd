@@ -4,7 +4,8 @@ name: publicar site
 # Roda quando docs/ ou o front-end mudam na main, depois da atualizacao semanal
 # do dashboard (commits do bot nao disparam push) e manualmente.
 # Antes de publicar, renderiza as paginas de novo a partir de docs/stats.json, para
-# o HTML e docs/static/ sempre baterem com os templates e o CSS/JS do pacote.
+# o HTML e docs/static/ sempre baterem com os templates e o CSS/JS do pacote, ja na
+# versao publica (sem historico individual), e confere a pasta com letterboxd-verify-public.
 
 on:
   push:
@@ -59,11 +60,17 @@ jobs:
         id: pages
         uses: actions/configure-pages@v5
 
-      # o endereco publicado entra nas tags Open Graph, que precisam de URL absoluta
+      # o endereco publicado entra nas tags Open Graph, que precisam de URL absoluta.
+      # --public: tira o historico individual (films/film_meta) das paginas e do stats.json
       - name: renderizar paginas a partir de docs/stats.json
         env:
           LETTERBOXD_SITE_URL: ${{ steps.pages.outputs.base_url }}
-        run: letterboxd-build-site
+        run: letterboxd-build-site --public
+
+      # barreira final: CSV/zip do export, profile.csv, deleted/, e-mail, token ou historico
+      # individual em docs/ fazem o job falhar antes do upload
+      - name: conferir que nada privado vai ser publicado
+        run: letterboxd-verify-public docs
 
       - name: enviar docs/
         uses: actions/upload-pages-artifact@v3

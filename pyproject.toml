@@ -50,6 +50,7 @@ letterboxd = "letterboxd.main:main"
 letterboxd-build-data = "letterboxd.build_data:main"
 letterboxd-build-site = "letterboxd.build_site:main"
 letterboxd-budget = "letterboxd.budget:main"
+letterboxd-verify-public = "letterboxd.privacy:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -110,6 +111,7 @@ files = [
   "src/letterboxd/og.py",
   "src/letterboxd/csp.py",
   "src/letterboxd/budget.py",
+  "src/letterboxd/privacy.py",
 ]
 
 [[tool.mypy.overrides]]

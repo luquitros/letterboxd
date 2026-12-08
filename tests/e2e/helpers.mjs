@@ -35,6 +35,14 @@ export function ensureSite() {
   return SITE;
 }
 
+/** Versao publica do mesmo site (sem historico individual), como o workflow do Pages gera. */
+export const PUBLIC_SITE = resolve(ROOT, "build/e2e-public");
+export function ensurePublicSite() {
+  const python = process.env.PYTHON || "python";
+  execFileSync(python, ["-m", "tests.e2e.fixture_site", PUBLIC_SITE, "--public"], { cwd: ROOT, stdio: "inherit" });
+  return PUBLIC_SITE;
+}
+
 /** Servidor HTTP estatico (como o GitHub Pages) na porta livre que o sistema der. */
 export async function startServer(root = SITE) {
   const server = createServer((req, res) => {

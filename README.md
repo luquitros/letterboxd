@@ -242,6 +242,19 @@ node --test "tests/js/*.test.mjs"
   `uses: dono/acao@<sha de 40 caracteres> # vN`. `python scripts/pin_actions.py --check` lista o que
   falta fixar (o CI ja roda esse passo, por enquanto sem bloquear). O Dependabot
   (`.github/dependabot.yml`) atualiza os SHAs e os comentarios toda semana, junto com pip e npm.
+- **Versao publica do site**: `letterboxd-build-site --public` gera as paginas e o `stats.json`
+  sem o historico individual (`films` e `film_meta`, uma linha por visualizacao com data e nota).
+  Ficam os agregados e os destaques (nota maxima, primeiro e ultimo filme do ano...). Filtros por
+  filme, detalhe do dia e graficos por filme continuam so na versao local (`letterboxd`).
+- **Revisao antes de publicar**: `letterboxd-verify-public docs` falha se a pasta tiver CSV ou zip
+  do export, `profile.csv`, `deleted/`, `data/`, e-mail, token ou chave de API (inclusive o valor de
+  `TMDB_API_KEY`, se estiver no ambiente) ou historico individual, tambem no JSON embutido nos
+  HTMLs. As mensagens citam so o caminho, nunca o conteudo. Os workflows `pages.yml` e
+  `atualizar dashboard` rodam essa revisao e param antes de publicar ou commitar.
+- **Logs**: chaves e tokens (`api_key=` nas URLs da TMDB, `Bearer`, tokens do GitHub e o valor de
+  `TMDB_API_KEY`) sao mascarados em toda linha de log, inclusive tracebacks. Antes, um erro HTTP da
+  TMDB imprimia a URL com a chave. No GitHub Actions os avisos tambem deixam de citar titulos de
+  filmes (`LETTERBOXD_SAFE_LOGS=0` ou `1` forca o comportamento).
 - **Dados pessoais**: `tests/test_public_data.py` falha se um CSV do export, `profile.csv` ou
   `deleted/` for versionado, se aparecer um e-mail em arquivo versionado, ou se o `docs/stats.json`
   publico tiver a lista de filmes.
@@ -265,6 +278,7 @@ A suite foi separada por dominio em `tests/`:
 - `tests/js/wrapped.test.mjs` (Node: CSV, `.zip` do export e resumo do Wrapped)
 - `tests/js/slides.test.mjs` (Node: regras do arquetipo e montagem dos slides)
 - `tests/test_csp.py` (politica de seguranca de conteudo e hashes dos scripts inline)
+- `tests/test_privacy.py` (versao publica do stats, revisao da pasta publicada, mascaramento de segredos nos logs)
 - `tests/test_public_data.py` (nenhum export pessoal versionado, `stats.json` publico sem historico individual)
 - `tests/test_budget.py` (orcamento de bytes por pagina e `modulepreload`)
 - `tests/test_pin_actions.py` (script que fixa as GitHub Actions por SHA)
@@ -298,6 +312,8 @@ O que e conferido, no desktop e em 390x844:
 - `dashboard.test.mjs`: graficos com `<title>`/`<desc>` e tabela de dados, filtros por ano, nota e
   dia da semana (URL, `aria-pressed`, chips, recarregar a pagina), heatmap navegavel por teclado,
   dialogo do dia, sem rolagem horizontal em 360px.
+- `public.test.mjs`: a versao publica (sem historico individual) passa na revisao de
+  privacidade e as tres paginas funcionam so com os agregados.
 - `wrapped.test.mjs`: navegacao por setas, Home/End, botoes e pontos; ano, cor e nome; download
   do PNG 1080x1920; upload do export (CSV) sem rede; export invalido; mapa dentro da CSP.
 

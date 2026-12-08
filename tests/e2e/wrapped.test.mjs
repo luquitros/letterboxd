@@ -151,8 +151,10 @@ test("pagina inicial e mapa: o iframe do mapa carrega dentro da CSP", async () =
   const { context, page, errors } = await instrumentedPage(browser);
   try {
     await page.goto(`${server.url}/dashboard.html`, { waitUntil: "networkidle" });
+    // o iframe e loading="lazy": so carrega perto da area visivel, como para quem rola a pagina
+    await page.locator("iframe.map-frame").scrollIntoViewIfNeeded();
     const frame = page.frameLocator("iframe.map-frame");
-    await frame.locator("svg#world").scrollIntoViewIfNeeded();
+    await frame.locator("svg#world").waitFor({ state: "attached" });
     assert.ok((await frame.locator("path[data-iso], path[id]").count()) > 10, "o mapa desenha os paises");
     assert.deepEqual(errors, []);
     assert.ok(readFileSync(join(SITE, "mapa_cinema.html"), "utf8").length < 120_000);
