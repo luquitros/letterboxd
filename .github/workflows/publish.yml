@@ -75,7 +75,7 @@ jobs:
 
       - name: checkout
         if: steps.mode.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -84,7 +84,7 @@ jobs:
       # resto do export nem sao baixados para o runner.
       - name: checkout dos dados privados (somente leitura)
         if: steps.mode.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ vars.LETTERBOXD_DATA_REPO }}
           token: ${{ secrets.LETTERBOXD_DATA_TOKEN }}
@@ -101,7 +101,7 @@ jobs:
 
       - name: configurar python
         if: steps.mode.outputs.configured == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -113,7 +113,7 @@ jobs:
       - name: configurar pages
         id: pages
         if: steps.mode.outputs.publish == 'true'
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       # letterboxd-publish: copia so a allowlist, gera a versao publica (sem films/film_meta)
       # e falha se a revisao de privacidade achar qualquer coisa. O log tem so contagens.
@@ -147,7 +147,7 @@ jobs:
 
       - name: enviar o site
         if: steps.mode.outputs.publish == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: build/site
 
@@ -166,4 +166,4 @@ jobs:
     steps:
       - name: publicar no github pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
