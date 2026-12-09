@@ -114,6 +114,7 @@ export function renderDots(slides, current) {
       data-go="${i}"
       role="tab"
       aria-selected="${String(i === current)}"
+      tabindex="${i === current ? "0" : "-1"}"
       aria-controls="slide-${slide.id}"
     >
       <span class="visually-hidden">${i + 1}. ${slide.title}</span>

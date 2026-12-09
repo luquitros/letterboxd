@@ -6,9 +6,9 @@
 <title>Dashboard &middot; luquitros no cinema</title>
 <meta name="description" content="Estatísticas pessoais do Letterboxd: ritmo, gêneros, diretores, notas e mapa de produção.">
 {{OG_TAGS}}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="static/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="static/css/tokens.css">
 <link rel="stylesheet" href="static/css/base.css">
 <link rel="stylesheet" href="static/css/components.css">
@@ -26,10 +26,10 @@
   </div>
 </header>
 
-<main class="container page" id="main">
+<main class="container page awaits-js" id="main">
   <p class="notice" id="fileWarning" hidden>Abra esta página por um servidor (<code>letterboxd-build-site --open</code>) ou pelo site publicado. Direto do disco, o navegador bloqueia os scripts.</p>
 
-  <section class="hero reveal" aria-labelledby="heroTitle">
+  <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
       <p class="eyebrow" id="heroEyebrow">programa pessoal</p>
       <h1 class="display" id="heroTitle"><span id="heroTotal">&mdash;</span> filmes.</h1>
@@ -216,7 +216,7 @@
   <section class="section reveal" id="mapa" aria-labelledby="mapaTitle">
     <div class="section-head">
       <h2 class="section-title" id="mapaTitle">Mapa de produção</h2>
-      <span class="meta">passe o mouse sobre um país para ver alguns filmes</span>
+      <span class="meta">passe o mouse ou toque em um país para ver alguns filmes</span>
     </div>
     <iframe class="map-frame" src="mapa_cinema.html" title="Mapa mundial de filmes por país de produção" loading="lazy"></iframe>
   </section>

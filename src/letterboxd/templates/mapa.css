@@ -1,0 +1,337 @@
+/* Pagina do mapa (roda dentro de um iframe do dashboard). Cores iguais as de static/css/tokens.css. */
+:root {
+  color-scheme: dark;
+  --bg: #0e1116;
+  --surface: #13171d;
+  --land: #1a1f27;
+  --line: #262c35;
+  --text: #f2eee6;
+  --muted: #9aa3ae;
+  --accent: #00e054;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* a pagina rola normalmente; com zoom o arraste passa a ser do mapa (.is-zoomed) */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+svg.is-zoomed {
+  touch-action: none;
+  cursor: grab;
+}
+
+svg.is-dragging {
+  cursor: grabbing;
+}
+
+svg path,
+svg circle {
+  stroke: var(--line);
+  stroke-width: 0.6px;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+
+.land path {
+  fill: var(--land);
+  fill-rule: evenodd;
+}
+
+.data path {
+  fill-rule: evenodd;
+}
+
+.has {
+  cursor: pointer;
+  outline: none;
+}
+
+.has:hover,
+.has.is-active {
+  stroke: var(--text);
+  stroke-width: 1.4px;
+}
+
+.has:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+/* marcadores dos paises pequenos demais para o contorno (Hong Kong, Singapura...): aro claro para nao sumirem */
+.dot {
+  stroke: var(--muted);
+  stroke-width: 1px;
+}
+
+.dot:hover,
+.dot.is-active {
+  stroke: var(--text);
+  stroke-width: 1.6px;
+}
+
+.tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tools[hidden] {
+  display: none;
+}
+
+.tools button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: 600 18px/1 inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tools button:hover:not(:disabled) {
+    border-color: var(--muted);
+  }
+}
+
+.tools button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  max-width: min(280px, calc(100% - 12px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.tip[hidden] {
+  display: none;
+}
+
+.tip strong {
+  display: block;
+  font-size: 14px;
+}
+
+.tip .count {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tip ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.tip li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tip li.more {
+  font-style: italic;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.scale {
+  position: relative;
+  flex: 0 1 260px;
+  min-width: 120px;
+  padding-bottom: 16px;
+}
+
+.ramp {
+  height: 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+
+.ticks span {
+  position: absolute;
+  top: 12px;
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticks span:first-child {
+  transform: none;
+}
+
+.ticks span:last-child {
+  transform: translateX(-100%);
+}
+
+.scale-note,
+.hint,
+.empty {
+  margin: 0;
+}
+
+.hint {
+  margin-left: auto;
+  text-align: right;
+}
+
+.empty {
+  padding: 4px 0;
+}
+
+/* telas de toque nao tem Ctrl nem mouse: a dica de rolagem sai, o toque e o arraste ficam */
+@media (hover: none) {
+  .hint {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .legend {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding: 4px 12px 8px;
+  }
+
+  .scale {
+    flex: 1 1 100%;
+  }
+
+  .hint {
+    display: none;
+  }
+
+  /* no celular o tooltip nao segue o dedo nem cobre o mapa: vira um cartao fixo abaixo dele */
+  .tip,
+  .tip[hidden] {
+    position: static;
+    display: block;
+    min-height: 150px;
+    max-width: none;
+    margin: 0 12px 6px;
+    box-shadow: none;
+    transform: none !important;
+  }
+
+  .tip[hidden] > * {
+    display: none !important;
+  }
+
+  .tip[hidden]::before {
+    content: "Toque em um país para ver os filmes";
+    color: var(--muted);
+  }
+
+  .tip ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 14px;
+  }
+
+  /* os botoes saem de cima do mapa para uma faixa propria logo abaixo dele */
+  .stage {
+    padding-bottom: 44px;
+  }
+
+  .tools {
+    top: auto;
+    right: auto;
+    bottom: 4px;
+    left: 12px;
+    flex-direction: row;
+  }
+
+  .tip strong,
+  .tip .count {
+    display: inline;
+  }
+
+  .tip .count::before {
+    content: " · ";
+    color: var(--muted);
+  }
+
+  .tip li.more {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .has {
+    transition: stroke-width 0.12s ease;
+  }
+}

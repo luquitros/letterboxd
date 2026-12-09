@@ -15,3 +15,7 @@ dist/
 .test-workspace/
 .mypy_cache/
 .ruff_cache/
+
+# dependencias de teste do front-end
+node_modules/
+.lighthouseci/

@@ -11,6 +11,7 @@ from .cache import cache_miss, carregar_cache, limpar_cache, miss_sentinel, salv
 from .config import CONFIG, AppConfig
 from .mapa import gerar_mapa
 from .models import DETAILS_VERSION, CacheEntry, CountryAggregation, MovieRecord, join_list, split_list
+from .privacy import safe_logs_enabled
 from .stats import gerar_stats
 from .tmdb import MovieDetails, TMDBTemporaryError, buscar_detalhes
 
@@ -176,7 +177,11 @@ def enrich_movies_with_countries(
                 details = buscar_detalhes_fn(movie.name, movie.year, tmdb_api_key)
             except TMDBTemporaryError as exc:
                 summary.temporary_failures += 1
-                logger.warning("   Falha temporaria ao consultar TMDB para '%s' (%s): %s", movie.name, movie.year or "?", exc)
+                if safe_logs_enabled():
+                    # log do Actions em repositorio publico: sem titulo (o historico e privado)
+                    logger.warning("   Falha temporaria ao consultar TMDB (filme %s de %s): %s", summary.api_requests, len(df), exc)
+                else:
+                    logger.warning("   Falha temporaria ao consultar TMDB para '%s' (%s): %s", movie.name, movie.year or "?", exc)
                 if cached is not None:
                     paises_str = cached.countries
                 else:

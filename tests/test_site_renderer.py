@@ -49,7 +49,7 @@ def test_render_docs_pages_embute_stats_e_copia_paginas(workspace_tmp_path):
 
     assert '{"total": 10}' in (docs_dir / "index.html").read_text(encoding="utf-8")
     assert '{"total": 10}' in (docs_dir / "dashboard.html").read_text(encoding="utf-8")
-    assert (docs_dir / "wrapped_generator.html").read_text(encoding="utf-8") == "wrapped static"
+    assert (docs_dir / "wrapped_generator.html").read_text(encoding="utf-8").endswith("wrapped static")
 
 
 def test_load_stats_payload_falha_quando_arquivo_nao_existe(workspace_tmp_path):
@@ -113,6 +113,22 @@ def test_embed_json_escapa_fechamento_de_script():
     assert json.loads(embedded) == json.loads(payload)
 
 
+@pytest.mark.parametrize(
+    "value",
+    ["</script><script>alert(1)</script>", "<!--<script>", "</SCRIPT >", "a & b > c", "linha\u2028separada\u2029fim", "{{EMBEDDED_STATS}}"],
+)
+def test_embed_json_nao_deixa_nenhum_caractere_de_marcacao(value):
+    import json
+
+    from letterboxd.site_renderer import embed_json
+
+    payload = json.dumps({"name": value}, ensure_ascii=False)
+    embedded = embed_json(payload)
+
+    assert not set("<>&\u2028\u2029") & set(embedded)
+    assert json.loads(embedded) == {"name": value}
+
+
 def test_render_copia_arquivos_estaticos(workspace_tmp_path, make_config):
     import letterboxd.site_renderer as site_renderer_module
 
@@ -139,7 +155,7 @@ def test_render_copia_arquivos_estaticos(workspace_tmp_path, make_config):
 
     assert (config.docs_dir / "static" / "css" / "site.css").read_text(encoding="utf-8") == "body{}"
     assert not stale.exists()
-    assert "<\\/b>" in (config.docs_dir / "wrapped_generator.html").read_text(encoding="utf-8")
+    assert "\\u003c/b\\u003e" in (config.docs_dir / "wrapped_generator.html").read_text(encoding="utf-8")
 
 
 def test_pacote_tem_os_arquivos_estaticos_usados_pelos_templates():

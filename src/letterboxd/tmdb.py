@@ -7,6 +7,8 @@ from typing import Any
 
 import requests
 
+from .privacy import redact
+
 _MAX_RETRIES = 3
 _RETRY_DELAY = 2.0
 _SEARCH_URL = "https://api.themoviedb.org/3/search/movie"
@@ -57,9 +59,15 @@ def _get(url: str, params: dict[str, Any]) -> dict[str, Any] | None:
             if attempt < _MAX_RETRIES - 1:
                 time.sleep(_RETRY_DELAY)
                 continue
-            raise TMDBTemporaryError(str(exc)) from exc
+            # a mensagem do requests traz a URL com ?api_key=...: so vai adiante mascarada, e sem
+            # encadear a excecao original (um traceback a imprimiria inteira)
+            raise TMDBTemporaryError(_safe_message(exc, params)) from None
 
-    raise TMDBTemporaryError(str(last_error or "Limite de tentativas excedido ao consultar TMDB."))
+    raise TMDBTemporaryError(_safe_message(last_error, params) if last_error else "Limite de tentativas excedido ao consultar TMDB.")
+
+
+def _safe_message(exc: BaseException, params: dict[str, Any]) -> str:
+    return redact(str(exc), [str(params.get("api_key") or "")])
 
 
 def _parse_details(movie_id: int, detalhes: dict[str, Any]) -> MovieDetails:

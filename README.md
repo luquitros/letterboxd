@@ -132,6 +132,20 @@ Defina `LETTERBOXD_SITE_URL` (ex.: `https://usuario.github.io/letterboxd`) para 
 esperam. Sem ela as tags usam caminho relativo. No GitHub Pages o workflow ja passa o
 endereco publicado sozinho.
 
+## Mapa e geometria
+
+`docs/mapa_cinema.html` e um arquivo so, com HTML, CSS, JS e o SVG inline (cerca de 75 KB, 30 KB com gzip), e roda no GitHub Pages sem backend nem requisicao externa. Cada pais e um `<path id="BRA">` com o codigo ISO-3166 alpha-3; so os paises com filmes sao interativos (mouse, toque e teclado). Paises sem poligono em 110m (Hong Kong, Singapura, Malta...) aparecem como marcadores.
+
+A geometria vem do [Natural Earth](https://www.naturalearthdata.com/) (dominio publico), projetada em Natural Earth e simplificada. Ela ja esta no repositorio; so e preciso regenerar se quiser outra escala:
+
+```powershell
+curl -O https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_countries.geojson
+curl -O https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson
+python -m letterboxd.worldgeo ne_110m_admin_0_countries.geojson ne_50m_admin_0_countries.geojson
+```
+
+As fontes (Inter, Space Grotesk e IBM Plex Mono, WOFF2) tambem ficam no repositorio, em `src/letterboxd/static/fonts/`, com as licencas OFL: as paginas nao chamam o Google Fonts.
+
 ## Estrutura Python
 
 A logica principal agora vive no pacote `letterboxd` dentro de `src/letterboxd/`.
@@ -144,6 +158,8 @@ Arquitetura atual:
 - `letterboxd.insights` deriva generos, diretores, elenco, idiomas, duracao e comparacao com a TMDB a partir do cache
 - `letterboxd.models` concentra domain dataclasses como filmes e entradas de cache
 - `letterboxd.site_renderer` cuida apenas da renderizacao das paginas em `docs/` e das tags Open Graph
+- `letterboxd.mapa` gera o mapa de producao: uma pagina HTML autonoma com o SVG montado em Python (sem biblioteca de graficos no navegador)
+- `letterboxd.worldgeo` converte o Natural Earth (GeoJSON) na geometria pre-projetada de `geo/world_110m.json`; so e usado para regenerar esse arquivo
 - `letterboxd.og` desenha a imagem de compartilhamento (PNG 1200x630) so com a biblioteca padrao
 - `letterboxd.filmlog` monta o registro por visualizacao que alimenta filtros, graficos e slides
 - `letterboxd.build_data` expoe um comando dedicado para atualizar so os artefatos de dados
@@ -208,6 +224,41 @@ Testes do JavaScript (leitura do export e resumo do Wrapped), com Node 22+ e sem
 node --test "tests/js/*.test.mjs"
 ```
 
+## Seguranca
+
+- **CSP**: o GitHub Pages nao deixa definir cabecalhos, entao a politica vai num
+  `<meta http-equiv="Content-Security-Policy">` gerado por `src/letterboxd/csp.py` no build. Os
+  scripts e `<style>` inline entram por hash sha256 (sem `unsafe-inline` em `script-src`);
+  `default-src 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`; imagens so
+  do proprio site, de `image.tmdb.org` e `data:`/`blob:` (card do Wrapped). Limites do `<meta>`:
+  `frame-ancestors`, `report-uri` e `sandbox` sao ignorados, e `style-src-attr 'unsafe-inline'`
+  continua liberado porque varios graficos passam valores por `style="--var: ..."`.
+- **JSON embutido**: `embed_json` troca `<`, `>`, `&`, U+2028 e U+2029 por escapes `\uXXXX`, entao
+  nenhum titulo de filme fecha o `<script>` (ha um teste com `</script>` de proposito).
+- **Workflows**: `permissions: {}` no topo e permissao por job, so o necessario
+  (`contents: write` apenas no job que commita; `pages: write` + `id-token: write` apenas no deploy).
+- **Actions fixadas por SHA**: rode, com o `gh` autenticado,
+  `python scripts/pin_actions.py` para trocar cada `uses: dono/acao@vN` por
+  `uses: dono/acao@<sha de 40 caracteres> # vN`. `python scripts/pin_actions.py --check` lista o que
+  falta fixar (o CI ja roda esse passo, por enquanto sem bloquear). O Dependabot
+  (`.github/dependabot.yml`) atualiza os SHAs e os comentarios toda semana, junto com pip e npm.
+- **Versao publica do site**: `letterboxd-build-site --public` gera as paginas e o `stats.json`
+  sem o historico individual (`films` e `film_meta`, uma linha por visualizacao com data e nota).
+  Ficam os agregados e os destaques (nota maxima, primeiro e ultimo filme do ano...). Filtros por
+  filme, detalhe do dia e graficos por filme continuam so na versao local (`letterboxd`).
+- **Revisao antes de publicar**: `letterboxd-verify-public docs` falha se a pasta tiver CSV ou zip
+  do export, `profile.csv`, `deleted/`, `data/`, e-mail, token ou chave de API (inclusive o valor de
+  `TMDB_API_KEY`, se estiver no ambiente) ou historico individual, tambem no JSON embutido nos
+  HTMLs. As mensagens citam so o caminho, nunca o conteudo. Os workflows `pages.yml` e
+  `atualizar dashboard` rodam essa revisao e param antes de publicar ou commitar.
+- **Logs**: chaves e tokens (`api_key=` nas URLs da TMDB, `Bearer`, tokens do GitHub e o valor de
+  `TMDB_API_KEY`) sao mascarados em toda linha de log, inclusive tracebacks. Antes, um erro HTTP da
+  TMDB imprimia a URL com a chave. No GitHub Actions os avisos tambem deixam de citar titulos de
+  filmes (`LETTERBOXD_SAFE_LOGS=0` ou `1` forca o comportamento).
+- **Dados pessoais**: `tests/test_public_data.py` falha se um CSV do export, `profile.csv` ou
+  `deleted/` for versionado, se aparecer um e-mail em arquivo versionado, ou se o `docs/stats.json`
+  publico tiver a lista de filmes.
+
 O projeto agora usa cobertura via `pytest-cov` no CI e ela tambem fica disponivel localmente depois de atualizar as dependencias. O CI tambem roda os testes do JavaScript e um scan de segredos com `gitleaks` antes dos testes.
 
 ## Testes
@@ -217,7 +268,8 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_cache.py`
 - `tests/test_cli.py`
 - `tests/test_config.py`
-- `tests/test_mapa.py`
+- `tests/test_mapa.py` (SVG, ids ISO, escape dos titulos, pagina sem requisicoes externas)
+- `tests/test_worldgeo.py` (projecao, caminhos SVG e a geometria empacotada)
 - `tests/test_pipeline.py`
 - `tests/test_site_renderer.py`
 - `tests/test_stats.py`
@@ -225,12 +277,75 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_og.py` (PNG do Open Graph e tags de compartilhamento)
 - `tests/js/wrapped.test.mjs` (Node: CSV, `.zip` do export e resumo do Wrapped)
 - `tests/js/slides.test.mjs` (Node: regras do arquetipo e montagem dos slides)
+- `tests/test_csp.py` (politica de seguranca de conteudo e hashes dos scripts inline)
+- `tests/test_privacy.py` (versao publica do stats, revisao da pasta publicada, mascaramento de segredos nos logs)
+- `tests/test_public_data.py` (nenhum export pessoal versionado, `stats.json` publico sem historico individual)
+- `tests/test_budget.py` (orcamento de bytes por pagina e `modulepreload`)
+- `tests/test_pin_actions.py` (script que fixa as GitHub Actions por SHA)
+- `tests/e2e/` (navegador: Playwright + axe-core, ver abaixo)
 
 Para rodar tudo:
 
 ```powershell
 python -m pytest -v
 ```
+
+### Testes de navegador (Playwright + axe-core)
+
+Rodam as paginas de verdade num Chromium headless, contra um site gerado com dados sinteticos e
+deterministicos (`tests/e2e/fixture_site.py`: 140 filmes, reassistidos, um dia de importacao em
+massa, filmes sem TMDB e dois titulos hostis como `</script><img onerror=...>`). Nenhum dado
+pessoal entra nesses testes.
+
+```powershell
+npm ci                                  # playwright + axe-core (devDependencies)
+npx playwright install chromium         # so na primeira vez, fora do CI
+npm run test:e2e
+```
+
+O que e conferido, no desktop e em 390x844:
+
+- `pages.test.mjs`: nenhum erro ou aviso no console, nenhuma requisicao para fora do site
+  (a TMDB e interceptada e servida com um PNG local), zero violacoes do axe-core (WCAG 2.0/2.1
+  A e AA), CSP presente e sem `unsafe-inline` em `script-src`, titulo hostil sem executar,
+  posteres com `width`/`height`/`alt` e ordem de Tab com foco visivel.
+- `dashboard.test.mjs`: graficos com `<title>`/`<desc>` e tabela de dados, filtros por ano, nota e
+  dia da semana (URL, `aria-pressed`, chips, recarregar a pagina), heatmap navegavel por teclado,
+  dialogo do dia, sem rolagem horizontal em 360px.
+- `public.test.mjs`: a versao publica (sem historico individual) passa na revisao de
+  privacidade e as tres paginas funcionam so com os agregados.
+- `wrapped.test.mjs`: navegacao por setas, Home/End, botoes e pontos; ano, cor e nome; download
+  do PNG 1080x1920; upload do export (CSV) sem rede; export invalido; mapa dentro da CSP.
+
+O axe-core e injetado com `page.evaluate`, entao a CSP da pagina continua ligada durante o teste.
+Para reaproveitar um site ja gerado: `E2E_SITE_DIR=build/e2e-site npm run test:e2e`. Para gerar o
+site de teste sem rodar nada: `python -m tests.e2e.fixture_site build/e2e-site`.
+
+### Desempenho: Lighthouse CI e orcamento de bytes
+
+`lighthouserc.json` roda o Lighthouse (perfil movel, 3 execucoes por pagina) nas quatro paginas
+do site de teste e falha se: desempenho < 0,9, acessibilidade ou boas praticas < 0,95,
+LCP > 2,5 s, CLS > 0,1, TBT > 300 ms, qualquer erro no console, qualquer requisicao de terceiros,
+ou se o peso transferido passar dos tetos por tipo (documento, script, CSS, fonte e total).
+
+```powershell
+python -m tests.e2e.fixture_site build/lighthouse-site --no-posters
+npx --yes @lhci/cli@0.16.1 autorun      # precisa de um Chrome; use CHROME_PATH se preciso
+```
+
+Os relatorios ficam em `.lighthouseci/` (ignorado pelo git). No CI eles sao guardados como
+artefato do job `lighthouse`.
+
+O orcamento estatico (`src/letterboxd/budget.py`) soma HTML, CSS, fontes pre-carregadas e o
+grafo inteiro de modulos JS de cada pagina, sem navegador:
+
+```powershell
+letterboxd-budget docs                  # ou: python -m letterboxd.budget docs
+```
+
+Os tetos ficam em `BUDGETS` (cerca de 30% acima do medido); `tests/test_budget.py` falha se uma
+pagina do site de teste passar deles. O HTML do dashboard e do Wrapped cresce com o historico,
+porque o `stats.json` vai embutido: confira o comando acima depois de gerar o site real.
 
 ## Atualizacao automatica
 
@@ -245,6 +360,9 @@ git add -f data/watched.csv data/ratings.csv data/diary.csv data/tmdb_cache.csv
 > Atencao: em repositorio publico, isso deixa seu historico do Letterboxd visivel para qualquer pessoa.
 
 ## Publicacao (GitHub Pages)
+
+> Fluxo antigo, com os dados neste repositorio. Para tirar os dados daqui, veja
+> "Publicacao a partir do repositorio privado" logo abaixo.
 
 O workflow `.github/workflows/pages.yml` publica a pasta `docs/` no GitHub Pages. Antes de enviar, ele renderiza as paginas de novo a partir do `docs/stats.json`, entao o HTML e o `docs/static/` publicados sempre batem com os templates e o CSS/JS do pacote.
 
@@ -263,6 +381,55 @@ letterboxd            # gera stats.json, mapa e paginas em docs/
 git add docs
 git commit -m "atualiza dashboard"
 git push              # o Actions publica sozinho
+```
+
+## Publicacao a partir do repositorio privado
+
+O fluxo novo separa os dados do site: os CSVs do export ficam num repositorio **privado**
+(`letterboxd-data`) e este repositorio publico so guarda codigo. O workflow
+`.github/workflows/publish.yml` le o privado com um token somente leitura, gera a versao publica
+do site e publica no Pages. Nenhum CSV, `profile.csv` ou `deleted/` chega ao site, ao log ou a
+este repositorio.
+
+Como funciona cada execucao:
+
+1. checkout deste repositorio e do `letterboxd-data`, este com `sparse-checkout`: so
+   `watched.csv`, `ratings.csv`, `diary.csv` e `tmdb_cache.csv` sao baixados (o resto do export nem
+   chega ao runner), e o token nao fica gravado no `.git` (`persist-credentials: false`);
+2. `letterboxd-publish` copia esses quatro arquivos para uma pasta temporaria, gera o
+   `stats.json`, o mapa (so com o cache da TMDB, sem chamar a API) e as paginas publicas em
+   `build/site`, e roda a revisao de privacidade. O log tem so contagens e nomes de arquivo;
+3. a copia dos dados e apagada do runner e `letterboxd-verify-public build/site` confere de novo;
+4. so entao, e so se a publicacao estiver ligada, o site vai para o Pages.
+
+### Configuracao (feita por voce, uma vez)
+
+1. **Repositorio de dados.** Crie um repositorio **privado** (ex.: `letterboxd-data`) com os CSVs
+   do export na raiz: `watched.csv` (obrigatorio), `diary.csv`, `ratings.csv` e, se tiver,
+   `tmdb_cache.csv` (gerado pelo `letterboxd` local). Pode subir o export inteiro: so esses quatro
+   sao lidos.
+2. **Token somente leitura.** Em GitHub > Settings > Developer settings > Personal access tokens >
+   Fine-grained tokens > Generate new token:
+   - Repository access: **Only select repositories** > so o `letterboxd-data`;
+   - Permissions > Repository permissions > **Contents: Read-only** (o GitHub adiciona
+     Metadata: Read-only sozinho); nenhuma outra permissao;
+   - uma data de expiracao (o GitHub avisa por e-mail antes de vencer).
+3. **Neste repositorio**, em Settings > Secrets and variables > Actions:
+   - aba *Secrets*: `LETTERBOXD_DATA_TOKEN` = o token do passo 2;
+   - aba *Variables*: `LETTERBOXD_DATA_REPO` = `seu-usuario/letterboxd-data`.
+4. **Teste.** Em Actions > "publicar a partir dos dados privados" > Run workflow (com "Modo
+   teste" marcado). O resumo do run mostra quantos arquivos foram gerados; nada e publicado.
+5. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
+   `LETTERBOXD_PUBLISH_ENABLED` = `true`. A partir dai o `publish.yml` publica todo dia (e quando
+   rodado manualmente sem o modo teste), e o `pages.yml` e o "atualizar dashboard" deixam de rodar
+   sozinhos, para so um fluxo publicar.
+
+Para desligar e voltar ao fluxo antigo, apague a variable `LETTERBOXD_PUBLISH_ENABLED`.
+
+Localmente, o mesmo comando gera o site publico a partir de qualquer pasta de dados:
+
+```powershell
+letterboxd-publish --data ..\letterboxd-data --out build\site
 ```
 
 ## Problemas comuns

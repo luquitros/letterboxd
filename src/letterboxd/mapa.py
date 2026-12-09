@@ -1,15 +1,31 @@
+"""Mapa de filmes por pais de producao: uma pagina HTML autonoma com o SVG pre-renderizado em Python.
+
+Nao ha biblioteca de graficos no navegador. A geometria dos paises vem pre-projetada de
+`geo/world_110m.json` (veja `worldgeo.py`), cada pais e um `<path id="ISO3">` e o unico JavaScript
+e o do tooltip, do zoom e do arraste (`templates/mapa.js`). A pagina e servida como esta pelo
+GitHub Pages, sem backend e sem nenhuma requisicao externa.
+"""
+
 from __future__ import annotations
 
+import json
 import logging
+import math
+import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from html import escape
 from pathlib import Path
+from typing import Any
 
-import pandas as pd
-import plotly.express as px
 import pycountry
 
+from .csp import map_policy, with_csp
+from .worldgeo import ANTARCTICA, load_world
+
 logger = logging.getLogger(__name__)
+
+TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 # Mesmas cores do site (static/css/tokens.css).
 MAP_COLORS = {
@@ -20,7 +36,8 @@ MAP_COLORS = {
     "muted": "#9aa3ae",
 }
 MAP_COLOR_SCALE = ["#1c3b2a", "#00a03c", "#00e054"]
-_HOVER_TITLES = 8
+MAX_TITLES = 8  # titulos listados no tooltip; o resto vira "… e mais N"
+_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 _OVERRIDES = {
     "United States of America": "USA",
@@ -73,117 +90,230 @@ def get_iso3(country_name: str) -> str | None:
     return None
 
 
-def _hover_titles(filmes: Sequence[str]) -> str:
-    unique = list(dict.fromkeys(filmes))
-    shown = "<br>".join(f"• {escape(title)}" for title in unique[:_HOVER_TITLES])
-    extra = len(unique) - _HOVER_TITLES
-    if extra > 0:
-        shown += f"<br>… e mais {extra}"
-    return shown
+@dataclass(frozen=True)
+class CountryEntry:
+    """Um pais no mapa: `iso` casa com o id do `<path>`; `titles` ja vem sem repeticao e limitado."""
+
+    iso: str
+    name: str
+    count: int
+    titles: tuple[str, ...] = ()
+    extra: int = 0  # titulos que nao couberam em `titles`
 
 
-def build_country_frame(dados: Mapping[str, int | Sequence[str]] | pd.DataFrame) -> pd.DataFrame:
+def _rows(dados: Any) -> list[tuple[str, int, list[str]]]:
+    """Normaliza as entradas aceitas em (pais, quantidade, titulos)."""
+    if hasattr(dados, "itertuples"):  # DataFrame com colunas Country/Count (formato antigo)
+        return [(str(row.Country), int(row.Count), []) for row in dados.itertuples()]
+    rows: list[tuple[str, int, list[str]]] = []
+    for country, value in dados.items():
+        name = country[0] if isinstance(country, list) else country
+        if isinstance(value, int):
+            rows.append((str(name), value, []))
+        else:
+            rows.append((str(name), len(value), [str(v) for v in value]))
+    return rows
+
+
+def build_country_entries(dados: Mapping[str, int | Sequence[str]] | Any) -> list[CountryEntry]:
     """
-    Normaliza a entrada do mapa em um DataFrame com Country, Count, Films e ISO_CODE.
+    Normaliza a entrada do mapa em uma lista de paises, do mais para o menos assistido.
 
     Aceita {pais: quantidade}, {pais: [filmes]} ou um DataFrame com colunas Country/Count.
+    Paises historicos (ex.: West Germany + Germany) caem no mesmo ISO e somam as contagens.
     """
-    if isinstance(dados, pd.DataFrame):
-        df_counts = dados.copy()
-        if "Films" not in df_counts.columns:
-            df_counts["Films"] = ""
-    else:
-        rows = []
-        for country, value in dados.items():
-            if isinstance(value, int):
-                rows.append({"Country": country, "Count": value, "Films": ""})
-            else:
-                rows.append({"Country": country, "Count": len(value), "Films": _hover_titles(value)})
-        df_counts = pd.DataFrame(rows, columns=["Country", "Count", "Films"])
-
-    df_counts["Country"] = df_counts["Country"].apply(lambda x: x[0] if isinstance(x, list) else x)
-
-    # Paises historicos (ex.: West Germany + Germany) caem no mesmo ISO: soma as contagens.
-    df_counts["ISO_CODE"] = df_counts["Country"].apply(get_iso3)
-    sem_iso = sorted(df_counts.loc[df_counts["ISO_CODE"].isna(), "Country"].unique())
+    rows = _rows(dados)
+    sem_iso = sorted({name for name, _, _ in rows if get_iso3(name) is None})
     if sem_iso:
         logger.warning("\n%s paises sem codigo ISO (ignorados no mapa): %s", len(sem_iso), ", ".join(sem_iso))
 
-    df_counts = df_counts.dropna(subset=["ISO_CODE"])
-    if df_counts.empty:
-        return pd.DataFrame(columns=["ISO_CODE", "Country", "Count", "Films"])
+    merged: dict[str, tuple[list[str], int, list[str]]] = {}
+    for name, count, titles in rows:
+        iso = get_iso3(name)
+        if iso is None or count < 1:
+            continue
+        names, total, all_titles = merged.setdefault(iso, ([], 0, []))
+        if name not in names:
+            names.append(name)
+        merged[iso] = (names, total + count, all_titles + titles)
 
-    grouped = (
-        df_counts.groupby("ISO_CODE", as_index=False)
-        .agg(
-            Country=("Country", lambda names: " / ".join(dict.fromkeys(names))),
-            Count=("Count", "sum"),
-            Films=("Films", lambda films: "<br>".join(f for f in films if f)),
+    entries = []
+    for iso, (names, total, titles) in merged.items():
+        unique = list(dict.fromkeys(titles))
+        entries.append(
+            CountryEntry(
+                iso=iso,
+                name=" / ".join(names),
+                count=total,
+                titles=tuple(unique[:MAX_TITLES]),
+                extra=max(0, len(unique) - MAX_TITLES),
+            )
         )
-        .sort_values("Count", ascending=False)
-        .reset_index(drop=True)
+    return sorted(entries, key=lambda e: (-e.count, e.name))
+
+
+# ------------------------------------------------------------------ cores
+
+def _hex_to_rgb(color: str) -> tuple[int, int, int]:
+    return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
+
+
+def color_at(t: float, scale: Sequence[str] = MAP_COLOR_SCALE) -> str:
+    """Cor da escala em t (0 a 1), interpolando entre os pontos."""
+    t = min(1.0, max(0.0, t))
+    pos = t * (len(scale) - 1)
+    i = min(int(pos), len(scale) - 2)
+    frac = pos - i
+    a, b = _hex_to_rgb(scale[i]), _hex_to_rgb(scale[i + 1])
+    return "#" + "".join(f"{round(a[k] + (b[k] - a[k]) * frac):02x}" for k in range(3))
+
+
+def color_position(count: int, low: int, high: int) -> float:
+    """Posicao (0 a 1) de uma contagem na escala logaritmica.
+
+    Os filmes por pais sao muito desiguais (894 nos EUA contra 1 em quase metade da lista); numa escala
+    linear tudo que nao fosse o primeiro colocado ficava com a mesma cor escura.
+    """
+    if high <= low:
+        return 1.0
+    return (math.log(count) - math.log(low)) / (math.log(high) - math.log(low))
+
+
+def _ticks(low: int, high: int) -> list[tuple[int, float]]:
+    """Rotulos da legenda: o minimo, as potencias de 10 do meio e o maximo, sem se amontoarem."""
+    marks = [low] + [v for v in (10, 100, 1000, 10000) if low < v < high] + ([high] if high > low else [])
+    out: list[tuple[int, float]] = []
+    for value in marks:
+        pos = color_position(value, low, high)
+        if not out or pos - out[-1][1] >= 0.1:
+            out.append((value, pos))
+    if len(out) > 1 and out[-1][0] != high:
+        out[-1] = (high, 1.0)
+    return out
+
+
+# -------------------------------------------------------------------- svg
+
+def _plural(count: int) -> str:
+    return f"{count} filme" if count == 1 else f"{count} filmes"
+
+
+def _attr(value: str) -> str:
+    return escape(value, quote=True)
+
+
+def render_svg(entries: Sequence[CountryEntry]) -> tuple[str, str]:
+    """(viewBox, camadas SVG). Terra sem dados primeiro; paises com dados por cima, do maior para o menor."""
+    world = load_world()
+    by_iso = {e.iso: e for e in entries}
+    countries: dict[str, str] = world["countries"]
+    points: dict[str, list[int]] = world["points"]
+    with_antarctica = ANTARCTICA in by_iso
+    view = world["view_with_antarctica" if with_antarctica else "view"]
+
+    counts = [e.count for e in entries]
+    low, high = (min(counts), max(counts)) if counts else (1, 1)
+
+    land = [
+        f'<path id="{iso}" d="{d}"/>'
+        for iso, d in countries.items()
+        if iso not in by_iso and (iso != ANTARCTICA or with_antarctica)
+    ]
+
+    def fill(entry: CountryEntry) -> str:
+        return color_at(color_position(entry.count, low, high))
+
+    def label(entry: CountryEntry) -> str:
+        return _attr(f"{entry.name}: {_plural(entry.count)}")
+
+    data = []
+    for entry in entries:  # ja ordenado por contagem: a ordem do Tab vai dos mais para os menos assistidos
+        d = countries.get(entry.iso)
+        if d is None:
+            continue
+        data.append(
+            f'<path id="{entry.iso}" class="has" tabindex="0" role="button" aria-label="{label(entry)}" '
+            f'style="fill:{fill(entry)}" d="{d}"><title>{escape(entry.name)}: {_plural(entry.count)}</title></path>'
+        )
+    for entry in entries:
+        xy = points.get(entry.iso)
+        if xy is None:
+            if entry.iso not in countries:
+                logger.warning("Sem geometria para %s (%s): fora do mapa.", entry.iso, entry.name)
+            continue
+        data.append(
+            f'<circle id="{entry.iso}" class="has dot" tabindex="0" role="button" aria-label="{label(entry)}" '
+            f'cx="{xy[0]}" cy="{xy[1]}" r="45" style="fill:{fill(entry)}">'
+            f"<title>{escape(entry.name)}: {_plural(entry.count)}</title></circle>"
+        )
+
+    layers = f'<g class="land">{"".join(land)}</g><g class="data">{"".join(data)}</g>'
+    return " ".join(str(v) for v in view), layers
+
+
+def render_legend(entries: Sequence[CountryEntry]) -> str:
+    if not entries:
+        return '<p class="empty">Ainda não há países de produção para mostrar.</p>'
+    counts = [e.count for e in entries]
+    low, high = min(counts), max(counts)
+    stops = ", ".join(f"{color} {round(i / (len(MAP_COLOR_SCALE) - 1) * 100)}%" for i, color in enumerate(MAP_COLOR_SCALE))
+    ticks = "".join(
+        f'<span style="left:{round(pos * 100, 1)}%">{value}</span>' for value, pos in _ticks(low, high)
     )
-    return grouped
-
-
-def gerar_mapa(dados: Mapping[str, int | Sequence[str]] | pd.DataFrame, output_path: str = "mapa_filmes.html") -> None:
-    df_counts = build_country_frame(dados)
-
-    if not df_counts.empty:
-        logger.info("\nTop 10 paises:\n%s", df_counts.head(10)[["Country", "Count"]].to_string(index=False))
-
-    fig = px.choropleth(
-        df_counts,
-        locations="ISO_CODE",
-        locationmode="ISO-3",
-        color="Count",
-        hover_name="Country",
-        custom_data=["Films"],
-        color_continuous_scale=MAP_COLOR_SCALE,
-        projection="natural earth",
-        template="plotly_dark",
-        labels={"Count": "Filmes"},
-    )
-    fig.update_traces(
-        hovertemplate="<b>%{hovertext}</b><br>%{z} filmes<br><br>%{customdata[0]}<extra></extra>",
-        marker_line_color=MAP_COLORS["line"],
-        marker_line_width=0.5,
+    return (
+        f'<div class="scale" aria-hidden="true"><div class="ramp" style="background:linear-gradient(90deg, {stops})"></div>'
+        f'<div class="ticks">{ticks}</div></div>'
+        '<p class="scale-note">filmes por país · escala logarítmica</p>'
     )
 
-    fig.update_layout(
-        margin={"r": 0, "t": 0, "l": 0, "b": 0},
-        paper_bgcolor=MAP_COLORS["bg"],
-        plot_bgcolor=MAP_COLORS["bg"],
-        font={"family": "Inter, system-ui, sans-serif", "color": MAP_COLORS["muted"]},
-        hoverlabel={"bgcolor": MAP_COLORS["surface"], "bordercolor": MAP_COLORS["line"], "font_color": "#f2eee6"},
-        coloraxis_colorbar={"thickness": 10, "len": 0.6, "outlinewidth": 0, "title": {"text": "Filmes"}},
-        geo={
-            "bgcolor": MAP_COLORS["bg"],
-            "showframe": False,
-            "showcoastlines": False,
-            "showland": True,
-            "landcolor": MAP_COLORS["land"],
-            "showcountries": True,
-            "countrycolor": MAP_COLORS["line"],
-        },
-    )
 
-    fig.write_html(
-        output_path,
-        default_width="100%",
-        default_height="100%",
-        config={"displaylogo": False, "responsive": True},
-    )
-    _apply_page_style(Path(output_path))
-    logger.info("Mapa salvo em: %s", output_path)
+def _json_for_script(payload: object) -> str:
+    """JSON seguro dentro de <script type="application/json">: titulos vem dos CSVs e nao podem fechar a tag."""
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def _apply_page_style(path: Path) -> None:
-    """Deixa a pagina do mapa sem margem e com o fundo do site (ela roda dentro de um iframe)."""
-    html = path.read_text(encoding="utf-8")
-    style = (
-        f"<style>html,body{{margin:0;height:100%;background:{MAP_COLORS['bg']};}}"
-        ".plotly-graph-div{height:100vh !important;}</style>"
-    )
-    if "<head>" in html and style not in html:
-        path.write_text(html.replace("<head>", f"<head>{style}", 1), encoding="utf-8")
+def map_description(entries: Sequence[CountryEntry]) -> str:
+    """Resumo em texto do mapa (o <desc> do SVG): quantos paises e quais lideram."""
+    if not entries:
+        return "Nenhum país com filmes."
+    top = sorted(entries, key=lambda e: -e.count)[:3]
+    leaders = ", ".join(f"{e.name} ({_plural(e.count)})" for e in top)
+    noun = "país" if len(entries) == 1 else "países"
+    return f"{len(entries)} {noun} com filmes. Mais filmes: {leaders}. A tabela abaixo do mapa lista todos."
+
+
+def render_page(entries: Sequence[CountryEntry]) -> str:
+    """A pagina inteira: HTML, CSS e JS inline, para a unica requisicao ser a do proprio arquivo."""
+    view, layers = render_svg(entries)
+    world = load_world()
+    shown = [e for e in entries if e.iso in world["countries"] or e.iso in world["points"]]
+    payload = {
+        e.iso: {"n": e.name, "c": e.count, "t": list(e.titles), **({"x": e.extra} if e.extra else {})} for e in shown
+    }
+    listing = "".join(f'<tr><th scope="row">{escape(e.name)}</th><td>{e.count}</td></tr>' for e in shown)
+    parts = {
+        "STYLE": (TEMPLATE_DIR / "mapa.css").read_text(encoding="utf-8").strip(),
+        "SCRIPT": (TEMPLATE_DIR / "mapa.js").read_text(encoding="utf-8").strip(),
+        "VIEW": view,
+        "LAYERS": layers,
+        "LEGEND": render_legend(entries),
+        "DATA": _json_for_script(payload),
+        "LIST": listing,
+        "DESC": escape(map_description(shown)),
+    }
+    template = (TEMPLATE_DIR / "mapa.html").read_text(encoding="utf-8")
+    # uma passada so: um titulo de filme com "{{...}}" nao pode virar placeholder
+    page = _PLACEHOLDER.sub(lambda m: parts[m.group(1)], template)
+    return with_csp(page, map_policy(page))
+
+
+def gerar_mapa(dados: Mapping[str, int | Sequence[str]] | Any, output_path: str = "mapa_filmes.html") -> None:
+    entries = build_country_entries(dados)
+    if entries:
+        top = "\n".join(f"  {e.name}: {e.count}" for e in entries[:10])
+        logger.info("\nTop 10 paises:\n%s", top)
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_page(entries), encoding="utf-8")
+    logger.info("Mapa salvo em: %s (%s bytes)", output_path, f"{path.stat().st_size:,}")

@@ -5,18 +5,51 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- `letterboxd-publish`: gera o site publico a partir de uma pasta de dados privada (copia so watched/ratings/diary/tmdb_cache, mapa so do cache, versao publica, revisao de privacidade) sem alterar a pasta.
+- Workflow `publish.yml`: le o repositorio privado de dados com PAT somente leitura e `sparse-checkout`, gera e revisa o site e publica com `upload-pages-artifact`/`deploy-pages`. Comeca em modo teste; publica so com a variable `LETTERBOXD_PUBLISH_ENABLED=true`, e ai `pages.yml` e o workflow semanal deixam de rodar.
+- `tests/test_workflows.py`: permissoes, uso do token, checkout parcial e decisao teste/publicar conferidos no YAML.
+
+- Versao publica do site (`letterboxd-build-site --public`): paginas e `stats.json` sem o historico individual (`films`, `film_meta`); destaques e agregados continuam.
+- `letterboxd-verify-public`: revisa a pasta antes de publicar (export, `profile.csv`, `deleted/`, e-mail, tokens, historico individual, inclusive no JSON embutido). Roda no `pages.yml` e no workflow semanal.
+- Mascaramento de chaves e tokens em todos os logs; no GitHub Actions os avisos nao citam titulos de filmes.
+
+- Testes de navegador com Playwright e axe-core (`npm run test:e2e`, job `e2e` no CI) sobre um site gerado com dados sinteticos: console sem erros, nenhuma requisicao externa, zero violacoes WCAG 2.1 AA, fluxos do Wrapped, filtros e graficos do dashboard, navegacao por teclado.
+- Lighthouse CI (`lighthouserc.json`, job `lighthouse`) com limites de desempenho, acessibilidade, LCP, CLS, TBT, erros no console, terceiros e peso por tipo de recurso.
+- Orcamento de bytes por pagina (`letterboxd-budget`, `src/letterboxd/budget.py`) com teste no pytest.
+- Content Security Policy em `<meta>` gerada no build (`src/letterboxd/csp.py`), com hashes dos scripts inline.
+- Tabelas de dados ("Ver em tabela") para todos os graficos do dashboard e para o mapa; `<title>`/`<desc>` ligados por `aria-labelledby`/`aria-describedby` em cada SVG.
+- Heatmap navegavel por teclado (setas, Home/End, Enter); pontos do Wrapped seguem o padrao de abas com foco preservado; troca de slide anunciada.
+- `modulepreload` para o grafo de modulos de cada pagina e favicon local.
+- `.github/dependabot.yml` (Actions, pip e npm) e `scripts/pin_actions.py` para fixar as Actions por SHA.
+- `tests/test_public_data.py`: falha se export pessoal, e-mail ou historico individual for versionado.
+
+- Mapa de producao em SVG pre-renderizado em Python (`mapa.py` + `worldgeo.py`), com ids ISO por pais, tooltip por mouse, toque e teclado, zoom (botoes, Ctrl+rolagem, pinca) e arraste. `docs/mapa_cinema.html` caiu de 4,86 MB para cerca de 75 KB e nao faz mais nenhuma requisicao externa. A geometria (Natural Earth 1:110m, dominio publico) esta pre-projetada em `src/letterboxd/geo/world_110m.json`.
+- Paises pequenos demais para o contorno em 110m (Hong Kong, Singapura, Malta, Monaco...) aparecem como marcadores no mapa; antes ficavam de fora.
+- Fontes Inter, Space Grotesk e IBM Plex Mono (WOFF2, licenca OFL) hospedadas em `static/fonts/`, com `preload` das duas principais.
+- Posteres com `srcset`/`sizes` (a TMDB serve w92, w154, w185 e w342), `width`/`height`, `decoding="async"` e `referrerpolicy="no-referrer"`.
 - Wrapped le o export oficial do Letterboxd (`.zip` ou CSVs soltos) direto no navegador, para qualquer pessoa, sem enviar nada para servidor; com o `diary.csv` usa datas reais e conta reassistidos.
 - Wrapped abre sozinho com os dados do site, tem seletor de ano (ou historico todo), quatro cores de destaque, nome editavel, download em PNG e botao de compartilhar onde o navegador suporta.
 - Testes do JavaScript com `node --test` (`tests/js/`), tambem no CI.
 - Workflow `pages.yml` que publica `docs/` no GitHub Pages via Actions, inclusive depois da atualizacao semanal.
 
 ### Changed
+- O `pages.yml` publica a versao publica e o workflow semanal so commita `docs/` depois da revisao de privacidade.
+- `embed_json` escapa tambem `>`, `&`, U+2028 e U+2029, alem de `<`.
+- Workflows com `permissions: {}` no topo e permissao minima por job.
+- Dashboard no celular (Lighthouse, perfil movel): CLS de 0,88 para 0,035 e LCP de 2,6 s para 1,4 s. O logo do cabecalho tem espaco reservado, o topo nao espera mais a animacao de entrada e as secoes montadas por JS so aparecem prontas.
+- `favicon.svg` local: acabou o 404 de `/favicon.ico` que aparecia como erro no console.
+- Cor do mapa em escala logaritmica (a linear deixava quase todos os paises com a mesma cor escura perto dos EUA); a legenda mostra a escala.
+- O quadro do mapa no dashboard acompanha a proporcao do mapa e, no celular, reserva um cartao com os filmes do pais tocado.
+- Grade de posteres usa `minmax(min(140px, 44%), 1fr)`: em telas de 320 a 360px passa a ter duas colunas em vez de uma.
 - CSS e JavaScript sairam dos templates para `src/letterboxd/static/` (modulos ES com `// @ts-check`); o `site_renderer` copia a pasta para `docs/static/`.
 - Visual novo nas tres paginas: verde do Letterboxd como destaque, tipografia Space Grotesk/Inter/IBM Plex Mono, posteres no destaque nota maxima.
-- Graficos do dashboard em SVG/CSS no lugar da Chart.js; o card do Wrapped e desenhado em `<canvas>` no lugar do html2canvas. Nenhuma biblioteca de CDN e necessaria alem das fontes.
+- Graficos do dashboard em SVG/CSS no lugar da Chart.js; o card do Wrapped e desenhado em `<canvas>` no lugar do html2canvas. Nenhuma biblioteca de CDN e necessaria.
 - Heatmap e Wrapped abrem no ano mais recente com pelo menos 10 filmes.
 - Mapa com as cores do site, sem margem branca dentro do iframe.
 - Workflow semanal commita tambem `docs/static/`.
+
+### Removed
+- Dependencia do `plotly` (e do `narwhals`, que so ele exigia) e requisicoes a `fonts.googleapis.com`, `fonts.gstatic.com` e `cdn.plot.ly`.
 
 ### Fixed
 - Secret scan do CI falhava em todo pull request: o `gitleaks-action` passou a exigir o `GITHUB_TOKEN` nesse evento.
