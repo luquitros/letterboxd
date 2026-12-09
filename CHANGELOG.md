@@ -5,6 +5,13 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- Disparo da publicacao pelo repositorio privado: o modelo `deploy/letterboxd-data/rss.yml` roda o `publish.yml` publico (`dry_run=false`) quando commita novidade do RSS ou quando um export novo e enviado, com o secret `PUBLISH_DISPATCH_PAT` (fine-grained, so Actions: Read and write no repositorio publico). Sem o secret, fica o agendamento diario, que vira reserva contra a desativacao por 60 dias sem atividade.
+
+- Ligacao com a TMDB em ordem de confianca: `overrides.csv` (correcao manual, `ignore` para nunca buscar) > cache > `tmdb:movieId` do RSS (busca direta pelo id, corrige cache divergente) > busca por titulo com ano conferido. Vale no `letterboxd` local e no novo `letterboxd-match --data`, que atualiza so o `tmdb_cache.csv` (inclusive filmes que so estao no RSS) e roda no workflow do repositorio privado com `TMDB_API_KEY`.
+
+- RSS do Letterboxd: `letterboxd-rss-sync` acumula o feed em `rss_entries.csv` no repositorio privado (modelo de workflow em `deploy/letterboxd-data/rss.yml`), sem duplicar e sem o texto das reviews; XML com DOCTYPE/entidades e recusado, resposta limitada a 2 MB.
+- `letterboxd-publish` soma o RSS acumulado ao export: o export manda ate a data dele; depois, sem duplicar (mesmo `tmdb:movieId` ou nome + ano, na mesma data assistida).
+
 - `letterboxd-publish`: gera o site publico a partir de uma pasta de dados privada (copia so watched/ratings/diary/tmdb_cache, mapa so do cache, versao publica, revisao de privacidade) sem alterar a pasta.
 - Workflow `publish.yml`: le o repositorio privado de dados com PAT somente leitura e `sparse-checkout`, gera e revisa o site e publica com `upload-pages-artifact`/`deploy-pages`. Comeca em modo teste; publica so com a variable `LETTERBOXD_PUBLISH_ENABLED=true`, e ai `pages.yml` e o workflow semanal deixam de rodar.
 - `tests/test_workflows.py`: permissoes, uso do token, checkout parcial e decisao teste/publicar conferidos no YAML.
@@ -33,6 +40,7 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Workflow `pages.yml` que publica `docs/` no GitHub Pages via Actions, inclusive depois da atualizacao semanal.
 
 ### Changed
+- A busca na TMDB nao aceita mais um resultado de outro ano: sem lancamento no ano do export (+/-1), o filme fica "nao encontrado" em vez de virar o primeiro resultado da busca.
 - O `pages.yml` publica a versao publica e o workflow semanal so commita `docs/` depois da revisao de privacidade.
 - `embed_json` escapa tambem `>`, `&`, U+2028 e U+2029, alem de `<`.
 - Workflows com `permissions: {}` no topo e permissao minima por job.

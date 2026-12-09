@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 import requests
 
-from letterboxd.tmdb import TMDBTemporaryError, _escolher_resultado, _get, buscar_detalhes, buscar_paises
+from letterboxd.tmdb import TMDBTemporaryError, _escolher_resultado, _get, buscar_detalhes, buscar_paises, buscar_por_id
 
 
 def test_escolher_resultado_ano_correto():
@@ -19,12 +19,25 @@ def test_escolher_resultado_tolerancia_um_ano():
     assert _escolher_resultado(resultados, "Filme X", "1972") == 1
 
 
-def test_escolher_resultado_fallback():
+def test_escolher_resultado_ano_incompativel_nao_adivinha():
+    # antes caia no primeiro resultado (filme errado no cache); agora e "nao encontrado"
     resultados = [
         {"id": 99, "release_date": "2010-01-01"},
         {"id": 2, "release_date": "2015-01-01"},
     ]
-    assert _escolher_resultado(resultados, "Filme Y", "1972") == 99
+    assert _escolher_resultado(resultados, "Filme Y", "1972") is None
+
+
+def test_escolher_resultado_prefere_ano_exato_a_vizinho():
+    resultados = [
+        {"id": 7, "release_date": "1973-01-01"},  # mais relevante, mas um ano de diferenca
+        {"id": 8, "release_date": "1972-06-01"},
+    ]
+    assert _escolher_resultado(resultados, "Solaris", "1972") == 8
+
+
+def test_escolher_resultado_lista_vazia():
+    assert _escolher_resultado([], "Nada", "2000") is None
 
 
 def test_escolher_resultado_sem_ano():
@@ -110,3 +123,13 @@ def test_buscar_detalhes_ignora_nota_sem_votos(mock_get):
     assert detalhes is not None
     assert detalhes.vote_average is None
     assert detalhes.runtime is None
+
+
+@patch("letterboxd.tmdb._get")
+def test_buscar_por_id_faz_uma_chamada_sem_busca(mock_get):
+    mock_get.return_value = {"production_countries": [{"name": "Japan"}], "credits": {}}
+    details = buscar_por_id("976893", "k")
+    assert details is not None and details.tmdb_id == 976893 and details.countries == ["Japan"]
+    assert mock_get.call_count == 1
+    assert "/movie/976893" in mock_get.call_args.args[0]
+    assert buscar_por_id(0, "k") is None

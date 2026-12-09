@@ -124,7 +124,26 @@ def build_private_folder(data_dir: Path) -> Path:
     (data_dir / "deleted").mkdir(exist_ok=True)
     (data_dir / "deleted" / "diary.csv").write_text("Date,Name,Year\n2021-01-01,Filme Apagado,2001\n", encoding="utf-8")
     (data_dir / "comments.csv").write_text("Date,Content\n2021-01-01,comentario privado\n", encoding="utf-8")
+    _write_rss_store(data_dir)
     return data_dir
+
+
+def _write_rss_store(data_dir: Path) -> None:
+    """RSS acumulado: repete o ultimo registro do diario e soma duas visualizacoes depois do export."""
+    from letterboxd.rss import RssEntry, save_store
+
+    with (data_dir / "diary.csv").open(encoding="utf-8", newline="") as handle:
+        last = max(csv.DictReader(handle), key=lambda r: r["Date"])
+    end = date.fromisoformat(last["Date"])
+    after = [(end + timedelta(days=d)).isoformat() for d in (1, 2)]
+    save_store(
+        data_dir / "rss_entries.csv",
+        [
+            RssEntry("letterboxd-watch-900001", "watch", last["Date"], last["Watched Date"], last["Name"], last["Year"], last["Rating"], False, ""),
+            RssEntry("letterboxd-review-900002", "review", after[0], after[0], "Filme do RSS", "2024", "4.5", False, "990001"),
+            RssEntry("letterboxd-watch-900003", "watch", after[1], after[1], last["Name"], last["Year"], "", True, ""),
+        ],
+    )
 
 
 def build_site(out_dir: Path, *, posters: bool = True, public: bool = False) -> Path:

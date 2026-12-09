@@ -10,10 +10,12 @@ from tqdm import tqdm
 from .cache import cache_miss, carregar_cache, limpar_cache, miss_sentinel, salvar_cache
 from .config import CONFIG, AppConfig
 from .mapa import gerar_mapa
+from .matching import FROM_OVERRIDE, FROM_RSS, load_overrides, plan, rss_hints
 from .models import DETAILS_VERSION, CacheEntry, CountryAggregation, MovieRecord, join_list, split_list
 from .privacy import safe_logs_enabled
+from .rss import STORE_NAME, load_store
 from .stats import gerar_stats
-from .tmdb import MovieDetails, TMDBTemporaryError, buscar_detalhes
+from .tmdb import MovieDetails, TMDBTemporaryError, buscar_detalhes, buscar_por_id
 
 REQUIRED_COLUMNS = {"Name", "Year"}
 TMDB_RATE_LIMIT_SECONDS = 0.25
@@ -32,6 +34,10 @@ class DetailsLookupFn(Protocol):
     def __call__(self, name: str, year: str, api_key: str, /) -> MovieDetails | None: ...
 
 
+class IdLookupFn(Protocol):
+    def __call__(self, movie_id: str, api_key: str, /) -> MovieDetails | None: ...
+
+
 @dataclass(slots=True)
 class PipelineOptions:
     no_open: bool = False
@@ -48,6 +54,11 @@ class ExecutionSummary:
     temporary_failures: int = 0
     without_country: int = 0
     upgraded_entries: int = 0
+    # de onde veio a ligacao com a TMDB nas consultas feitas nesta execucao
+    from_override: int = 0
+    from_rss: int = 0
+    from_search: int = 0
+    ignored_by_override: int = 0
 
 
 @dataclass(slots=True)
@@ -155,8 +166,11 @@ def enrich_movies_with_countries(
     logger: LoggerLike,
     sleep_fn: SleepFn,
     buscar_detalhes_fn: DetailsLookupFn = buscar_detalhes,
+    buscar_por_id_fn: IdLookupFn = buscar_por_id,
+    overrides: dict[tuple[str, str], str] | None = None,
+    hints: dict[tuple[str, str], str] | None = None,
 ) -> tuple[list[dict[str, str]], dict[str, list[str]], set[str], ExecutionSummary]:
-    """Consulta a TMDB (ou o cache) para cada filme e agrega os filmes por pais de producao."""
+    """Liga cada filme a TMDB (overrides > cache > id do RSS > busca) e agrega por pais de producao."""
     aggregation = CountryAggregation(new_cache_entries=[], movies_by_country={}, distinct_countries=set())
     summary = ExecutionSummary()
 
@@ -164,17 +178,28 @@ def enrich_movies_with_countries(
         movie = MovieRecord.from_row(row)
         chave = movie.cache_key
         cached = cache_dict.get(chave)
+        step = plan(movie, cached, overrides=overrides or {}, hints=hints or {}, is_hit=is_cache_hit)
 
-        if is_cache_hit(cached):
+        if step.use_cache:
             assert cached is not None
             paises_str = cached.countries
             summary.cache_hits += 1
+        elif step.ignore:
+            summary.ignored_by_override += 1
+            entry = CacheEntry(name=movie.name, year=movie.year, countries=miss_sentinel())
+            if cached != entry:
+                cache_dict[chave] = entry
+                aggregation.new_cache_entries.append(entry)
+            paises_str = entry.countries
         else:
             summary.api_requests += 1
             if cached is not None:
                 summary.upgraded_entries += 1
             try:
-                details = buscar_detalhes_fn(movie.name, movie.year, tmdb_api_key)
+                if step.tmdb_id:
+                    details = buscar_por_id_fn(step.tmdb_id, tmdb_api_key)
+                else:
+                    details = buscar_detalhes_fn(movie.name, movie.year, tmdb_api_key)
             except TMDBTemporaryError as exc:
                 summary.temporary_failures += 1
                 if safe_logs_enabled():
@@ -187,6 +212,12 @@ def enrich_movies_with_countries(
                 else:
                     continue
             else:
+                if step.source == FROM_OVERRIDE:
+                    summary.from_override += 1
+                elif step.source == FROM_RSS:
+                    summary.from_rss += 1
+                else:
+                    summary.from_search += 1
                 entry = details_to_cache_entry(movie, details)
                 paises_str = entry.countries
                 cache_dict[chave] = entry
@@ -270,12 +301,18 @@ def generate_data_artifacts(
     cache_df, cache_dict = load_cache_state(options, config, logger)
 
     logger.info("Consultando TMDB API...")
+    overrides = load_overrides(config.data_dir / "overrides.csv")
+    hints = rss_hints(load_store(config.data_dir / STORE_NAME))
+    if overrides or hints:
+        logger.info("   Correcoes manuais: %s | ids da TMDB vindos do RSS: %s", len(overrides), len(hints))
     novos_registros, filmes_por_pais, paises_distintos, summary = enrich_movies_with_countries(
         df,
         cache_dict,
         tmdb_api_key=config.tmdb_api_key,
         logger=logger,
         sleep_fn=sleep_fn,
+        overrides=overrides,
+        hints=hints,
     )
 
     salvar_cache(cache_df, novos_registros, config.cache_path)

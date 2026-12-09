@@ -81,8 +81,13 @@ test("posteres: dimensoes explicitas, lazy fora da primeira dobra e sem imagem q
     const visible = page.locator("img:visible");
     const count = await visible.count();
     for (let i = 0; i < count; i++) await visible.nth(i).scrollIntoViewIfNeeded();
-    await page.waitForLoadState("networkidle");
-    const broken = await visible.evaluateAll((imgs) => imgs.filter((i) => !(/** @type {HTMLImageElement} */ (i).naturalWidth > 0)).map((i) => /** @type {HTMLImageElement} */ (i).currentSrc));
+    // espera cada imagem terminar de carregar e decodificar: so o networkidle deixava corrida
+    // (naturalWidth ainda 0 com a resposta ja recebida)
+    const broken = await visible.evaluateAll(async (imgs) => {
+      const all = /** @type {HTMLImageElement[]} */ (imgs);
+      await Promise.all(all.map((img) => img.decode().catch(() => undefined)));
+      return all.filter((img) => !(img.naturalWidth > 0)).map((img) => img.currentSrc);
+    });
     assert.ok(count > 0);
     assert.deepEqual(broken, []);
   } finally {

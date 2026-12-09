@@ -124,6 +124,13 @@ def log_summary(summary: ExecutionSummary, total_movies: int, distinct_countries
     logger.info("   Filmes sem pais: %s", summary.without_country)
     if summary.upgraded_entries:
         logger.info("   Entradas de cache atualizadas: %s", summary.upgraded_entries)
+    if summary.api_requests:
+        logger.info(
+            "   Ligacao com a TMDB: %s por correcao manual, %s pelo id do RSS, %s por busca com ano",
+            summary.from_override, summary.from_rss, summary.from_search,
+        )
+    if summary.ignored_by_override:
+        logger.info("   Ignorados pelo overrides.csv: %s", summary.ignored_by_override)
     logger.info("   Paises distintos encontrados: %s", distinct_countries)
 
 

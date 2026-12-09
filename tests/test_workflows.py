@@ -99,3 +99,89 @@ def test_decisao_do_modo(tmp_path, env, configured, publish):
     subprocess.run(["bash", "-e", "-c", _step("decidir o modo")["run"]], env=full_env, check=True, capture_output=True)
     values = dict(line.split("=", 1) for line in output.read_text().split())
     assert (values["configured"], values["publish"]) == (configured, publish)
+
+
+# --- modelo do workflow do repositorio privado (deploy/letterboxd-data/rss.yml) ---------
+
+RSS_TEMPLATE = yaml.safe_load((WORKFLOWS.parent.parent / "deploy" / "letterboxd-data" / "rss.yml").read_text(encoding="utf-8"))
+
+
+def test_modelo_rss_so_escreve_no_proprio_repositorio():
+    assert RSS_TEMPLATE["permissions"] == {}
+    assert RSS_TEMPLATE["jobs"]["rss"]["permissions"] == {"contents": "write"}
+    # commit com o GITHUB_TOKEN; os dois secrets ficam cada um so no passo que o usa
+    steps = RSS_TEMPLATE["jobs"]["rss"]["steps"]
+    users = {step["name"]: step for step in steps if "secrets." in yaml.safe_dump(step)}
+    assert set(users) == {"atualizar o cache da TMDB", "pedir a publicacao"}
+    assert users["atualizar o cache da TMDB"]["env"] == {"TMDB_API_KEY": "${{ secrets.TMDB_API_KEY }}"}
+    dispatch_env = users["pedir a publicacao"]["env"]
+    assert dispatch_env["GH_TOKEN"] == "${{ secrets.PUBLISH_DISPATCH_PAT }}"
+    assert [v for v in dispatch_env.values() if "secrets." in v] == [dispatch_env["GH_TOKEN"]]
+    # o PAT nao vai para o checkout (o commit usa o GITHUB_TOKEN do proprio repositorio)
+    checkout = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout"))
+    assert "token" not in checkout.get("with", {})
+
+
+def _dispatch_step():
+    return next(s for s in RSS_TEMPLATE["jobs"]["rss"]["steps"] if s["name"] == "pedir a publicacao")
+
+
+def test_modelo_rss_dispara_o_publish_do_repositorio_publico():
+    triggers = RSS_TEMPLATE[True]  # "on" vira True no YAML
+    # export novo enviado dispara; os arquivos que o proprio workflow commita nao entram (sem laco)
+    paths = triggers["push"]["paths"]
+    assert {"watched.csv", "diary.csv", "ratings.csv", "overrides.csv"} <= set(paths)
+    assert "rss_entries.csv" not in paths and "tmdb_cache.csv" not in paths
+    step = _dispatch_step()
+    assert step["if"] == "steps.commit.outputs.changed == 'true' || github.event_name == 'push'"
+    assert "actions/workflows/publish.yml/dispatches" in step["run"]
+    assert "inputs[dry_run]=false" in step["run"]
+    # o publish.yml aceita esse disparo e tem a entrada dry_run
+    publish_on = PUBLISH["on"]
+    assert "dry_run" in publish_on["workflow_dispatch"]["inputs"]
+    assert "schedule" in publish_on  # reserva
+
+
+def _run_dispatch(tmp_path, token):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "gh.log"
+    fake = bindir / "gh"
+    fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\necho "token=$GH_TOKEN" >> "{log}"\n')
+    fake.chmod(0o755)
+    env = {"PATH": f"{bindir}:/usr/bin:/bin", "GH_TOKEN": token, "CODE_REPO": "dono/publico"}
+    out = subprocess.run(["bash", "-e", "-c", _dispatch_step()["run"]], env=env, capture_output=True, text=True, check=True)
+    return out.stdout, (log.read_text() if log.exists() else None)
+
+
+def test_disparo_sem_pat_nao_falha_e_nao_chama_a_api(tmp_path):
+    stdout, log = _run_dispatch(tmp_path, "")
+    assert log is None
+    assert "agendamento diario" in stdout
+
+
+def test_disparo_com_pat_chama_so_o_publish_e_nao_imprime_o_token(tmp_path):
+    stdout, log = _run_dispatch(tmp_path, "pat-falso-123")
+    args = log.splitlines()
+    assert args[:3] == ["api", "--method", "POST"]
+    assert "repos/dono/publico/actions/workflows/publish.yml/dispatches" in args
+    assert "inputs[dry_run]=false" in args and "ref=main" in args
+    assert "token=pat-falso-123" in args  # o gh recebe o token pelo ambiente
+    assert "pat-falso-123" not in stdout
+
+
+@pytest.mark.parametrize("name", ["publish.yml", "pages.yml", "update_dashboard.yml", "ci.yml"])
+def test_nenhuma_expressao_dentro_de_comandos(name):
+    # valores do GitHub entram por env, nunca colados no script (evita injecao de comando)
+    for job in _load(name)["jobs"].values():
+        for step in job.get("steps", []):
+            assert "${{" not in str(step.get("run", "")), f"{name}: {step.get('name')}"
+
+
+def test_modelo_rss_sem_expressao_nos_comandos_e_commit_so_do_acumulado():
+    steps = RSS_TEMPLATE["jobs"]["rss"]["steps"]
+    for step in steps:
+        assert "${{" not in str(step.get("run", "")), step.get("name")
+    commit = next(s for s in steps if s["name"] == "commit se houve novidade")["run"]
+    assert "git add rss_entries.csv" in commit and "git add tmdb_cache.csv" in commit
+    assert "git add -A" not in commit and "git add ." not in commit

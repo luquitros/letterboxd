@@ -26,17 +26,19 @@ import pandas as pd
 
 from .cache import cache_miss, carregar_cache
 from .config import CONFIG, AppConfig
+from .ingest import IngestResult, merge_rss
 from .mapa import gerar_mapa
 from .models import MovieRecord, split_list
 from .pipeline import load_watched_csv
 from .privacy import FORBIDDEN_DIRS, FORBIDDEN_NAMES, check_public_dir, install_log_redaction
+from .rss import STORE_NAME, RSSError, load_store
 from .site_renderer import render_docs_pages
 from .stats import gerar_stats
 
 logger = logging.getLogger(__name__)
 
 # Unicos arquivos lidos da pasta privada: nomes exatos, na raiz.
-PRIVATE_ALLOWLIST = ("watched.csv", "ratings.csv", "diary.csv", "tmdb_cache.csv")
+PRIVATE_ALLOWLIST = ("watched.csv", "ratings.csv", "diary.csv", "tmdb_cache.csv", "rss_entries.csv")
 
 
 class PublishError(Exception):
@@ -51,6 +53,7 @@ class PublishResult:
     films: int = 0
     countries: int = 0
     without_cache: int = 0
+    rss: IngestResult | None = None
 
 
 def stage_private_data(source: Path, work_dir: Path) -> tuple[list[str], list[str]]:
@@ -105,6 +108,8 @@ def build_public_site(data_dir: Path, out_dir: Path, *, site_url: str = "", conf
     with tempfile.TemporaryDirectory(prefix="letterboxd-data-") as tmp:
         work = Path(tmp)
         copied, ignored = stage_private_data(data_dir, work)
+        # RSS acumulado pelo repositorio privado: completa o export nas copias de trabalho
+        rss = merge_rss(work, load_store(work / STORE_NAME)) if (work / STORE_NAME).exists() else None
         run_config = replace(
             config,
             data_dir=work,
@@ -134,7 +139,7 @@ def build_public_site(data_dir: Path, out_dir: Path, *, site_url: str = "", conf
     if problems:
         shutil.rmtree(out_dir)  # nada do que falhou fica para um upload acidental
         raise PublishError("o site gerado nao passou na revisao de privacidade:\n" + "\n".join(f"  - {p}" for p in problems))
-    return PublishResult(out_dir, copied, ignored, films=len(watched), countries=len(by_country), without_cache=without_cache)
+    return PublishResult(out_dir, copied, ignored, films=len(watched), countries=len(by_country), without_cache=without_cache, rss=rss)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -148,13 +153,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     install_log_redaction([CONFIG.tmdb_api_key])
     try:
         result = build_public_site(args.data, args.out, site_url=args.site_url.rstrip("/"))
-    except (PublishError, FileNotFoundError, ValueError) as exc:
+    except (PublishError, RSSError, FileNotFoundError, ValueError) as exc:
         logger.error("Nada foi gerado: %s", exc)
         return 1
     # so contagens e nomes de arquivo: nada de titulo ou dado pessoal no log
     logger.info("Lidos da pasta de dados: %s", ", ".join(result.copied))
     if result.ignored:
         logger.info("Ignorados de proposito (nunca abertos): %s", ", ".join(result.ignored))
+    if result.rss is not None:
+        r = result.rss
+        logger.info(
+            "RSS (depois do export, que vai ate %s): %s visualizacao(oes) nova(s), %s filme(s) novo(s), %s nota(s) atualizada(s); %s ja estavam no export.",
+            r.export_until or "?", r.new_viewings, r.new_films, r.rating_updates, r.already_in_export,
+        )
     logger.info("Filmes: %s | paises no mapa: %s | filmes sem cache da TMDB: %s", result.films, result.countries, result.without_cache)
     logger.info("Site publico em %s (revisao de privacidade ok).", result.out_dir)
     return 0

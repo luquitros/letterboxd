@@ -67,6 +67,29 @@ def test_stage_nao_segue_link_simbolico(tmp_path):
     assert copied == ["watched.csv"]
 
 
+def test_rss_acumulado_entra_sem_duplicar(private, tmp_path):
+    from letterboxd.publish import build_public_site as build
+
+    result = build(private, tmp_path / "site")
+    assert result.rss is not None
+    assert (result.rss.new_viewings, result.rss.new_films, result.rss.already_in_export) == (2, 1, 1)
+    stats = json.loads((tmp_path / "site" / "stats.json").read_text(encoding="utf-8"))
+    without = build(_without_rss(private, tmp_path), tmp_path / "site2")
+    stats_without = json.loads((tmp_path / "site2" / "stats.json").read_text(encoding="utf-8"))
+    assert without.rss is None
+    assert stats["viewings"] == stats_without["viewings"] + 2
+    assert stats["total"] == stats_without["total"] + 1
+
+
+def _without_rss(private: Path, tmp_path: Path) -> Path:
+    import shutil
+
+    copy = tmp_path / "sem-rss"
+    shutil.copytree(private, copy)
+    (copy / "rss_entries.csv").unlink()
+    return copy
+
+
 def test_pasta_de_dados_fica_intacta(published):
     _, before, after = published
     assert before == after

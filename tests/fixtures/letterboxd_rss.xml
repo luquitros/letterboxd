@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:letterboxd="https://letterboxd.com" xmlns:tmdb="https://themoviedb.org" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Letterboxd - fulano</title>
+    <link>https://letterboxd.com/fulano/</link>
+    <description>Letterboxd - fulano</description>
+    <item>
+      <title>Perfect Days, 2023 - ★★★★½</title>
+      <link>https://letterboxd.com/fulano/film/perfect-days/</link>
+      <guid isPermaLink="false">letterboxd-review-100000001</guid>
+      <pubDate>Sat, 22 Feb 2025 09:12:34 +1300</pubDate>
+      <letterboxd:watchedDate>2025-02-21</letterboxd:watchedDate>
+      <letterboxd:rewatch>No</letterboxd:rewatch>
+      <letterboxd:filmTitle>Perfect Days</letterboxd:filmTitle>
+      <letterboxd:filmYear>2023</letterboxd:filmYear>
+      <letterboxd:memberRating>4.5</letterboxd:memberRating>
+      <tmdb:movieId>976893</tmdb:movieId>
+      <description><![CDATA[<p><img src="https://a.ltrbxd.example.invalid/p.jpg"/></p><p>texto privado da review</p>]]></description>
+      <dc:creator>fulano</dc:creator>
+    </item>
+    <item>
+      <title>Pather Panchali, 1955</title>
+      <link>https://letterboxd.com/fulano/film/pather-panchali/</link>
+      <guid isPermaLink="false">letterboxd-watch-100000002</guid>
+      <pubDate>Fri, 21 Feb 2025 10:00:00 +1300</pubDate>
+      <letterboxd:watchedDate>2025-02-20</letterboxd:watchedDate>
+      <letterboxd:rewatch>Yes</letterboxd:rewatch>
+      <letterboxd:filmTitle>Pather Panchali</letterboxd:filmTitle>
+      <letterboxd:filmYear>1955</letterboxd:filmYear>
+      <tmdb:movieId>5801</tmdb:movieId>
+      <description><![CDATA[<p>Watched on Thursday February 20, 2025.</p>]]></description>
+      <dc:creator>fulano</dc:creator>
+    </item>
+    <item>
+      <title>Filme sem id da TMDB, 2024 - ★★★</title>
+      <link>https://letterboxd.com/fulano/film/sem-id/</link>
+      <guid isPermaLink="false">letterboxd-watch-100000003</guid>
+      <pubDate>Thu, 20 Feb 2025 10:00:00 +1300</pubDate>
+      <letterboxd:watchedDate>2025-02-19</letterboxd:watchedDate>
+      <letterboxd:rewatch>No</letterboxd:rewatch>
+      <letterboxd:filmTitle>Filme sem id da TMDB</letterboxd:filmTitle>
+      <letterboxd:filmYear>2024</letterboxd:filmYear>
+      <letterboxd:memberRating>3.0</letterboxd:memberRating>
+      <dc:creator>fulano</dc:creator>
+    </item>
+    <item>
+      <title>Minha lista de 2024</title>
+      <link>https://letterboxd.com/fulano/list/minha-lista/</link>
+      <guid isPermaLink="false">letterboxd-list-555</guid>
+      <pubDate>Wed, 19 Feb 2025 10:00:00 +1300</pubDate>
+      <description><![CDATA[<p>lista</p>]]></description>
+      <dc:creator>fulano</dc:creator>
+    </item>
+    <item>
+      <title>Perfect Days, 2023 (repetido no feed)</title>
+      <link>https://letterboxd.com/fulano/film/perfect-days/</link>
+      <guid isPermaLink="false">letterboxd-review-100000001</guid>
+      <pubDate>Sat, 22 Feb 2025 09:12:34 +1300</pubDate>
+      <letterboxd:watchedDate>2025-02-21</letterboxd:watchedDate>
+      <letterboxd:filmTitle>Perfect Days</letterboxd:filmTitle>
+      <letterboxd:filmYear>2023</letterboxd:filmYear>
+    </item>
+  </channel>
+</rss>
