@@ -4,8 +4,9 @@
 # A cada 6 horas le o feed RSS publico do Letterboxd e soma as entradas novas em
 # rss_entries.csv, sem duplicar. Com o secret TMDB_API_KEY, tambem atualiza o tmdb_cache.csv
 # (overrides.csv > cache > id do RSS > busca com ano), no maximo 300 consultas por vez.
-# Commita so quando ha novidade, e so esses dois arquivos. Usa o GITHUB_TOKEN do proprio
-# repositorio privado (nenhum PAT).
+# Commita so quando ha novidade, e so esses dois arquivos, com o GITHUB_TOKEN do proprio
+# repositorio privado. Quando os dados mudam (novidade no feed ou export novo enviado), pede ao
+# repositorio publico que publique, com o PAT PUBLISH_DISPATCH_PAT (so Actions no publico).
 #
 # Configuracao no repositorio privado (Settings > Secrets and variables > Actions > Variables):
 #   LETTERBOXD_USER        seu usuario do Letterboxd
@@ -15,12 +16,22 @@
 #   LETTERBOXD_CODE_REPO   (opcional) dono/repositorio do codigo; padrao luquitros/letterboxd
 # Secret opcional (aba Secrets):
 #   TMDB_API_KEY           chave v3 da TMDB; sem ela o cache nao e atualizado
+#   PUBLISH_DISPATCH_PAT   PAT fine-grained: so o repositorio publico, Actions: Read and write.
+#                          Sem ele, a publicacao fica para o agendamento diario do publico.
 
 name: acumular rss e atualizar o cache
 
 on:
   schedule:
     - cron: "41 */6 * * *"
+  # export novo enviado (ou correcao no overrides.csv): atualiza e publica na hora
+  push:
+    branches: [main]
+    paths:
+      - watched.csv
+      - diary.csv
+      - ratings.csv
+      - overrides.csv
   workflow_dispatch:
 
 permissions: {}
@@ -34,7 +45,7 @@ jobs:
     name: acumular o feed
     runs-on: ubuntu-latest
     permissions:
-      # unica permissao: commitar rss_entries.csv neste repositorio
+      # unica permissao: commitar rss_entries.csv e tmdb_cache.csv neste repositorio
       contents: write
 
     steps:
@@ -53,7 +64,9 @@ jobs:
         run: pip install "letterboxd @ git+https://github.com/${CODE_REPO}@${CODE_REF}"
 
       # o log tem so contagens; falha do feed nao altera o que ja foi acumulado
+      # num push (export novo) uma falha do feed nao impede de publicar o export
       - name: ler o feed e acumular
+        continue-on-error: ${{ github.event_name == 'push' }}
         env:
           LETTERBOXD_USER: ${{ vars.LETTERBOXD_USER }}
         run: letterboxd-rss-sync --store rss_entries.csv
@@ -70,6 +83,7 @@ jobs:
           letterboxd-match --data . --limit 300
 
       - name: commit se houve novidade
+        id: commit
         run: |
           git add rss_entries.csv
           if [ -f tmdb_cache.csv ]; then git add tmdb_cache.csv; fi
@@ -81,3 +95,20 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "rss e cache da tmdb: novidades"
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      # pede ao repositorio publico para rodar o publish.yml (que gera, revisa e publica).
+      # O PAT so pode disparar workflows la; nao le nem escreve codigo nem dados.
+      - name: pedir a publicacao
+        if: steps.commit.outputs.changed == 'true' || github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.PUBLISH_DISPATCH_PAT }}
+          CODE_REPO: ${{ vars.LETTERBOXD_CODE_REPO || 'luquitros/letterboxd' }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Sem o secret PUBLISH_DISPATCH_PAT: a publicacao fica para o agendamento diario."
+            exit 0
+          fi
+          gh api --method POST "repos/${CODE_REPO}/actions/workflows/publish.yml/dispatches" \
+            -f ref=main -f "inputs[dry_run]=false" --silent
+          echo "Publicacao pedida ao repositorio publico."

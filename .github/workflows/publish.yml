@@ -8,13 +8,17 @@ name: publicar a partir dos dados privados
 #   secret   LETTERBOXD_DATA_TOKEN       PAT fine-grained: so esse repositorio, Contents: read
 #   variable LETTERBOXD_PUBLISH_ENABLED  "true" para publicar de verdade (sem ela: so modo teste)
 #
+# Quem dispara: o workflow do repositorio privado, sempre que os dados mudam (workflow_dispatch
+# com dry_run=false, via PUBLISH_DISPATCH_PAT), e o agendamento diario, de reserva.
+#
 # Sem a variavel LETTERBOXD_PUBLISH_ENABLED, todo run e modo teste: le os dados, gera o site,
 # roda a revisao de privacidade e para antes do upload. Com ela ligada, este workflow passa a ser
 # o unico que publica (pages.yml e "atualizar dashboard" deixam de rodar).
 
 on:
   schedule:
-    # todo dia; tambem mantem o agendamento vivo (o GitHub desliga agendamentos parados)
+    # reserva: o GitHub desliga agendamentos de repositorio publico sem atividade por 60 dias;
+    # o disparo vindo do repositorio privado nao depende disso
     - cron: "17 9 * * *"
   workflow_dispatch:
     inputs:

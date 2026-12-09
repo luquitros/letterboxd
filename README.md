@@ -424,11 +424,37 @@ Como funciona cada execucao:
 4. **Teste.** Em Actions > "publicar a partir dos dados privados" > Run workflow (com "Modo
    teste" marcado). O resumo do run mostra quantos arquivos foram gerados; nada e publicado.
 5. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
-   `LETTERBOXD_PUBLISH_ENABLED` = `true`. A partir dai o `publish.yml` publica todo dia (e quando
-   rodado manualmente sem o modo teste), e o `pages.yml` e o "atualizar dashboard" deixam de rodar
-   sozinhos, para so um fluxo publicar.
+   `LETTERBOXD_PUBLISH_ENABLED` = `true`. A partir dai o `publish.yml` publica quando o
+   repositorio privado pede (veja "Disparo da publicacao" abaixo), todo dia pelo agendamento e
+   quando rodado manualmente sem o modo teste; o `pages.yml` e o "atualizar dashboard" deixam de
+   rodar sozinhos, para so um fluxo publicar.
 
 Para desligar e voltar ao fluxo antigo, apague a variable `LETTERBOXD_PUBLISH_ENABLED`.
+
+### Disparo da publicacao (repositorio privado > publico)
+
+O GitHub desliga o agendamento de um repositorio publico depois de 60 dias sem atividade, e com
+os dados fora daqui este repositorio pode ficar parado. Por isso quem avisa que ha dados novos e
+o workflow do `letterboxd-data` (o mesmo do RSS, abaixo): depois de commitar novidade do feed, ou
+quando voce envia um export novo (`watched.csv`, `diary.csv`, `ratings.csv` ou `overrides.csv`),
+ele roda o `publish.yml` daqui com `dry_run=false`. O agendamento diario fica de reserva.
+
+Para isso, um segundo token, separado do de leitura:
+
+1. GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens >
+   Generate new token:
+   - Repository access: **Only select repositories** > so **este** repositorio (o publico);
+   - Permissions > Repository permissions > **Actions: Read and write**; nenhuma outra
+     (sem Contents: o token so consegue pedir runs de workflow, nao le nem altera codigo);
+   - uma data de expiracao;
+2. no `letterboxd-data`, em Settings > Secrets and variables > Actions > Secrets:
+   `PUBLISH_DISPATCH_PAT` = esse token;
+3. se este repositorio nao for `luquitros/letterboxd`, crie tambem a variable
+   `LETTERBOXD_CODE_REPO` no `letterboxd-data` com `dono/repositorio`.
+
+Sem o secret, nada falha: o passo avisa no log e a publicacao fica para o agendamento diario.
+Com `LETTERBOXD_PUBLISH_ENABLED` desligada aqui, o disparo so roda o modo teste (a decisao de
+publicar e sempre deste repositorio).
 
 ### RSS: o que acontece entre um export e outro
 
@@ -442,9 +468,11 @@ entre exports, o proprio repositorio privado acumula o feed em `rss_entries.csv`
    repositorio, para o workflow privado so rodar codigo que voce revisou; sem ela usa `main`);
 3. em Settings > Actions > General > Workflow permissions do `letterboxd-data`, deixe
    "Read and write permissions" (o workflow so commita `rss_entries.csv` e `tmdb_cache.csv`, com
-   o token do proprio repositorio; nenhum PAT);
+   o token do proprio repositorio);
 4. opcional: o secret `TMDB_API_KEY` no `letterboxd-data`, para o cache da TMDB ser atualizado
    la (veja "Ligacao com a TMDB" abaixo).
+5. opcional, recomendado: o secret `PUBLISH_DISPATCH_PAT`, para publicar assim que houver
+   novidade (veja "Disparo da publicacao" acima).
 
 A cada 6 horas o workflow le o feed e soma as entradas novas, sem duplicar (cada entrada do
 diario tem um `guid` unico). So campos estruturados sao guardados: titulo, ano, data assistida,

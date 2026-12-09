@@ -5,6 +5,8 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- Disparo da publicacao pelo repositorio privado: o modelo `deploy/letterboxd-data/rss.yml` roda o `publish.yml` publico (`dry_run=false`) quando commita novidade do RSS ou quando um export novo e enviado, com o secret `PUBLISH_DISPATCH_PAT` (fine-grained, so Actions: Read and write no repositorio publico). Sem o secret, fica o agendamento diario, que vira reserva contra a desativacao por 60 dias sem atividade.
+
 - Ligacao com a TMDB em ordem de confianca: `overrides.csv` (correcao manual, `ignore` para nunca buscar) > cache > `tmdb:movieId` do RSS (busca direta pelo id, corrige cache divergente) > busca por titulo com ano conferido. Vale no `letterboxd` local e no novo `letterboxd-match --data`, que atualiza so o `tmdb_cache.csv` (inclusive filmes que so estao no RSS) e roda no workflow do repositorio privado com `TMDB_API_KEY`.
 
 - RSS do Letterboxd: `letterboxd-rss-sync` acumula o feed em `rss_entries.csv` no repositorio privado (modelo de workflow em `deploy/letterboxd-data/rss.yml`), sem duplicar e sem o texto das reviews; XML com DOCTYPE/entidades e recusado, resposta limitada a 2 MB.
