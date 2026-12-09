@@ -1,0 +1,67 @@
+# Modelo para o repositorio PRIVADO de dados (letterboxd-data).
+# Copie para .github/workflows/rss.yml la. Nao roda neste repositorio publico.
+#
+# A cada 6 horas le o feed RSS publico do Letterboxd e soma as entradas novas em
+# rss_entries.csv, sem duplicar. Commita so quando ha novidade. Usa o GITHUB_TOKEN do proprio
+# repositorio privado (nenhum PAT) e nao toca em nenhum outro arquivo.
+#
+# Configuracao no repositorio privado (Settings > Secrets and variables > Actions > Variables):
+#   LETTERBOXD_USER        seu usuario do Letterboxd
+#   LETTERBOXD_CODE_REF    commit (SHA completo) do repositorio publico cujo codigo sera usado.
+#                          Fixar o SHA evita que uma mudanca no repositorio publico rode aqui,
+#                          com acesso aos seus dados, sem voce revisar. Sem ela, usa "main".
+#   LETTERBOXD_CODE_REPO   (opcional) dono/repositorio do codigo; padrao luquitros/letterboxd
+
+name: acumular rss
+
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rss
+  cancel-in-progress: false
+
+jobs:
+  rss:
+    name: acumular o feed
+    runs-on: ubuntu-latest
+    permissions:
+      # unica permissao: commitar rss_entries.csv neste repositorio
+      contents: write
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: configurar python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: instalar o codigo do dashboard
+        env:
+          CODE_REPO: ${{ vars.LETTERBOXD_CODE_REPO || 'luquitros/letterboxd' }}
+          CODE_REF: ${{ vars.LETTERBOXD_CODE_REF || 'main' }}
+        run: pip install "letterboxd @ git+https://github.com/${CODE_REPO}@${CODE_REF}"
+
+      # o log tem so contagens; falha do feed nao altera o que ja foi acumulado
+      - name: ler o feed e acumular
+        env:
+          LETTERBOXD_USER: ${{ vars.LETTERBOXD_USER }}
+        run: letterboxd-rss-sync --store rss_entries.csv
+
+      - name: commit se houve novidade
+        run: |
+          git add rss_entries.csv
+          if git diff --cached --quiet; then
+            echo "Nada novo no feed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "rss: novas entradas"
+          git push

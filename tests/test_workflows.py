@@ -99,3 +99,30 @@ def test_decisao_do_modo(tmp_path, env, configured, publish):
     subprocess.run(["bash", "-e", "-c", _step("decidir o modo")["run"]], env=full_env, check=True, capture_output=True)
     values = dict(line.split("=", 1) for line in output.read_text().split())
     assert (values["configured"], values["publish"]) == (configured, publish)
+
+
+# --- modelo do workflow do repositorio privado (deploy/letterboxd-data/rss.yml) ---------
+
+RSS_TEMPLATE = yaml.safe_load((WORKFLOWS.parent.parent / "deploy" / "letterboxd-data" / "rss.yml").read_text(encoding="utf-8"))
+
+
+def test_modelo_rss_so_escreve_no_proprio_repositorio():
+    assert RSS_TEMPLATE["permissions"] == {}
+    assert RSS_TEMPLATE["jobs"]["rss"]["permissions"] == {"contents": "write"}
+    assert "secrets." not in yaml.safe_dump(RSS_TEMPLATE)  # nenhum PAT: so o GITHUB_TOKEN
+
+
+@pytest.mark.parametrize("name", ["publish.yml", "pages.yml", "update_dashboard.yml", "ci.yml"])
+def test_nenhuma_expressao_dentro_de_comandos(name):
+    # valores do GitHub entram por env, nunca colados no script (evita injecao de comando)
+    for job in _load(name)["jobs"].values():
+        for step in job.get("steps", []):
+            assert "${{" not in str(step.get("run", "")), f"{name}: {step.get('name')}"
+
+
+def test_modelo_rss_sem_expressao_nos_comandos_e_commit_so_do_acumulado():
+    steps = RSS_TEMPLATE["jobs"]["rss"]["steps"]
+    for step in steps:
+        assert "${{" not in str(step.get("run", "")), step.get("name")
+    commit = next(s for s in steps if s["name"] == "commit se houve novidade")["run"]
+    assert "git add rss_entries.csv" in commit and "git add -A" not in commit and "git add ." not in commit

@@ -53,6 +53,7 @@ letterboxd-build-site = "letterboxd.build_site:main"
 letterboxd-budget = "letterboxd.budget:main"
 letterboxd-verify-public = "letterboxd.privacy:main"
 letterboxd-publish = "letterboxd.publish:main"
+letterboxd-rss-sync = "letterboxd.rss:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -115,6 +116,8 @@ files = [
   "src/letterboxd/budget.py",
   "src/letterboxd/privacy.py",
   "src/letterboxd/publish.py",
+  "src/letterboxd/rss.py",
+  "src/letterboxd/ingest.py",
 ]
 
 [[tool.mypy.overrides]]

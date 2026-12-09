@@ -281,6 +281,9 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_privacy.py` (versao publica do stats, revisao da pasta publicada, mascaramento de segredos nos logs)
 - `tests/test_public_data.py` (nenhum export pessoal versionado, `stats.json` publico sem historico individual)
 - `tests/test_budget.py` (orcamento de bytes por pagina e `modulepreload`)
+- `tests/test_publish.py` (site publico a partir da pasta privada)
+- `tests/test_rss.py` e `tests/test_ingest.py` (feed RSS, acumulo e mescla com o export)
+- `tests/test_workflows.py` (permissoes, tokens e decisoes dos workflows, conferidos no YAML)
 - `tests/test_pin_actions.py` (script que fixa as GitHub Actions por SHA)
 - `tests/e2e/` (navegador: Playwright + axe-core, ver abaixo)
 
@@ -394,7 +397,7 @@ este repositorio.
 Como funciona cada execucao:
 
 1. checkout deste repositorio e do `letterboxd-data`, este com `sparse-checkout`: so
-   `watched.csv`, `ratings.csv`, `diary.csv` e `tmdb_cache.csv` sao baixados (o resto do export nem
+   `watched.csv`, `ratings.csv`, `diary.csv`, `tmdb_cache.csv` e `rss_entries.csv` sao baixados (o resto do export nem
    chega ao runner), e o token nao fica gravado no `.git` (`persist-credentials: false`);
 2. `letterboxd-publish` copia esses quatro arquivos para uma pasta temporaria, gera o
    `stats.json`, o mapa (so com o cache da TMDB, sem chamar a API) e as paginas publicas em
@@ -406,8 +409,8 @@ Como funciona cada execucao:
 
 1. **Repositorio de dados.** Crie um repositorio **privado** (ex.: `letterboxd-data`) com os CSVs
    do export na raiz: `watched.csv` (obrigatorio), `diary.csv`, `ratings.csv` e, se tiver,
-   `tmdb_cache.csv` (gerado pelo `letterboxd` local). Pode subir o export inteiro: so esses quatro
-   sao lidos.
+   `tmdb_cache.csv` (gerado pelo `letterboxd` local). Pode subir o export inteiro: so esses e o
+   `rss_entries.csv` (veja "RSS" abaixo) sao lidos.
 2. **Token somente leitura.** Em GitHub > Settings > Developer settings > Personal access tokens >
    Fine-grained tokens > Generate new token:
    - Repository access: **Only select repositories** > so o `letterboxd-data`;
@@ -425,6 +428,43 @@ Como funciona cada execucao:
    sozinhos, para so um fluxo publicar.
 
 Para desligar e voltar ao fluxo antigo, apague a variable `LETTERBOXD_PUBLISH_ENABLED`.
+
+### RSS: o que acontece entre um export e outro
+
+O feed RSS publico do Letterboxd so traz as ~50 atividades mais recentes. Para nada se perder
+entre exports, o proprio repositorio privado acumula o feed em `rss_entries.csv`:
+
+1. copie `deploy/letterboxd-data/rss.yml` deste repositorio para
+   `.github/workflows/rss.yml` no `letterboxd-data`;
+2. no `letterboxd-data`, em Settings > Secrets and variables > Actions > Variables, crie
+   `LETTERBOXD_USER` (seu usuario) e `LETTERBOXD_CODE_REF` (o SHA completo de um commit deste
+   repositorio, para o workflow privado so rodar codigo que voce revisou; sem ela usa `main`);
+3. em Settings > Actions > General > Workflow permissions do `letterboxd-data`, deixe
+   "Read and write permissions" (o workflow so commita `rss_entries.csv`, com o token do
+   proprio repositorio; nenhum PAT).
+
+A cada 6 horas o workflow le o feed e soma as entradas novas, sem duplicar (cada entrada do
+diario tem um `guid` unico). So campos estruturados sao guardados: titulo, ano, data assistida,
+data do registro, nota, reassistido e `tmdb:movieId`. O texto das reviews e descartado. Se o
+feed falhar, o arquivo fica como estava.
+
+Na publicacao, `letterboxd-publish` soma o RSS ao export (nas copias de trabalho):
+
+- **o export manda ate a data dele**: entradas registradas antes do ultimo registro do
+  `diary.csv` sao ignoradas, entao edicoes e exclusoes feitas no Letterboxd valem quando voce sobe
+  um export novo;
+- **depois disso, sem duplicar**: uma entrada so vira visualizacao nova se o diario nao tiver o
+  mesmo filme na mesma data assistida. "Mesmo filme" e o mesmo `tmdb:movieId` quando os dois
+  lados tem id (o do export vem do cache da TMDB); senao, nome + ano. Dois registros do mesmo
+  filme no mesmo dia continuam dois;
+- filmes novos entram no `watched.csv` e a nota mais recente atualiza o `ratings.csv`;
+- se o acumulo comecou com o feed ja cheio e depois do fim do export, o log avisa que pode haver
+  atividades faltando no intervalo (suba um export novo).
+
+Limite conhecido: uma entrada apagada no Letterboxd depois do ultimo export continua no
+acumulado ate o proximo export cobrir aquela data.
+
+Localmente: `letterboxd-rss-sync --user seu_usuario --store ..\letterboxd-data\rss_entries.csv`.
 
 Localmente, o mesmo comando gera o site publico a partir de qualquer pasta de dados:
 

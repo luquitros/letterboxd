@@ -76,7 +76,7 @@ jobs:
           persist-credentials: false
 
       # PAT somente leitura, usado so neste passo e sem ficar gravado no .git (persist-credentials).
-      # sparse-checkout: so os quatro CSVs usados chegam ao disco; profile.csv, deleted/ e o
+      # sparse-checkout: so os CSVs usados chegam ao disco; profile.csv, deleted/ e o
       # resto do export nem sao baixados para o runner.
       - name: checkout dos dados privados (somente leitura)
         if: steps.mode.outputs.configured == 'true'
@@ -93,6 +93,7 @@ jobs:
             /ratings.csv
             /diary.csv
             /tmdb_cache.csv
+            /rss_entries.csv
 
       - name: configurar python
         if: steps.mode.outputs.configured == 'true'

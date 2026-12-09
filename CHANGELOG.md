@@ -5,6 +5,9 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- RSS do Letterboxd: `letterboxd-rss-sync` acumula o feed em `rss_entries.csv` no repositorio privado (modelo de workflow em `deploy/letterboxd-data/rss.yml`), sem duplicar e sem o texto das reviews; XML com DOCTYPE/entidades e recusado, resposta limitada a 2 MB.
+- `letterboxd-publish` soma o RSS acumulado ao export: o export manda ate a data dele; depois, sem duplicar (mesmo `tmdb:movieId` ou nome + ano, na mesma data assistida).
+
 - `letterboxd-publish`: gera o site publico a partir de uma pasta de dados privada (copia so watched/ratings/diary/tmdb_cache, mapa so do cache, versao publica, revisao de privacidade) sem alterar a pasta.
 - Workflow `publish.yml`: le o repositorio privado de dados com PAT somente leitura e `sparse-checkout`, gera e revisa o site e publica com `upload-pages-artifact`/`deploy-pages`. Comeca em modo teste; publica so com a variable `LETTERBOXD_PUBLISH_ENABLED=true`, e ai `pages.yml` e o workflow semanal deixam de rodar.
 - `tests/test_workflows.py`: permissoes, uso do token, checkout parcial e decisao teste/publicar conferidos no YAML.
