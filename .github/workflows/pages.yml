@@ -34,7 +34,8 @@ concurrency:
 jobs:
   build:
     name: montar o site
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # com LETTERBOXD_PUBLISH_ENABLED=true quem publica e o publish.yml (dados do repositorio privado)
+    if: vars.LETTERBOXD_PUBLISH_ENABLED != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: read

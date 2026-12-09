@@ -113,6 +113,20 @@ def build_data(data_dir: Path, seed: int = 42, *, posters: bool = True) -> dict[
     return {country: titles for country, titles in by_country.items() if split_list(country)}
 
 
+def build_private_folder(data_dir: Path) -> Path:
+    """Pasta como o checkout do letterboxd-data: CSVs usados + partes sensiveis do export.
+
+    `profile.csv` (com e-mail) e `deleted/` estao ali de proposito: o publish nao pode le-los nem
+    deixa-los chegar ao site.
+    """
+    build_data(data_dir)
+    (data_dir / "profile.csv").write_text("Date Joined,Username,Email\n2020-01-01,pessoa,pessoa.teste@dominio.invalid\n", encoding="utf-8")
+    (data_dir / "deleted").mkdir(exist_ok=True)
+    (data_dir / "deleted" / "diary.csv").write_text("Date,Name,Year\n2021-01-01,Filme Apagado,2001\n", encoding="utf-8")
+    (data_dir / "comments.csv").write_text("Date,Content\n2021-01-01,comentario privado\n", encoding="utf-8")
+    return data_dir
+
+
 def build_site(out_dir: Path, *, posters: bool = True, public: bool = False) -> Path:
     """Monta o site em `out_dir` (pagina inicial, dashboard, wrapped, mapa, estaticos).
 
@@ -145,5 +159,8 @@ def build_site(out_dir: Path, *, posters: bool = True, public: bool = False) -> 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     target = Path(args[0] if args else "build/e2e-site").resolve()
-    build_site(target, posters="--no-posters" not in sys.argv, public="--public" in sys.argv)
+    if "--private-folder" in sys.argv:
+        build_private_folder(target)
+    else:
+        build_site(target, posters="--no-posters" not in sys.argv, public="--public" in sys.argv)
     print(target)

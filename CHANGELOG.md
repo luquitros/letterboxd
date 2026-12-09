@@ -5,6 +5,10 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- `letterboxd-publish`: gera o site publico a partir de uma pasta de dados privada (copia so watched/ratings/diary/tmdb_cache, mapa so do cache, versao publica, revisao de privacidade) sem alterar a pasta.
+- Workflow `publish.yml`: le o repositorio privado de dados com PAT somente leitura e `sparse-checkout`, gera e revisa o site e publica com `upload-pages-artifact`/`deploy-pages`. Comeca em modo teste; publica so com a variable `LETTERBOXD_PUBLISH_ENABLED=true`, e ai `pages.yml` e o workflow semanal deixam de rodar.
+- `tests/test_workflows.py`: permissoes, uso do token, checkout parcial e decisao teste/publicar conferidos no YAML.
+
 - Versao publica do site (`letterboxd-build-site --public`): paginas e `stats.json` sem o historico individual (`films`, `film_meta`); destaques e agregados continuam.
 - `letterboxd-verify-public`: revisa a pasta antes de publicar (export, `profile.csv`, `deleted/`, e-mail, tokens, historico individual, inclusive no JSON embutido). Roda no `pages.yml` e no workflow semanal.
 - Mascaramento de chaves e tokens em todos os logs; no GitHub Actions os avisos nao citam titulos de filmes.

@@ -82,7 +82,7 @@ def test_pasta_limpa_passa(tmp_path):
         ({"export.zip": "PK"}, "export.zip: arquivo de dados"),
         ({"data/x.txt": "x"}, "data/: pasta do export"),
         ({"watched.csv": "Name\n"}, "watched.csv: arquivo de dados"),
-        ({"about.html": "<p>pessoa@gmail.com</p>"}, "about.html: contem endereco de e-mail"),
+        ({"about.html": "<p>pessoa@dominio.invalid</p>"}, "about.html: contem endereco de e-mail"),
         ({"app.js": "fetch('https://api.themoviedb.org/3/movie/1?api_key=abcdef123')"}, "app.js: contem token"),
         ({"stats.json": json.dumps(STATS)}, "stats.json: historico individual em 'films'"),
     ],
@@ -108,7 +108,7 @@ def test_chave_conhecida_e_procurada_literalmente(tmp_path):
 
 
 def test_mensagens_nao_repetem_o_conteudo_achado(tmp_path):
-    site = _site(tmp_path, {"a.html": "<p>pessoa@gmail.com</p>", "b.js": f"x = '{KEY}'"})
+    site = _site(tmp_path, {"a.html": "<p>pessoa@dominio.invalid</p>", "b.js": f"x = '{KEY}'"})
     problems = " ".join(check_public_dir(site, secrets=[KEY]))
     assert "pessoa@" not in problems and KEY not in problems
 

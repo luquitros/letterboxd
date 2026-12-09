@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { ensurePublicSite, formatViolations, instrumentedPage, launch, PUBLIC_SITE, ROOT, runAxe, startServer } from "./helpers.mjs";
@@ -32,6 +32,11 @@ describe("site publico", () => {
     const stats = JSON.parse(readFileSync(join(PUBLIC_SITE, "stats.json"), "utf8"));
     assert.equal(stats.films, undefined);
     assert.equal(stats.public, true);
+    // nada do que estava so na pasta privada chega ao site
+    const leaks = readdirSync(PUBLIC_SITE, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.(html|json|js|css|svg|txt)$/.test(f))
+      .filter((f) => /pessoa\.teste@|Filme Apagado|comentario privado/.test(readFileSync(join(PUBLIC_SITE, f), "utf8")));
+    assert.deepEqual(leaks, []);
   });
 
   for (const name of ["index.html", "dashboard.html", "wrapped_generator.html"]) {

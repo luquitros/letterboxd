@@ -9,7 +9,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # enderecos que podem aparecer: exemplos e o noreply de commits/bots
-ALLOWED_EMAIL = re.compile(r"@(example\.(com|org|invalid)|exemplo\.com|users\.noreply\.github\.com|anthropic\.com)$")
+# .invalid e um dominio reservado (RFC 2606): nunca e o endereco de alguem, serve para testes
+ALLOWED_EMAIL = re.compile(r"(@(example\.(com|org)|exemplo\.com|users\.noreply\.github\.com|anthropic\.com)|\.invalid)$")
 SENSITIVE_NAMES = {"profile.csv", "comments.csv", "reviews.csv", "watchlist.csv", "watched.csv", "ratings.csv", "diary.csv", "tmdb_cache.csv"}
 SENSITIVE_DIRS = {"deleted", "likes", "lists", "orphaned", "data"}
 

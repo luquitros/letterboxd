@@ -361,6 +361,9 @@ git add -f data/watched.csv data/ratings.csv data/diary.csv data/tmdb_cache.csv
 
 ## Publicacao (GitHub Pages)
 
+> Fluxo antigo, com os dados neste repositorio. Para tirar os dados daqui, veja
+> "Publicacao a partir do repositorio privado" logo abaixo.
+
 O workflow `.github/workflows/pages.yml` publica a pasta `docs/` no GitHub Pages. Antes de enviar, ele renderiza as paginas de novo a partir do `docs/stats.json`, entao o HTML e o `docs/static/` publicados sempre batem com os templates e o CSS/JS do pacote.
 
 Ele roda:
@@ -378,6 +381,55 @@ letterboxd            # gera stats.json, mapa e paginas em docs/
 git add docs
 git commit -m "atualiza dashboard"
 git push              # o Actions publica sozinho
+```
+
+## Publicacao a partir do repositorio privado
+
+O fluxo novo separa os dados do site: os CSVs do export ficam num repositorio **privado**
+(`letterboxd-data`) e este repositorio publico so guarda codigo. O workflow
+`.github/workflows/publish.yml` le o privado com um token somente leitura, gera a versao publica
+do site e publica no Pages. Nenhum CSV, `profile.csv` ou `deleted/` chega ao site, ao log ou a
+este repositorio.
+
+Como funciona cada execucao:
+
+1. checkout deste repositorio e do `letterboxd-data`, este com `sparse-checkout`: so
+   `watched.csv`, `ratings.csv`, `diary.csv` e `tmdb_cache.csv` sao baixados (o resto do export nem
+   chega ao runner), e o token nao fica gravado no `.git` (`persist-credentials: false`);
+2. `letterboxd-publish` copia esses quatro arquivos para uma pasta temporaria, gera o
+   `stats.json`, o mapa (so com o cache da TMDB, sem chamar a API) e as paginas publicas em
+   `build/site`, e roda a revisao de privacidade. O log tem so contagens e nomes de arquivo;
+3. a copia dos dados e apagada do runner e `letterboxd-verify-public build/site` confere de novo;
+4. so entao, e so se a publicacao estiver ligada, o site vai para o Pages.
+
+### Configuracao (feita por voce, uma vez)
+
+1. **Repositorio de dados.** Crie um repositorio **privado** (ex.: `letterboxd-data`) com os CSVs
+   do export na raiz: `watched.csv` (obrigatorio), `diary.csv`, `ratings.csv` e, se tiver,
+   `tmdb_cache.csv` (gerado pelo `letterboxd` local). Pode subir o export inteiro: so esses quatro
+   sao lidos.
+2. **Token somente leitura.** Em GitHub > Settings > Developer settings > Personal access tokens >
+   Fine-grained tokens > Generate new token:
+   - Repository access: **Only select repositories** > so o `letterboxd-data`;
+   - Permissions > Repository permissions > **Contents: Read-only** (o GitHub adiciona
+     Metadata: Read-only sozinho); nenhuma outra permissao;
+   - uma data de expiracao (o GitHub avisa por e-mail antes de vencer).
+3. **Neste repositorio**, em Settings > Secrets and variables > Actions:
+   - aba *Secrets*: `LETTERBOXD_DATA_TOKEN` = o token do passo 2;
+   - aba *Variables*: `LETTERBOXD_DATA_REPO` = `seu-usuario/letterboxd-data`.
+4. **Teste.** Em Actions > "publicar a partir dos dados privados" > Run workflow (com "Modo
+   teste" marcado). O resumo do run mostra quantos arquivos foram gerados; nada e publicado.
+5. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
+   `LETTERBOXD_PUBLISH_ENABLED` = `true`. A partir dai o `publish.yml` publica todo dia (e quando
+   rodado manualmente sem o modo teste), e o `pages.yml` e o "atualizar dashboard" deixam de rodar
+   sozinhos, para so um fluxo publicar.
+
+Para desligar e voltar ao fluxo antigo, apague a variable `LETTERBOXD_PUBLISH_ENABLED`.
+
+Localmente, o mesmo comando gera o site publico a partir de qualquer pasta de dados:
+
+```powershell
+letterboxd-publish --data ..\letterboxd-data --out build\site
 ```
 
 ## Problemas comuns

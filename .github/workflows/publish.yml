@@ -1,0 +1,164 @@
+name: publicar a partir dos dados privados
+
+# Gera o site a partir do repositorio privado de dados e publica no GitHub Pages.
+#
+# Configuracao (Settings > Secrets and variables > Actions), veja o README
+# ("Publicacao a partir do repositorio privado"):
+#   variable LETTERBOXD_DATA_REPO        dono/letterboxd-data
+#   secret   LETTERBOXD_DATA_TOKEN       PAT fine-grained: so esse repositorio, Contents: read
+#   variable LETTERBOXD_PUBLISH_ENABLED  "true" para publicar de verdade (sem ela: so modo teste)
+#
+# Sem a variavel LETTERBOXD_PUBLISH_ENABLED, todo run e modo teste: le os dados, gera o site,
+# roda a revisao de privacidade e para antes do upload. Com ela ligada, este workflow passa a ser
+# o unico que publica (pages.yml e "atualizar dashboard" deixam de rodar).
+
+on:
+  schedule:
+    # todo dia; tambem mantem o agendamento vivo (o GitHub desliga agendamentos parados)
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Modo teste: gera e revisa o site, mas nao publica"
+        type: boolean
+        default: true
+
+# nada por padrao: cada job pede so o que usa
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: gerar e revisar o site
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # configure-pages so le a configuracao do Pages (endereco publicado)
+      pages: read
+    outputs:
+      publish: ${{ steps.mode.outputs.publish }}
+
+    steps:
+      - name: decidir o modo
+        id: mode
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+          ENABLED: ${{ vars.LETTERBOXD_PUBLISH_ENABLED }}
+          DATA_REPO: ${{ vars.LETTERBOXD_DATA_REPO }}
+          # so diz se o secret existe; o valor nao passa por aqui
+          HAS_TOKEN: ${{ secrets.LETTERBOXD_DATA_TOKEN != '' }}
+        run: |
+          if [ -z "$DATA_REPO" ] || [ "$HAS_TOKEN" != "true" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Falta configurar LETTERBOXD_DATA_REPO (variable) e/ou LETTERBOXD_DATA_TOKEN (secret). Nada foi lido nem publicado."
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          publish=false
+          if [ "$ENABLED" = "true" ]; then
+            if [ "$EVENT" != "workflow_dispatch" ] || [ "$DRY_RUN_INPUT" = "false" ]; then publish=true; fi
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$DRY_RUN_INPUT" = "false" ]; then
+            echo "::warning::Publicacao pedida, mas LETTERBOXD_PUBLISH_ENABLED nao e 'true': rodando em modo teste."
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Modo: $([ "$publish" = true ] && echo 'publicar' || echo 'teste (sem publicar)')"
+
+      - name: checkout
+        if: steps.mode.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # PAT somente leitura, usado so neste passo e sem ficar gravado no .git (persist-credentials).
+      # sparse-checkout: so os quatro CSVs usados chegam ao disco; profile.csv, deleted/ e o
+      # resto do export nem sao baixados para o runner.
+      - name: checkout dos dados privados (somente leitura)
+        if: steps.mode.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.LETTERBOXD_DATA_REPO }}
+          token: ${{ secrets.LETTERBOXD_DATA_TOKEN }}
+          path: private-data
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /watched.csv
+            /ratings.csv
+            /diary.csv
+            /tmdb_cache.csv
+
+      - name: configurar python
+        if: steps.mode.outputs.configured == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: instalar dependencias
+        if: steps.mode.outputs.configured == 'true'
+        run: pip install -r requirements.txt -e .
+
+      - name: configurar pages
+        id: pages
+        if: steps.mode.outputs.publish == 'true'
+        uses: actions/configure-pages@v5
+
+      # letterboxd-publish: copia so a allowlist, gera a versao publica (sem films/film_meta)
+      # e falha se a revisao de privacidade achar qualquer coisa. O log tem so contagens.
+      - name: gerar o site publico
+        if: steps.mode.outputs.configured == 'true'
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: letterboxd-publish --data private-data --out build/site --site-url "$SITE_URL"
+
+      - name: apagar a copia dos dados privados do runner
+        if: always() && steps.mode.outputs.configured == 'true'
+        run: rm -rf private-data
+
+      # segunda conferencia, independente do comando que gerou o site
+      - name: conferir que nada privado vai ser publicado
+        if: steps.mode.outputs.configured == 'true'
+        run: letterboxd-verify-public build/site
+
+      - name: resumo
+        if: steps.mode.outputs.configured == 'true'
+        shell: bash
+        env:
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+        run: |
+          {
+            echo "### Site gerado e revisado"
+            echo ""
+            echo "- Modo: $([ "$PUBLISH" = true ] && echo 'publicar' || echo 'teste, nada foi publicado')"
+            echo "- Arquivos: $(find build/site -type f | wc -l) ($(du -sh build/site | cut -f1))"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: enviar o site
+        if: steps.mode.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    name: publicar
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: publicar no github pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -35,11 +35,16 @@ export function ensureSite() {
   return SITE;
 }
 
-/** Versao publica do mesmo site (sem historico individual), como o workflow do Pages gera. */
+/**
+ * Site publico gerado como no workflow: uma pasta "privada" (com profile.csv e deleted/ de
+ * proposito) passa pelo letterboxd-publish, que escreve so a versao publica.
+ */
 export const PUBLIC_SITE = resolve(ROOT, "build/e2e-public");
+export const PRIVATE_FOLDER = resolve(ROOT, "build/e2e-private");
 export function ensurePublicSite() {
   const python = process.env.PYTHON || "python";
-  execFileSync(python, ["-m", "tests.e2e.fixture_site", PUBLIC_SITE, "--public"], { cwd: ROOT, stdio: "inherit" });
+  execFileSync(python, ["-m", "tests.e2e.fixture_site", PRIVATE_FOLDER, "--private-folder"], { cwd: ROOT, stdio: "inherit" });
+  execFileSync(python, ["-m", "letterboxd.publish", "--data", PRIVATE_FOLDER, "--out", PUBLIC_SITE], { cwd: ROOT, stdio: "inherit" });
   return PUBLIC_SITE;
 }
 

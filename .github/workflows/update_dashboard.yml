@@ -59,6 +59,8 @@ jobs:
     name: gerar stats.json e paginas
     runs-on: ubuntu-latest
     needs: testes
+    # com LETTERBOXD_PUBLISH_ENABLED=true os dados vem do repositorio privado (publish.yml)
+    if: vars.LETTERBOXD_PUBLISH_ENABLED != 'true'
     permissions:
       # unico job com escrita: commita docs/ quando os dados mudam
       contents: write
