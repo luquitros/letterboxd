@@ -283,6 +283,7 @@ A suite foi separada por dominio em `tests/`:
 - `tests/test_budget.py` (orcamento de bytes por pagina e `modulepreload`)
 - `tests/test_publish.py` (site publico a partir da pasta privada)
 - `tests/test_rss.py` e `tests/test_ingest.py` (feed RSS, acumulo e mescla com o export)
+- `tests/test_matching.py` (ordem overrides > cache > RSS > busca, `overrides.csv`, `letterboxd-match`)
 - `tests/test_workflows.py` (permissoes, tokens e decisoes dos workflows, conferidos no YAML)
 - `tests/test_pin_actions.py` (script que fixa as GitHub Actions por SHA)
 - `tests/e2e/` (navegador: Playwright + axe-core, ver abaixo)
@@ -440,8 +441,10 @@ entre exports, o proprio repositorio privado acumula o feed em `rss_entries.csv`
    `LETTERBOXD_USER` (seu usuario) e `LETTERBOXD_CODE_REF` (o SHA completo de um commit deste
    repositorio, para o workflow privado so rodar codigo que voce revisou; sem ela usa `main`);
 3. em Settings > Actions > General > Workflow permissions do `letterboxd-data`, deixe
-   "Read and write permissions" (o workflow so commita `rss_entries.csv`, com o token do
-   proprio repositorio; nenhum PAT).
+   "Read and write permissions" (o workflow so commita `rss_entries.csv` e `tmdb_cache.csv`, com
+   o token do proprio repositorio; nenhum PAT);
+4. opcional: o secret `TMDB_API_KEY` no `letterboxd-data`, para o cache da TMDB ser atualizado
+   la (veja "Ligacao com a TMDB" abaixo).
 
 A cada 6 horas o workflow le o feed e soma as entradas novas, sem duplicar (cada entrada do
 diario tem um `guid` unico). So campos estruturados sao guardados: titulo, ano, data assistida,
@@ -465,6 +468,36 @@ Limite conhecido: uma entrada apagada no Letterboxd depois do ultimo export cont
 acumulado ate o proximo export cobrir aquela data.
 
 Localmente: `letterboxd-rss-sync --user seu_usuario --store ..\letterboxd-data\rss_entries.csv`.
+
+### Ligacao com a TMDB (matching)
+
+Cada filme e ligado a um filme da TMDB nesta ordem, do mais confiavel ao menos:
+
+1. **`overrides.csv`** (correcao manual, na pasta de dados): sempre vence.
+
+   ```csv
+   Name,Year,TmdbId
+   Cidade de Deus,2002,598
+   Um curta que a TMDB nao tem,2019,ignore
+   ```
+
+   `TmdbId` numerico forca aquele filme (o id esta na URL `themoviedb.org/movie/<id>`); `ignore`
+   marca como "nao encontrado" e nunca mais busca. Nome e ano sao os do export; maiusculas e
+   espacos nao importam. Colunas extras (uma nota sua, por exemplo) sao ignoradas.
+2. **cache** (`tmdb_cache.csv`): usado como esta, a menos que o RSS aponte outro id.
+3. **id do RSS** (`tmdb:movieId`): e a ligacao feita pelo proprio Letterboxd, entao corrige um
+   cache que discorde dela e busca os detalhes direto pelo id, sem procurar por titulo.
+4. **busca por titulo com o ano conferido**: so aceita resultado lancado no ano do export ou um
+   ano antes/depois, preferindo o ano exato. Sem resultado compativel, o filme fica como
+   "nao encontrado" (antes ficava com o primeiro resultado, mesmo de outro ano). Entradas antigas
+   do cache nao sao refeitas sozinhas: se algum filme estiver errado no mapa, corrija no
+   `overrides.csv`.
+
+Isso vale para o `letterboxd` local (que le `overrides.csv` e `rss_entries.csv` da pasta de dados)
+e para `letterboxd-match --data <pasta>`, que so atualiza o `tmdb_cache.csv` daquela pasta,
+inclusive para filmes que por enquanto so existem no RSS. O workflow do repositorio privado roda
+esse comando quando o secret `TMDB_API_KEY` existe (no maximo 300 consultas por vez; o resto fica
+para a proxima execucao). A publicacao continua sem chamar a TMDB: usa o cache.
 
 Localmente, o mesmo comando gera o site publico a partir de qualquer pasta de dados:
 

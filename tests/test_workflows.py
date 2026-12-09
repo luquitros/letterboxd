@@ -109,7 +109,11 @@ RSS_TEMPLATE = yaml.safe_load((WORKFLOWS.parent.parent / "deploy" / "letterboxd-
 def test_modelo_rss_so_escreve_no_proprio_repositorio():
     assert RSS_TEMPLATE["permissions"] == {}
     assert RSS_TEMPLATE["jobs"]["rss"]["permissions"] == {"contents": "write"}
-    assert "secrets." not in yaml.safe_dump(RSS_TEMPLATE)  # nenhum PAT: so o GITHUB_TOKEN
+    # nenhum PAT: so o GITHUB_TOKEN; o unico secret e a chave da TMDB, so no passo que a usa
+    steps = RSS_TEMPLATE["jobs"]["rss"]["steps"]
+    users = [step["name"] for step in steps if "secrets." in yaml.safe_dump(step)]
+    assert users == ["atualizar o cache da TMDB"]
+    assert next(s for s in steps if s["name"] == users[0])["env"] == {"TMDB_API_KEY": "${{ secrets.TMDB_API_KEY }}"}
 
 
 @pytest.mark.parametrize("name", ["publish.yml", "pages.yml", "update_dashboard.yml", "ci.yml"])
@@ -125,4 +129,5 @@ def test_modelo_rss_sem_expressao_nos_comandos_e_commit_so_do_acumulado():
     for step in steps:
         assert "${{" not in str(step.get("run", "")), step.get("name")
     commit = next(s for s in steps if s["name"] == "commit se houve novidade")["run"]
-    assert "git add rss_entries.csv" in commit and "git add -A" not in commit and "git add ." not in commit
+    assert "git add rss_entries.csv" in commit and "git add tmdb_cache.csv" in commit
+    assert "git add -A" not in commit and "git add ." not in commit

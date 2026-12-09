@@ -130,6 +130,15 @@ def buscar_detalhes(titulo: str, ano: str, api_key: str) -> MovieDetails | None:
     return _parse_details(movie_id, detalhes)
 
 
+def buscar_por_id(movie_id: int | str, api_key: str) -> MovieDetails | None:
+    """Detalhes direto pelo ID (vindo do RSS ou do overrides.csv): uma chamada, sem busca."""
+    movie_id = int(movie_id)
+    if movie_id <= 0:
+        return None
+    detalhes = _get(_MOVIE_URL.format(movie_id=movie_id), {"api_key": api_key, "append_to_response": "credits"})
+    return _parse_details(movie_id, detalhes) if detalhes else None
+
+
 def buscar_paises(titulo: str, ano: str, api_key: str) -> list[str]:
     """Atalho compativel: retorna apenas os paises de producao."""
     detalhes = buscar_detalhes(titulo, ano, api_key)
@@ -138,28 +147,22 @@ def buscar_paises(titulo: str, ano: str, api_key: str) -> list[str]:
 
 def _escolher_resultado(resultados: list[dict[str, Any]], titulo: str, ano: str) -> int | None:
     """
-    Percorre os resultados da busca e retorna o ID do filme cujo
-    release_date bate com o ano esperado (+/-1). Se nenhum bater,
-    retorna o ID do primeiro resultado como fallback.
+    ID do resultado cujo ano de lancamento bate com o esperado (+/-1; a data no Letterboxd e na
+    TMDB as vezes difere por festival ou estreia local). Com ano conhecido e nenhum resultado
+    compativel, devolve None: melhor "nao encontrado" (que o overrides.csv corrige) do que um
+    filme errado no cache. Sem ano, fica com o primeiro resultado.
     """
-    primeiro: int = resultados[0]["id"]
-    if not ano:
-        return primeiro
-
+    if not resultados:
+        return None
     try:
         ano_int = int(ano)
     except ValueError:
-        return primeiro
+        return int(resultados[0]["id"])
 
-    for res in resultados:
-        release = res.get("release_date", "")
-        if not release:
-            continue
-        try:
-            ano_res = int(release[:4])
-            if abs(ano_res - ano_int) <= 1:
-                return int(res["id"])
-        except ValueError:
-            continue
-
-    return primeiro
+    candidatos: list[tuple[int, int]] = []
+    for ordem, res in enumerate(resultados):
+        release = str(res.get("release_date") or "")
+        if len(release) >= 4 and release[:4].isdigit() and abs(int(release[:4]) - ano_int) <= 1:
+            # ano exato primeiro; empate fica com a ordem de relevancia da TMDB
+            candidatos.append((abs(int(release[:4]) - ano_int) * 1000 + ordem, int(res["id"])))
+    return min(candidatos)[1] if candidatos else None

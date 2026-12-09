@@ -2,8 +2,10 @@
 # Copie para .github/workflows/rss.yml la. Nao roda neste repositorio publico.
 #
 # A cada 6 horas le o feed RSS publico do Letterboxd e soma as entradas novas em
-# rss_entries.csv, sem duplicar. Commita so quando ha novidade. Usa o GITHUB_TOKEN do proprio
-# repositorio privado (nenhum PAT) e nao toca em nenhum outro arquivo.
+# rss_entries.csv, sem duplicar. Com o secret TMDB_API_KEY, tambem atualiza o tmdb_cache.csv
+# (overrides.csv > cache > id do RSS > busca com ano), no maximo 300 consultas por vez.
+# Commita so quando ha novidade, e so esses dois arquivos. Usa o GITHUB_TOKEN do proprio
+# repositorio privado (nenhum PAT).
 #
 # Configuracao no repositorio privado (Settings > Secrets and variables > Actions > Variables):
 #   LETTERBOXD_USER        seu usuario do Letterboxd
@@ -11,8 +13,10 @@
 #                          Fixar o SHA evita que uma mudanca no repositorio publico rode aqui,
 #                          com acesso aos seus dados, sem voce revisar. Sem ela, usa "main".
 #   LETTERBOXD_CODE_REPO   (opcional) dono/repositorio do codigo; padrao luquitros/letterboxd
+# Secret opcional (aba Secrets):
+#   TMDB_API_KEY           chave v3 da TMDB; sem ela o cache nao e atualizado
 
-name: acumular rss
+name: acumular rss e atualizar o cache
 
 on:
   schedule:
@@ -54,14 +58,26 @@ jobs:
           LETTERBOXD_USER: ${{ vars.LETTERBOXD_USER }}
         run: letterboxd-rss-sync --store rss_entries.csv
 
+      # o log tem so contagens; a chave e mascarada pelo GitHub e pelo proprio comando
+      - name: atualizar o cache da TMDB
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          if [ -z "$TMDB_API_KEY" ]; then
+            echo "Sem o secret TMDB_API_KEY: cache da TMDB nao atualizado."
+            exit 0
+          fi
+          letterboxd-match --data . --limit 300
+
       - name: commit se houve novidade
         run: |
           git add rss_entries.csv
+          if [ -f tmdb_cache.csv ]; then git add tmdb_cache.csv; fi
           if git diff --cached --quiet; then
             echo "Nada novo no feed."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "rss: novas entradas"
+          git commit -m "rss e cache da tmdb: novidades"
           git push
