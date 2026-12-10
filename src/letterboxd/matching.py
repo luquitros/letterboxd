@@ -122,22 +122,27 @@ def films_to_match(watched_names: Iterable[CacheKey], entries: Iterable[RssEntry
     return films
 
 
+class BackfillAborted(RuntimeError):
+    """A TMDB falhou para um bloco inteiro: para aqui, com o que ja foi salvo preservado."""
+
+
 def update_cache(
     data_dir: Path,
     api_key: str,
     *,
-    limit: int = 300,
+    limit: int | None = 300,
+    checkpoint_every: int = 50,
     sleep_fn: Callable[[float], object] | None = None,
     search_fn: Callable[[str, str, str], object] | None = None,
     by_id_fn: Callable[[str, str], object] | None = None,
 ) -> dict[str, int]:
     """Atualiza `tmdb_cache.csv` em `data_dir` para os filmes do export e do RSS acumulado.
 
-    So o cache e escrito. `limit` limita as consultas por execucao (o resto fica para a proxima),
-    para um primeiro run com milhares de filmes nao estourar o tempo do Actions.
+    So o cache e escrito. `limit` limita as consultas por execucao (o resto fica para a proxima);
+    `None` e o backfill, sem teto. O cache e gravado a cada `checkpoint_every` filmes (troca
+    atomica do arquivo), entao uma execucao interrompida perde no maximo um bloco e a proxima
+    retoma de onde parou: o que ja esta no cache nao e consultado de novo.
     """
-    import time
-
     import pandas as pd
 
     from .cache import carregar_cache, salvar_cache
@@ -153,40 +158,79 @@ def update_cache(
     cache_path = data_dir / "tmdb_cache.csv"
     cache_df, cache = carregar_cache(cache_path)
     pending = [f for f in films if not plan(f, cache.get(f.cache_key), overrides=overrides, hints=hints, is_hit=is_cache_hit).use_cache]
-    batch = pending[: max(limit, 0)]
-    frame = pd.DataFrame([{"Name": f.name, "Year": f.year} for f in batch], columns=["Name", "Year"])
+    batch = pending if limit is None else pending[: max(limit, 0)]
+    step = max(checkpoint_every, 1)
 
-    new_entries, _, _, summary = enrich_movies_with_countries(
-        frame,
-        cache,
-        tmdb_api_key=api_key,
-        logger=logger,
-        sleep_fn=sleep_fn or time.sleep,
-        buscar_detalhes_fn=search_fn or buscar_detalhes,  # type: ignore[arg-type]
-        buscar_por_id_fn=by_id_fn or buscar_por_id,  # type: ignore[arg-type]
-        overrides=overrides,
-        hints=hints,
-    )
-    salvar_cache(cache_df, new_entries, cache_path)
-    return {
-        "filmes": len(films),
-        "pendentes": len(pending),
-        "consultados": summary.api_requests,
-        "por_correcao": summary.from_override,
-        "pelo_rss": summary.from_rss,
-        "por_busca": summary.from_search,
-        "ignorados": summary.ignored_by_override,
-        "falhas": summary.temporary_failures,
-        "para_depois": len(pending) - len(batch),
-    }
+    counts = {"consultados": 0, "por_correcao": 0, "pelo_rss": 0, "por_busca": 0, "ignorados": 0, "falhas": 0, "salvos": 0}
+    try:
+        for start in range(0, len(batch), step):
+            chunk = batch[start : start + step]
+            frame = pd.DataFrame([{"Name": f.name, "Year": f.year} for f in chunk], columns=["Name", "Year"])
+            new_entries, _, _, summary = enrich_movies_with_countries(
+                frame,
+                cache,
+                tmdb_api_key=api_key,
+                logger=logger,
+                # o intervalo entre requisicoes fica com o RATE_LIMITER da tmdb.py (vale para todas)
+                sleep_fn=sleep_fn or (lambda _seconds: None),
+                buscar_detalhes_fn=search_fn or buscar_detalhes,  # type: ignore[arg-type]
+                buscar_por_id_fn=by_id_fn or buscar_por_id,  # type: ignore[arg-type]
+                overrides=overrides,
+                hints=hints,
+            )
+            # checkpoint: grava o bloco antes de seguir (salvar_cache troca o arquivo de forma atomica)
+            salvar_cache(cache_df, new_entries, cache_path)
+            cache_df, cache = carregar_cache(cache_path)
+            counts["consultados"] += summary.api_requests
+            counts["por_correcao"] += summary.from_override
+            counts["pelo_rss"] += summary.from_rss
+            counts["por_busca"] += summary.from_search
+            counts["ignorados"] += summary.ignored_by_override
+            counts["falhas"] += summary.temporary_failures
+            counts["salvos"] += len(new_entries)
+            logger.info("Checkpoint: %s de %s filme(s) processado(s); cache salvo.", min(start + step, len(batch)), len(batch))
+            if summary.api_requests >= 5 and summary.temporary_failures == summary.api_requests:
+                raise BackfillAborted(
+                    f"todas as {summary.api_requests} consultas do ultimo bloco falharam (TMDB fora do ar?); "
+                    "o que ja foi salvo fica no cache e a proxima execucao continua dali."
+                )
+    finally:
+        counts.update(filmes=len(films), pendentes=len(pending), para_depois=len(pending) - len(batch))
+    return counts
+
+
+def cache_coverage(data_dir: Path) -> tuple[int, int]:
+    """(filmes do watched.csv e do RSS com entrada no cache, total). "Nao encontrado" conta como coberto."""
+    from .cache import carregar_cache
+    from .pipeline import load_watched_csv
+
+    watched = load_watched_csv(data_dir / "watched.csv")
+    films = films_to_match(zip(watched["Name"].astype(str), watched["Year"].astype(str), strict=True), load_store(data_dir / STORE_NAME))
+    _, cache = carregar_cache(data_dir / "tmdb_cache.csv")
+    return sum(1 for f in films if f.cache_key in cache), len(films)
+
+
+def _write_step_summary(lines: Sequence[str]) -> None:
+    """Resumo no GitHub Actions (so contagens)."""
+    target = os.getenv("GITHUB_STEP_SUMMARY")
+    if target:
+        with open(target, "a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    import signal
+
     from .privacy import install_log_redaction
+    from .tmdb import RATE_LIMITER, TMDBAuthError
 
     parser = argparse.ArgumentParser(description="Atualiza o tmdb_cache.csv da pasta de dados (overrides > cache > RSS > busca).")
     parser.add_argument("--data", type=Path, required=True, help="pasta com watched.csv (e rss_entries.csv, overrides.csv)")
     parser.add_argument("--limit", type=int, default=300, help="maximo de consultas a TMDB nesta execucao")
+    parser.add_argument("--backfill", action="store_true", help="sem teto de consultas: reconstroi o cache inteiro (retomavel)")
+    parser.add_argument("--rate", type=float, default=20.0, help="maximo de requisicoes por segundo a TMDB (padrao 20)")
+    parser.add_argument("--checkpoint-every", type=int, default=50, help="grava o cache a cada N filmes (padrao 50)")
+    parser.add_argument("--min-coverage", type=float, default=0.0, help="sai com 1 se a cobertura final ficar abaixo disso (0 a 1)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     api_key = os.getenv("TMDB_API_KEY", "").strip()
@@ -194,13 +238,45 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not api_key:
         logger.error("TMDB_API_KEY nao definida: nada foi consultado.")
         return 1
+    if args.rate <= 0 or args.checkpoint_every <= 0 or not 0 <= args.min_coverage <= 1:
+        logger.error("--rate e --checkpoint-every precisam ser positivos e --min-coverage entre 0 e 1.")
+        return 2
+    RATE_LIMITER.set_rate(args.rate)
+
+    # cancelamento no Actions manda SIGTERM: vira KeyboardInterrupt, e o ultimo checkpoint fica no disco
+    def _terminate(signum: int, frame: object) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _terminate)
+    status = 0
+    counts: dict[str, int] = {}
     try:
-        counts = update_cache(args.data, api_key, limit=args.limit)
+        counts = update_cache(args.data, api_key, limit=None if args.backfill else args.limit, checkpoint_every=args.checkpoint_every)
+    except TMDBAuthError as exc:
+        logger.error("Interrompido: %s", exc)
+        status = 1
+    except BackfillAborted as exc:
+        logger.error("Interrompido: %s", exc)
+        status = 1
+    except KeyboardInterrupt:
+        logger.error("Interrompido: o cache tem tudo ate o ultimo checkpoint; rode de novo para continuar.")
+        status = 130
     except (OSError, ValueError) as exc:
         logger.error("Cache nao atualizado: %s", exc)
         return 1
-    logger.info("TMDB: %s", ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in counts.items()))
-    return 0
+    if counts:
+        logger.info("TMDB: %s", ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in counts.items()))
+    try:
+        covered, total = cache_coverage(args.data)
+    except (OSError, ValueError):
+        return status or 1
+    ratio = covered / total if total else 0.0
+    logger.info("Cobertura do cache: %s de %s filme(s) (%.1f%%).", covered, total, ratio * 100)
+    _write_step_summary([f"- Cobertura do cache da TMDB: {covered} de {total} filme(s) ({ratio:.1%})"])
+    if status == 0 and ratio < args.min_coverage:
+        logger.error("Cobertura abaixo do minimo pedido (%.0f%%): rode de novo para continuar.", args.min_coverage * 100)
+        status = 1
+    return status
 
 
 if __name__ == "__main__":

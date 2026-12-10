@@ -117,10 +117,13 @@ jobs:
 
       # letterboxd-publish: copia so a allowlist, gera a versao publica (sem films/film_meta)
       # e falha se a revisao de privacidade achar qualquer coisa. O log tem so contagens.
+      # falha (e nada e enviado) sem tmdb_cache.csv, com cobertura abaixo do minimo ou com o mapa
+      # vazio; o minimo padrao e 90%, ajustavel pela variable LETTERBOXD_MIN_COVERAGE (0 a 1)
       - name: gerar o site publico
         if: steps.mode.outputs.configured == 'true'
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
+          LETTERBOXD_MIN_COVERAGE: ${{ vars.LETTERBOXD_MIN_COVERAGE }}
         run: letterboxd-publish --data private-data --out build/site --site-url "$SITE_URL"
 
       - name: apagar a copia dos dados privados do runner

@@ -77,7 +77,9 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           if [ -z "$TMDB_API_KEY" ]; then
-            echo "Sem o secret TMDB_API_KEY: cache da TMDB nao atualizado."
+            # aviso visivel no resumo do run: sem a chave o cache nao cresce e a publicacao,
+            # que exige cobertura minima, passa a falhar quando entram filmes novos
+            echo "::warning::Sem o secret TMDB_API_KEY: cache da TMDB nao atualizado."
             exit 0
           fi
           letterboxd-match --data . --limit 300

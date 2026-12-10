@@ -185,3 +185,44 @@ def test_modelo_rss_sem_expressao_nos_comandos_e_commit_so_do_acumulado():
     commit = next(s for s in steps if s["name"] == "commit se houve novidade")["run"]
     assert "git add rss_entries.csv" in commit and "git add tmdb_cache.csv" in commit
     assert "git add -A" not in commit and "git add ." not in commit
+
+
+# --- modelo de backfill do repositorio privado (deploy/letterboxd-data/backfill.yml) ----------
+
+BACKFILL = yaml.safe_load((WORKFLOWS.parent.parent / "deploy" / "letterboxd-data" / "backfill.yml").read_text(encoding="utf-8"))
+BACKFILL_STEPS = {s["name"]: s for s in BACKFILL["jobs"]["backfill"]["steps"]}
+
+
+def test_backfill_so_manual_com_permissao_minima_e_sem_concorrer_com_o_rss():
+    assert set(BACKFILL[True]) == {"workflow_dispatch"}
+    assert BACKFILL["permissions"] == {}
+    assert BACKFILL["jobs"]["backfill"]["permissions"] == {"contents": "write"}
+    assert BACKFILL["concurrency"]["group"] == RSS_TEMPLATE["concurrency"]["group"]
+    assert BACKFILL["jobs"]["backfill"]["timeout-minutes"] <= 360
+
+
+def test_backfill_secrets_so_nos_passos_que_os_usam():
+    users = {name for name, step in BACKFILL_STEPS.items() if "secrets." in yaml.safe_dump(step)}
+    assert users == {"reconstruir o cache", "pedir a publicacao"}
+    assert BACKFILL_STEPS["reconstruir o cache"]["env"] == {"TMDB_API_KEY": "${{ secrets.TMDB_API_KEY }}"}
+    assert BACKFILL_STEPS["pedir a publicacao"]["env"]["GH_TOKEN"] == "${{ secrets.PUBLISH_DISPATCH_PAT }}"
+    for step in BACKFILL_STEPS.values():
+        assert "${{" not in str(step.get("run", "")), step["name"]
+
+
+def test_backfill_retomavel_commita_o_progresso_mesmo_com_falha():
+    run = BACKFILL_STEPS["reconstruir o cache"]["run"]
+    assert "--backfill" in run and "--checkpoint-every" in run and "--min-coverage" in run and "--rate" in run
+    commit = BACKFILL_STEPS["commitar o progresso"]
+    assert commit["if"] == "always()"
+    assert "git add tmdb_cache.csv" in commit["run"]
+    assert "git add -A" not in commit["run"] and "git add ." not in commit["run"]
+    # publica so depois de um backfill completo, com o mesmo comando do rss.yml
+    assert BACKFILL_STEPS["pedir a publicacao"]["if"] == "success()"
+    assert BACKFILL_STEPS["pedir a publicacao"]["run"] == _dispatch_step()["run"]
+
+
+def test_publicacao_le_o_minimo_de_cobertura_da_variable():
+    step = _step("gerar o site publico")
+    assert step["env"]["LETTERBOXD_MIN_COVERAGE"] == "${{ vars.LETTERBOXD_MIN_COVERAGE }}"
+    assert "--min-coverage" not in step["run"]  # o minimo vem do padrao do comando ou da variable

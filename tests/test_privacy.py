@@ -190,9 +190,9 @@ def test_safe_logs(monkeypatch):
 @patch("letterboxd.tmdb.time.sleep")
 @patch("letterboxd.tmdb.requests.get")
 def test_erro_da_tmdb_nao_carrega_a_chave(mock_get, _sleep):
-    response = MagicMock(status_code=401)
+    response = MagicMock(status_code=500)
     url = f"https://api.themoviedb.org/3/search/movie?api_key={KEY}&query=Akira"
-    response.raise_for_status.side_effect = requests.exceptions.HTTPError(f"401 Client Error: Unauthorized for url: {url}")
+    response.raise_for_status.side_effect = requests.exceptions.HTTPError(f"500 Server Error: Internal for url: {url}")
     mock_get.return_value = response
 
     with pytest.raises(TMDBTemporaryError) as info:

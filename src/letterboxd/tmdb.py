@@ -11,6 +11,8 @@ from .privacy import redact
 
 _MAX_RETRIES = 3
 _RETRY_DELAY = 2.0
+# teto para o Retry-After do 429: espera maior que isso vira erro temporario (o filme fica para depois)
+_MAX_RETRY_AFTER = 60.0
 _SEARCH_URL = "https://api.themoviedb.org/3/search/movie"
 _MOVIE_URL = "https://api.themoviedb.org/3/movie/{movie_id}"
 _TOP_CAST = 5
@@ -19,6 +21,46 @@ logger = logging.getLogger(__name__)
 
 class TMDBTemporaryError(Exception):
     """Erro temporario ao consultar a TMDB."""
+
+
+class TMDBAuthError(Exception):
+    """Chave recusada (401): nao adianta tentar de novo nem seguir para o proximo filme."""
+
+
+class RateLimiter:
+    """Intervalo minimo entre requisicoes (todas as chamadas a TMDB passam por aqui).
+
+    A TMDB documenta um teto "somewhere in the 40 requests per second range" e pede respeito ao
+    429 (developer.themoviedb.org/docs/rate-limiting); o padrao fica na metade disso.
+    """
+
+    def __init__(self, per_second: float = 20.0, *, clock: Any = time.monotonic, sleep: Any = time.sleep) -> None:
+        self.clock, self.sleep = clock, sleep
+        self.set_rate(per_second)
+        self._next = 0.0
+
+    def set_rate(self, per_second: float) -> None:
+        if per_second <= 0:
+            raise ValueError("a taxa precisa ser positiva")
+        self.interval = 1.0 / per_second
+
+    def wait(self) -> None:
+        now = self.clock()
+        if now < self._next:
+            self.sleep(self._next - now)
+            now = self._next
+        self._next = now + self.interval
+
+
+RATE_LIMITER = RateLimiter()
+
+
+def _retry_after(response: requests.Response, attempt: int) -> float:
+    """Segundos a esperar depois de um 429: o Retry-After do servidor, senao backoff exponencial."""
+    header = (response.headers.get("Retry-After") or "").strip()
+    if header.isdigit():
+        return float(header)
+    return float(_RETRY_DELAY * 2**attempt)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,15 +83,20 @@ def _get(url: str, params: dict[str, Any]) -> dict[str, Any] | None:
 
     for attempt in range(_MAX_RETRIES):
         try:
+            RATE_LIMITER.wait()
             response = requests.get(url, params=params, timeout=10)
             if response.status_code == 429:
-                wait = _RETRY_DELAY * (2**attempt)
-                logger.warning("    Rate limit atingido. Aguardando %.0fs...", wait)
+                wait = _retry_after(response, attempt)
+                if wait > _MAX_RETRY_AFTER:
+                    raise TMDBTemporaryError(f"TMDB pediu para esperar {wait:.0f}s (429); o filme fica para a proxima execucao.")
+                logger.warning("    Rate limit atingido (429). Aguardando %.0fs...", wait)
                 time.sleep(wait)
                 continue
 
             if response.status_code == 404:
                 return None
+            if response.status_code == 401:
+                raise TMDBAuthError("a TMDB recusou a chave (401): confira o secret TMDB_API_KEY (chave v3 da API).")
 
             response.raise_for_status()
             data: dict[str, Any] = response.json()
