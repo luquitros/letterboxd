@@ -103,6 +103,17 @@ O script vai:
 
 As paginas usam modulos JavaScript (`<script type="module">`), que o navegador bloqueia quando o HTML e aberto direto do disco (`file://`). Use `letterboxd-build-site --open` ou o site publicado.
 
+### Atribuicao a TMDB
+
+As paginas `index`, `dashboard` e `wrapped_generator` terminam com a secao **Creditos**
+(`#creditos`): logo oficial da TMDB (`static/vendor/tmdb-logo.svg`, versao curta azul, sem
+alteracao, servido do proprio site) e o aviso exigido pelos Termos de Uso: *"This website uses
+TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."* O logo
+fica menor que a marca do site, como os termos pedem. Procedencia e regras em
+`static/vendor/TMDB-ATTRIBUTION.txt`. O `mapa.html` nao repete a secao porque so aparece dentro do
+dashboard. Testes de navegador (`tests/e2e/pages.test.mjs`) conferem o aviso exato, o logo local,
+o tamanho e a ausencia de requisicao externa, no desktop e no celular.
+
 ### Wrapped
 
 `docs/wrapped_generator.html` e um projetor: de 8 a 12 slides sobre o ano escolhido (ou o
@@ -237,11 +248,35 @@ node --test "tests/js/*.test.mjs"
   nenhum titulo de filme fecha o `<script>` (ha um teste com `</script>` de proposito).
 - **Workflows**: `permissions: {}` no topo e permissao por job, so o necessario
   (`contents: write` apenas no job que commita; `pages: write` + `id-token: write` apenas no deploy).
-- **Actions fixadas por SHA**: rode, com o `gh` autenticado,
-  `python scripts/pin_actions.py` para trocar cada `uses: dono/acao@vN` por
-  `uses: dono/acao@<sha de 40 caracteres> # vN`. `python scripts/pin_actions.py --check` lista o que
-  falta fixar (o CI ja roda esse passo, por enquanto sem bloquear). O Dependabot
-  (`.github/dependabot.yml`) atualiza os SHAs e os comentarios toda semana, junto com pip e npm.
+- **Actions fixadas por SHA, com origem conferida**: cada `uses: dono/acao@<sha de 40 caracteres> # vX.Y.Z`
+  aponta para a ponta de uma **tag** do repositorio de origem. `python scripts/pin_actions.py` (com
+  `git` e rede, sem token) resolve as tags por `git ls-remote` e troca `@vN` pelo SHA;
+  `--check` (offline) falha se faltar SHA, se o dono nao estiver na lista confiavel
+  (`actions`, `github`, `gitleaks`) ou se faltar o comentario com a versao; `--verify` (com rede)
+  falha se o SHA nao for ponta de nenhuma tag da origem, o que barra o "impostor commit" (um SHA de
+  fork resolve sob o repositorio original). Os dois passos rodam no CI e **bloqueiam**. Cobre
+  `.github/workflows/` e os modelos de `deploy/letterboxd-data/`.
+- **Auditoria dos workflows**: o CI roda `zizmor` (versao fixada em `requirements-dev.txt`) sobre
+  `.github/workflows` e `deploy/letterboxd-data`. Os dois avisos suprimidos ficam comentados no
+  proprio arquivo (`workflow_run` do `pages.yml` e o `git push` do `update_dashboard.yml`) e
+  somem junto com esses dois workflows (etapa D).
+- **Cooldown do Dependabot**: `cooldown: default-days: 7` nos tres ecossistemas (Actions, pip,
+  npm). Sem isso o padrao do GitHub e de 3 dias; atualizacoes de seguranca ignoram o cooldown.
+- **`actions.lock` (opcional, feito por voce)**: o GitHub oferece um arquivo de lock oficial,
+  `.github/workflows/actions.lock`, gerado pela extensao `gh` `github/gh-actions-lock`
+  (`gh extension install github/gh-actions-lock`, depois `gh actions-lock`). Ele cobre tambem as
+  dependencias transitivas das actions compostas, que o SHA sozinho nao cobre. Nao foi gerado aqui
+  porque depende da sua conta; o fixar por SHA acima continua valendo sem ele.
+- **Tokens (PATs)**: sao dois, ambos *fine-grained*, com expiracao (sugestao: 90 dias; o GitHub
+  limita a 366 e revoga um token expirado ou sem uso por 1 ano) e o menor escopo possivel:
+  `LETTERBOXD_DATA_TOKEN` (so **Contents: Read-only**, so no `letterboxd-data`, usado so no passo
+  de checkout) e `PUBLISH_DISPATCH_PAT` (so **Actions: Read and write**, so neste repositorio
+  publico, usado so no passo que pede a publicacao). Um GitHub App nao compensa aqui: trocaria
+  dois tokens com expiracao por uma chave privada que nao expira e por mais configuracao, para um
+  uso pessoal com um unico usuario. Tokens expirados nao avisam por e-mail de forma confirmada
+  na documentacao, entao anote a data de vencimento. Um token vencido faz a publicacao falhar
+  de forma visivel (e o `publish.yml` agendado nao publica sem o cache). Ao renovar, so atualize o
+  secret.
 - **Versao publica do site**: `letterboxd-build-site --public` gera as paginas e o `stats.json`
   sem o historico individual (`films` e `film_meta`, uma linha por visualizacao com data e nota).
   Ficam os agregados e os destaques (nota maxima, primeiro e ultimo filme do ano...). Filtros por

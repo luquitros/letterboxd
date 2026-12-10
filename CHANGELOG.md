@@ -4,6 +4,14 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Security
+- Actions fixadas por SHA **de tags da origem**, nas versoes atuais (checkout 7, setup-python 7, setup-node 7, upload-artifact 7, configure-pages 6, deploy-pages 5, upload-pages-artifact 5, gitleaks-action 3). `scripts/pin_actions.py` resolve por `git ls-remote --tags`, e `--check` (offline) e `--verify` (origem) agora **bloqueiam** o CI; recusa dono fora da lista confiavel e "impostor commit". Cobre tambem os modelos de `deploy/letterboxd-data/`.
+- CI audita os workflows com `zizmor` (fixado em `requirements-dev.txt`); cooldown de 7 dias no Dependabot (Actions, pip e npm).
+- Politica dos PATs documentada: fine-grained, expiracao, escopo minimo; GitHub App avaliado e descartado.
+
+### Added (atribuicao)
+- Secao "Creditos" em `index`, `dashboard` e `wrapped_generator` com o logo oficial da TMDB (local) e o aviso exigido pelos Termos, mais testes de navegador.
+
 ### Added
 - Backfill da TMDB retomavel: `letterboxd-match --backfill` (sem teto, no maximo 20 req/s, checkpoint atomico a cada 50 filmes, retoma de onde parou, SIGTERM preserva o progresso, para cedo com chave recusada ou TMDB fora do ar) e o modelo `deploy/letterboxd-data/backfill.yml`, que commita o progresso mesmo quando o run falha.
 - Publicacao bloqueada por cobertura: `letterboxd-publish` falha sem `tmdb_cache.csv`, com menos de 90% dos filmes no cache (variable `LETTERBOXD_MIN_COVERAGE`) ou com o mapa sem paises; a cobertura vai para o resumo do run.

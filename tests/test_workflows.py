@@ -226,3 +226,48 @@ def test_publicacao_le_o_minimo_de_cobertura_da_variable():
     step = _step("gerar o site publico")
     assert step["env"]["LETTERBOXD_MIN_COVERAGE"] == "${{ vars.LETTERBOXD_MIN_COVERAGE }}"
     assert "--min-coverage" not in step["run"]  # o minimo vem do padrao do comando ou da variable
+
+
+# --- seguranca das actions: checagens bloqueantes e cooldown ---------------------------------
+
+DEPENDABOT = yaml.safe_load((WORKFLOWS.parent / "dependabot.yml").read_text(encoding="utf-8"))
+
+
+def test_ci_nao_tem_checagem_de_seguranca_opcional():
+    ci = _load("ci.yml")
+    for job_name, job in ci["jobs"].items():
+        assert "continue-on-error" not in job, job_name
+        for step in job.get("steps", []):
+            assert "continue-on-error" not in step, f"{job_name}: {step.get('name')}"
+
+
+def test_ci_confere_sha_origem_e_audita_com_zizmor():
+    steps = {s.get("name"): s for s in _load("ci.yml")["jobs"]["test"]["steps"]}
+    assert steps["conferir actions fixadas por SHA"]["run"] == "python scripts/pin_actions.py --check"
+    assert steps["conferir a origem dos SHAs das actions"]["run"] == "python scripts/pin_actions.py --verify"
+    zizmor = steps["auditar os workflows (zizmor)"]
+    assert zizmor["run"].startswith("zizmor ") and ".github/workflows" in zizmor["run"] and "deploy/letterboxd-data" in zizmor["run"]
+    # so o token de leitura do proprio job, para as auditorias online
+    assert zizmor["env"] == {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}
+    assert _load("ci.yml")["jobs"]["test"]["permissions"] == {"contents": "read"}
+    assert "zizmor==" in (WORKFLOWS.parent.parent / "requirements-dev.txt").read_text(encoding="utf-8")
+
+
+def test_dependabot_com_cooldown_de_sete_dias_em_todos_os_ecossistemas():
+    ecosystems = {u["package-ecosystem"]: u for u in DEPENDABOT["updates"]}
+    assert set(ecosystems) == {"github-actions", "pip", "npm"}
+    for name, update in ecosystems.items():
+        assert update["cooldown"]["default-days"] >= 7, name
+
+
+def test_zizmor_sem_achados_nos_workflows_e_nos_modelos():
+    import subprocess
+
+    if shutil.which("zizmor") is None:
+        pytest.skip("zizmor nao instalado")
+    result = subprocess.run(
+        ["zizmor", "--offline", "--no-progress", "--format", "plain", str(WORKFLOWS), str(WORKFLOWS.parent.parent / "deploy" / "letterboxd-data")],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

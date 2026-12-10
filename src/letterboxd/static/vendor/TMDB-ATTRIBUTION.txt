@@ -1,0 +1,14 @@
+tmdb-logo.svg e o logo aprovado "blue_short" da TMDB (versao 2 dos logos), copiado sem alteracao de
+https://www.themoviedb.org/about/logos-attribution em 10/12/2026.
+
+Os Termos da API (https://www.themoviedb.org/api-terms-of-use, secao 3, Attribution) exigem usar o
+logo da TMDB para identificar o uso dos dados, menos proeminente que a marca do proprio aplicativo,
+e este aviso em destaque:
+
+  This [website, program, service, application, product] uses TMDB and the TMDB APIs but is not
+  endorsed, certified, or otherwise approved by TMDB.
+
+O FAQ da API (https://developer.themoviedb.org/docs/faq) pede que a atribuicao fique numa secao
+"About" ou "Credits". O logo e os dados (paises, generos, equipe, elenco, posteres) pertencem a TMDB.
+O logo fica no repositorio, e nao num link externo, para o site nao fazer requisicoes a terceiros
+alem do CDN de posteres.

@@ -1,12 +1,18 @@
 # Atualizacoes automaticas de dependencias (PRs semanais, agrupados para nao virar ruido).
-# As actions estao fixadas por SHA com a tag no comentario (`@<sha> # v4`): o Dependabot
-# atualiza os dois juntos.
+# As actions estao fixadas por SHA com a versao no comentario (`@<sha> # v7.0.1`): o Dependabot
+# atualiza os dois juntos, e `scripts/pin_actions.py --check/--verify` (CI) barra o que sair disso.
+#
+# cooldown: so propoe versao com pelo menos 7 dias de lancada. A documentacao do GitHub
+# (dependabot-options-reference) diz que sem `default-days` o padrao e 3 dias; 7 da mais tempo
+# para uma versao comprometida ser notada e retirada. Atualizacoes de seguranca ignoram o cooldown.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -15,6 +21,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       python:
         patterns: ["*"]
@@ -24,6 +32,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       testes-front-end:
         patterns: ["*"]

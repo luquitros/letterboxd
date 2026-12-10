@@ -64,15 +64,35 @@ de C estar publicando.
       `.gitignore`, apagar `pages.yml` e `update_dashboard.yml`, trocar os 3 testes de
       `test_workflows.py` que os leem. A geracao local continua em `docs/`; `test_public_data`
       ja pula sem `docs/stats.json`
-- [ ] **B. Atribuicao a TMDB (item 4)**
-- [ ] **E. Actions (item 3)**: em andamento no `git stash` "item3: pin_actions com origem
-      confiavel" (resolver por `git ls-remote` nas tags da origem, `--verify` contra impostor
-      commit, dono confiavel, testes). Falta: subir as majors, aplicar, CI bloqueante, zizmor,
-      cooldown. `actions.lock` e oficial (docs.github.com, "Workflow dependency lockfiles", via
-      `gh actions-lock`), fica como passo seu opcional
+- [x] **B. Atribuicao a TMDB (item 4)** - 11/12
+  - [x] logo oficial `blue_short` baixado de themoviedb.org sem alteracao, servido local
+        (`static/vendor/tmdb-logo.svg` + `TMDB-ATTRIBUTION.txt`); aviso exato dos Termos na secao
+        "Creditos" de `index`, `dashboard` e `wrapped_generator` (nao no `mapa.html`, que fica no
+        iframe); logo 120x16, menor que a marca do site
+  - [x] 6 testes de navegador (3 paginas x desktop/celular); capturas conferidas nos dois tamanhos
+- [x] **E. Actions (item 3)** - 11/12
+  - [x] todas as Actions nas versoes atuais, fixadas por SHA de **tag da origem**
+        (`pin_actions.py`: resolve por `git ls-remote --tags`, `--check` offline, `--verify` contra
+        "impostor commit", dono confiavel, comentario com a versao); inputs usados conferidos nas
+        `action.yml` novas (nenhum removido); cobre workflows e modelos do `letterboxd-data`
+  - [x] CI sem `continue-on-error`: `--check`, `--verify` e `zizmor` bloqueiam
+  - [x] zizmor 1.33.1 fixado em `requirements-dev.txt`; offline: "No findings" (2 ignorados e 10
+        suprimidos, todos comentados nos arquivos que saem na etapa D)
+  - [x] `dependabot.yml`: `cooldown: default-days: 7` em Actions, pip e npm
+  - [x] `actions.lock` (oficial, `gh actions-lock`): documentado como passo opcional seu; nao
+        gerado aqui porque depende da conta
+  - [x] PRs do Dependabot, conferidos: **#7** (8 Actions) fica substituido pelas versoes ja
+        fixadas por SHA aqui, **recomendo fechar**; **#8** (17 pacotes Python): em venv limpo com
+        as versoes do PR, `pytest` 353 passam, `ruff` e `mypy` limpos, **pode dar merge** (vai
+        conflitar em `requirements-dev.txt` por causa do `zizmor`; o Dependabot refaz sozinho);
+        **#6** (playwright 1.63.0 para 1.65.2): CI do PR verde (o CI instala o Chromium certo), mas
+        a 1.65.2 pede o Chromium rev 1255 e este container tem o 1243, entao nao da para rodar
+        local aqui; **pode dar merge**
 - [ ] **F. Heartbeat e Lighthouse (item 5)**
-- [ ] **Item 18 (PATs)**: docs oficiais confirmam expiracao recomendada e revogacao automatica;
-      nao confirmam aviso por e-mail (frase removida do README)
+- [x] **Item 18 (PATs)** - 11/12: mantidos os 2 PATs fine-grained (leitura de 1 repo; Actions
+      r/w so no publico) com expiracao de ~90 dias e uso so no passo que precisa. GitHub App
+      descartado (troca tokens com expiracao por chave privada que nao expira, para 1 usuario).
+      Docs oficiais confirmam expiracao e revogacao; nao confirmam aviso por e-mail (removido)
 
 ## Evidencias
 
@@ -95,10 +115,12 @@ de C estar publicando.
 
 | Verificacao | Resultado |
 |---|---|
-| `pytest` | 343 passaram (22 novos em `test_backfill.py`, 4 em `test_workflows.py`) |
-| Playwright + axe (`npm run test:e2e`) | 34 passaram |
+| `pytest` | 353 passaram |
+| Playwright + axe (`npm run test:e2e`) | 40 passaram (6 novos, da atribuicao) |
 | `node --test tests/js` | 66 passaram |
 | `ruff`, `mypy`, `actionlint` | sem erros |
+| `zizmor --offline` | sem achados |
+| `pin_actions.py --check` e `--verify` | OK (6 arquivos; SHA falso `ffff...` e recusado) |
 
 ## Pendencias manuais (suas)
 
@@ -109,7 +131,8 @@ de C estar publicando.
 3. Com o dry run verde: Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true`
    (so com a sua autorizacao)
 4. Autorizar a remocao do fluxo antigo (etapa D) depois do primeiro deploy
-5. Autorizar: merge dos PRs do Dependabot (#6, #8) e fechamento do #7 (substituido pela etapa E)
+5. Autorizar: merge dos PRs do Dependabot #6 e #8 e fechamento do #7 (substituido pela etapa E)
+6. Opcional: `gh extension install github/gh-actions-lock` e `gh actions-lock` neste repositorio
 
 Atencao: depois do merge na `main`, o `publish.yml` agendado passa a **falhar** todo dia ate o
 backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera avisos de falha.
@@ -118,3 +141,4 @@ backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera
 
 - 10/12: levantamento do estado real e confirmacao das fontes oficiais. Nenhum codigo alterado.
 - 11/12: itens 1 (completo) e 2 (validacao do fluxo novo; remocao aguardando o primeiro deploy).
+- 11/12: itens 3, 4 e 18 concluidos (ver etapas B e E). Falta o item 5 (heartbeat e Lighthouse).
