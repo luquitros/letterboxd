@@ -5,6 +5,9 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 ## [Unreleased]
 
 ### Added
+- Backfill da TMDB retomavel: `letterboxd-match --backfill` (sem teto, no maximo 20 req/s, checkpoint atomico a cada 50 filmes, retoma de onde parou, SIGTERM preserva o progresso, para cedo com chave recusada ou TMDB fora do ar) e o modelo `deploy/letterboxd-data/backfill.yml`, que commita o progresso mesmo quando o run falha.
+- Publicacao bloqueada por cobertura: `letterboxd-publish` falha sem `tmdb_cache.csv`, com menos de 90% dos filmes no cache (variable `LETTERBOXD_MIN_COVERAGE`) ou com o mapa sem paises; a cobertura vai para o resumo do run.
+
 - Disparo da publicacao pelo repositorio privado: o modelo `deploy/letterboxd-data/rss.yml` roda o `publish.yml` publico (`dry_run=false`) quando commita novidade do RSS ou quando um export novo e enviado, com o secret `PUBLISH_DISPATCH_PAT` (fine-grained, so Actions: Read and write no repositorio publico). Sem o secret, fica o agendamento diario, que vira reserva contra a desativacao por 60 dias sem atividade.
 
 - Ligacao com a TMDB em ordem de confianca: `overrides.csv` (correcao manual, `ignore` para nunca buscar) > cache > `tmdb:movieId` do RSS (busca direta pelo id, corrige cache divergente) > busca por titulo com ano conferido. Vale no `letterboxd` local e no novo `letterboxd-match --data`, que atualiza so o `tmdb_cache.csv` (inclusive filmes que so estao no RSS) e roda no workflow do repositorio privado com `TMDB_API_KEY`.
@@ -40,6 +43,9 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Workflow `pages.yml` que publica `docs/` no GitHub Pages via Actions, inclusive depois da atualizacao semanal.
 
 ### Changed
+- TMDB: 429 respeita o `Retry-After` (teto de 60 s), 401 para na hora (`TMDBAuthError`) e todas as requisicoes passam por um limitador de taxa; sem barra de progresso fora de terminal.
+- `rss.yml` (modelo do repositorio privado): sem `TMDB_API_KEY`, o aviso aparece no resumo do run.
+
 - A busca na TMDB nao aceita mais um resultado de outro ano: sem lancamento no ano do export (+/-1), o filme fica "nao encontrado" em vez de virar o primeiro resultado da busca.
 - O `pages.yml` publica a versao publica e o workflow semanal so commita `docs/` depois da revisao de privacidade.
 - `embed_json` escapa tambem `>`, `&`, U+2028 e U+2029, alem de `<`.

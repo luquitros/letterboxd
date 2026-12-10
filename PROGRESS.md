@@ -38,37 +38,83 @@ para a proxima sessao.
 
 ## Plano executivo (fase urgente, itens 1-5)
 
-Dependencias: A e B nao dependem de nada. C depende de A (cobertura) e de configuracao sua. D so
-depois de C estar publicando. E e independente.
+Dependencias: A, B, E e F nao dependem de nada. C depende de A e de configuracao sua. D so depois
+de C estar publicando.
 
-- [ ] **A. Dados da TMDB (item 1)**
-  - [ ] `letterboxd-match --backfill`: sem teto, checkpoint em blocos (grava o cache a cada N
-        filmes, retoma de onde parou), limite de taxa configuravel, 429 com `Retry-After`, erros
-        transitorios com nova tentativa, interrupcao segura
-  - [ ] coluna `FetchedAt` no cache (pre-requisito do refresh de 6 meses; o refresh em si e item 6)
-  - [ ] workflow de backfill no modelo do repositorio privado (`workflow_dispatch`)
-  - [ ] `letterboxd-publish` falha se a cobertura do cache ficar abaixo de um minimo (padrao 90%)
-  - [ ] README "Problemas comuns"
-- [ ] **B. Atribuicao a TMDB (item 4)**: logo aprovado (arquivo local, sem requisicao externa) e
-      o aviso dos Termos numa secao de creditos nas paginas
+- [x] **A. Dados da TMDB (item 1)** - 11/12
+  - [x] causa do "1329 filmes, 0 paises": o `letterboxd-data` nao tem `tmdb_cache.csv` e o
+        `publish` monta o mapa so do cache, avisando sem falhar. Descartado um 4o fator: as
+        chaves do cache e da publicacao batem (watched lido como texto; teste com ano vazio e
+        espacos)
+  - [x] `tmdb.py`: limitador de taxa global (20 req/s), `Retry-After` no 429 (teto 60 s), 401 =
+        `TMDBAuthError` (para na hora), 5xx repetido
+  - [x] `letterboxd-match --backfill`: sem teto, checkpoint atomico a cada 50, retomada, SIGTERM
+        preserva o ultimo checkpoint, aborta se um bloco inteiro falhar, cobertura no resumo
+  - [x] `FetchedAt` ja existia no cache (nada a fazer; o refresh de 6 meses e o item 6)
+  - [x] `letterboxd-publish` falha sem cache, com cobertura < 90% (`LETTERBOXD_MIN_COVERAGE`) ou
+        com mapa vazio; apaga a saida e escreve o motivo no resumo do run
+  - [x] modelo `deploy/letterboxd-data/backfill.yml`; aviso visivel no `rss.yml` sem chave
+  - [x] README ("Backfill", "Problemas comuns") e CHANGELOG
 - [ ] **C. Publicacao so por artefato (item 2)**
-  - [ ] dry run verde com cobertura >= minimo (depende de A e da `TMDB_API_KEY` no privado)
-  - [ ] voce: Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true`
+  - [x] fluxo novo validado ate onde depende so do codigo (ver Evidencias)
+  - [ ] dry run real verde: depende do backfill no `letterboxd-data` (pendencias 1-2)
+  - [ ] voce: Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true` (pendencia 3)
   - [ ] primeiro deploy real conferido no Playwright
-- [ ] **D. Remover o fluxo antigo (item 2)**: apagar `pages.yml`, `update_dashboard.yml`, tirar `docs/`
-      do repositorio e por no `.gitignore`, ajustar testes e README
-- [ ] **E. Actions (item 3)**: subir para as majors atuais e fixar por SHA (substitui o PR #7),
-      tirar `continue-on-error`, zizmor no CI, `cooldown` 7 dias no Dependabot, PRs #6 e #8
-- [ ] **F. Heartbeat e Lighthouse (item 5)**: verificacao de idade do site publicado (falha se
-      `gerado_em` > 3 dias) no workflow do privado; Lighthouse com fixture de ~1300 filmes
+- [ ] **D. Remover o fluxo antigo (item 2)**, so depois de C: `git rm -r --cached docs`, `docs/` no
+      `.gitignore`, apagar `pages.yml` e `update_dashboard.yml`, trocar os 3 testes de
+      `test_workflows.py` que os leem. A geracao local continua em `docs/`; `test_public_data`
+      ja pula sem `docs/stats.json`
+- [ ] **B. Atribuicao a TMDB (item 4)**
+- [ ] **E. Actions (item 3)**: em andamento no `git stash` "item3: pin_actions com origem
+      confiavel" (resolver por `git ls-remote` nas tags da origem, `--verify` contra impostor
+      commit, dono confiavel, testes). Falta: subir as majors, aplicar, CI bloqueante, zizmor,
+      cooldown. `actions.lock` e oficial (docs.github.com, "Workflow dependency lockfiles", via
+      `gh actions-lock`), fica como passo seu opcional
+- [ ] **F. Heartbeat e Lighthouse (item 5)**
+- [ ] **Item 18 (PATs)**: docs oficiais confirmam expiracao recomendada e revogacao automatica;
+      nao confirmam aviso por e-mail (frase removida do README)
+
+## Evidencias
+
+- Dry run real no GitHub (run 48644603384, branch `claude/project-update-new-features-iw3un6`,
+  `dry_run=true`): falhou em "gerar o site publico" com "tmdb_cache.csv ausente na pasta de
+  dados"; "apagar a copia dos dados privados" rodou; job `publicar` pulado. Antes, o mesmo
+  cenario passava verde com 0 paises
+- Ponta a ponta local, HTTP real contra uma TMDB falsa (429 com Retry-After a cada 97
+  requisicoes, 503 a cada 151), 1329 filmes sinteticos + RSS:
+  1. publicacao sem cache: exit 1, nenhuma pasta gerada
+  2. chave errada: 1 requisicao, "recusou a chave (401)", exit 1
+  3. backfill interrompido com SIGTERM aos 20 s: exit 130, 250 filmes salvos (5 checkpoints)
+  4. retomada: so os 1081 restantes, 23 respostas 429 tratadas, 0 falhas, cobertura 100%, 81 s
+     a 40 req/s
+  5. publicacao: exit 0, 5 paises, `letterboxd-verify-public` ok
+  6. cache cortado para 80%: exit 1, "cobertura ... 79.9% (1064 de 1331 filmes), abaixo do
+     minimo de 90%", nenhuma pasta gerada; o resumo do run tem so contagens
+
+## Testes executados (11/12)
+
+| Verificacao | Resultado |
+|---|---|
+| `pytest` | 343 passaram (22 novos em `test_backfill.py`, 4 em `test_workflows.py`) |
+| Playwright + axe (`npm run test:e2e`) | 34 passaram |
+| `node --test tests/js` | 66 passaram |
+| `ruff`, `mypy`, `actionlint` | sem erros |
 
 ## Pendencias manuais (suas)
 
-1. `TMDB_API_KEY` como secret no `letterboxd-data` e rodar o backfill uma vez
-2. Depois do dry run verde: Pages Source = GitHub Actions e variable `LETTERBOXD_PUBLISH_ENABLED=true`
-3. Autorizar: merge dos PRs do Dependabot (#6, #8) e fechamento do #7 (substituido)
-4. Recopiar o `rss.yml` atualizado para o `letterboxd-data` e atualizar `LETTERBOXD_CODE_REF`
+1. No `letterboxd-data`: secret `TMDB_API_KEY` e copiar `deploy/letterboxd-data/backfill.yml` para
+   `.github/workflows/backfill.yml`; recopiar o `rss.yml` (mudou)
+2. Rodar "reconstruir o cache da tmdb" uma vez; atualizar `LETTERBOXD_CODE_REF` para o commit do
+   merge que trouxer este codigo para a `main`
+3. Com o dry run verde: Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true`
+   (so com a sua autorizacao)
+4. Autorizar a remocao do fluxo antigo (etapa D) depois do primeiro deploy
+5. Autorizar: merge dos PRs do Dependabot (#6, #8) e fechamento do #7 (substituido pela etapa E)
+
+Atencao: depois do merge na `main`, o `publish.yml` agendado passa a **falhar** todo dia ate o
+backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera avisos de falha.
 
 ## Registro
 
 - 10/12: levantamento do estado real e confirmacao das fontes oficiais. Nenhum codigo alterado.
+- 11/12: itens 1 (completo) e 2 (validacao do fluxo novo; remocao aguardando o primeiro deploy).

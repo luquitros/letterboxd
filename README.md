@@ -417,19 +417,61 @@ Como funciona cada execucao:
    - Repository access: **Only select repositories** > so o `letterboxd-data`;
    - Permissions > Repository permissions > **Contents: Read-only** (o GitHub adiciona
      Metadata: Read-only sozinho); nenhuma outra permissao;
-   - uma data de expiracao (o GitHub avisa por e-mail antes de vencer).
+   - uma data de expiracao (recomendado pelo GitHub; o token e revogado sozinho nesse dia, entao
+     anote a data para trocar o secret antes).
 3. **Neste repositorio**, em Settings > Secrets and variables > Actions:
    - aba *Secrets*: `LETTERBOXD_DATA_TOKEN` = o token do passo 2;
    - aba *Variables*: `LETTERBOXD_DATA_REPO` = `seu-usuario/letterboxd-data`.
-4. **Teste.** Em Actions > "publicar a partir dos dados privados" > Run workflow (com "Modo
-   teste" marcado). O resumo do run mostra quantos arquivos foram gerados; nada e publicado.
-5. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
+4. **Cache da TMDB.** Sem ele o mapa e as secoes da TMDB sairiam vazios, entao a publicacao
+   **falha** sem `tmdb_cache.csv` ou com menos de 90% dos filmes no cache (veja "Backfill" abaixo).
+   Se voce tem o cache gerado pelo `letterboxd` local, suba-o para o `letterboxd-data`; senao,
+   rode o backfill uma vez.
+5. **Teste.** Em Actions > "publicar a partir dos dados privados" > Run workflow (com "Modo
+   teste" marcado). O resumo do run mostra a cobertura do cache e quantos arquivos foram gerados;
+   nada e publicado.
+6. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
    `LETTERBOXD_PUBLISH_ENABLED` = `true`. A partir dai o `publish.yml` publica quando o
    repositorio privado pede (veja "Disparo da publicacao" abaixo), todo dia pelo agendamento e
    quando rodado manualmente sem o modo teste; o `pages.yml` e o "atualizar dashboard" deixam de
    rodar sozinhos, para so um fluxo publicar.
 
 Para desligar e voltar ao fluxo antigo, apague a variable `LETTERBOXD_PUBLISH_ENABLED`.
+
+**Depois do primeiro deploy por artefato** (o site no ar com o `stats.json` novo), o fluxo antigo
+pode sair do repositorio: apagar `pages.yml` e `update_dashboard.yml` e parar de versionar
+`docs/` (a geracao local continua escrevendo la). Nao faca isso antes: enquanto o Pages estiver
+em "Deploy from a branch", ele publica justamente a pasta `docs/` da `main`.
+
+### Backfill: reconstruir o cache da TMDB
+
+O workflow do RSS busca no maximo 300 filmes por execucao. Para montar (ou remontar) o cache
+inteiro de uma vez, ha um segundo modelo, manual:
+
+1. copie `deploy/letterboxd-data/backfill.yml` para `.github/workflows/backfill.yml` no
+   `letterboxd-data` (usa os mesmos secrets e variables do `rss.yml`; o `TMDB_API_KEY` e
+   obrigatorio aqui);
+2. Actions > "reconstruir o cache da tmdb" > Run workflow.
+
+O comando por tras e `letterboxd-match --data . --backfill`:
+
+- sem teto de consultas e com no maximo 20 requisicoes por segundo (`--rate`); a TMDB documenta
+  um limite "somewhere in the 40 requests per second range" e pede respeito ao 429, que e
+  tratado com o `Retry-After` do servidor;
+- grava o cache a cada 50 filmes (`--checkpoint-every`), trocando o arquivo de forma atomica.
+  Se o run cair ou for cancelado, o progresso ate o ultimo checkpoint e commitado mesmo assim, e
+  o proximo run continua dali (o que ja esta no cache nao e consultado de novo);
+- chave recusada (401) para na primeira consulta; se todas as consultas de um bloco falharem
+  (TMDB fora do ar), o run para sem gastar o resto;
+- termina com a cobertura no resumo do run e falha se ela ficar abaixo de 90%
+  (`--min-coverage`). Filme que a TMDB nao tem conta como coberto ("nao encontrado");
+- ao terminar bem, pede a publicacao ao repositorio publico (com o `PUBLISH_DISPATCH_PAT`).
+
+Com ~1.300 filmes sao ~2.600 requisicoes: poucos minutos. Localmente:
+`letterboxd-match --data ..\letterboxd-data --backfill`.
+
+A cobertura minima da publicacao e 90%. Para mudar, crie neste repositorio a variable
+`LETTERBOXD_MIN_COVERAGE` (de 0 a 1); a publicacao sempre exige o `tmdb_cache.csv` e ao menos um
+pais no mapa.
 
 ### Disparo da publicacao (repositorio privado > publico)
 
@@ -525,7 +567,8 @@ Isso vale para o `letterboxd` local (que le `overrides.csv` e `rss_entries.csv` 
 e para `letterboxd-match --data <pasta>`, que so atualiza o `tmdb_cache.csv` daquela pasta,
 inclusive para filmes que por enquanto so existem no RSS. O workflow do repositorio privado roda
 esse comando quando o secret `TMDB_API_KEY` existe (no maximo 300 consultas por vez; o resto fica
-para a proxima execucao). A publicacao continua sem chamar a TMDB: usa o cache.
+para a proxima execucao); para o cache inteiro de uma vez, veja "Backfill" acima. A publicacao
+continua sem chamar a TMDB: usa o cache.
 
 Localmente, o mesmo comando gera o site publico a partir de qualquer pasta de dados:
 
@@ -549,6 +592,23 @@ letterboxd-publish --data ..\letterboxd-data --out build\site
 
 - `Arquivo nao encontrado: ...stats.json` ao rodar `letterboxd-build-site`
   Execute `letterboxd-build-data` primeiro para gerar os artefatos antes da renderizacao.
+
+- Publicacao falha com `tmdb_cache.csv ausente na pasta de dados`
+  O repositorio de dados nao tem o cache da TMDB. Rode o backfill (secao "Backfill") ou suba o
+  cache gerado pelo `letterboxd` local. Sem isso o mapa sairia vazio, por isso nada e publicado.
+
+- Publicacao falha com `cobertura do cache da TMDB em X%, abaixo do minimo de 90%`
+  Ha filmes sem cache (export novo grande, ou o `TMDB_API_KEY` sumiu do repositorio privado e o
+  `rss.yml` parou de completar o cache: ele avisa no resumo do run). Rode o backfill de novo; ele
+  so busca o que falta.
+
+- `a TMDB recusou a chave (401)`
+  O secret `TMDB_API_KEY` esta errado ou foi revogado. Use a "Chave da API" (v3), nao o token
+  de leitura longo.
+
+- `Rate limit atingido (429)` no log
+  Normal em IP compartilhado: o comando espera o tempo que a TMDB pede e segue. Se a TMDB pedir
+  mais de 60 s, o filme fica para a proxima execucao.
 
 ## Changelog
 
