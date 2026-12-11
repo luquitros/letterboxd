@@ -66,6 +66,7 @@ _OVERRIDES = {
     "Yugoslavia": "SRB",
     "Serbia and Montenegro": "SRB",
     "Czechoslovakia": "CZE",
+    "Turkey": "TUR",  # pycountry agora chama de "Türkiye"; a TMDB ainda usa "Turkey"
     "East Germany": "DEU",
     "West Germany": "DEU",
 }

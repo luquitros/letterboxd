@@ -4,6 +4,14 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Added (monitoramento e desempenho)
+- `letterboxd-heartbeat`: falha se o `stats.json` publicado tiver `gerado_em` velho demais, nao abrir ou trouxer o historico individual. Roda depois de cada deploy (job `verify` do `publish.yml`, exigindo a data do build) e todo dia pelo modelo `deploy/letterboxd-data/heartbeat.yml`, que antes pede uma publicacao (o site fica em dia mesmo se o GitHub desligar o agendamento do repositorio publico).
+- Lighthouse CI na versao publica em escala real (`fixture_site --films 1300`: ~1230 filmes, ~3900 registros, 45 paises), alem da versao local de 140 filmes; limites inalterados.
+
+### Fixed
+- Wrapped publico mostrava o aviso "dados de uma versao antiga do painel" (a falta do historico por filme ali e proposital); o aviso era tambem o elemento de LCP (2,6 s com 1300 filmes, agora 1,1 s).
+- Filmes da Turquia sumiam do mapa: a TMDB usa "Turkey" e o `pycountry` passou a chamar o pais de "Turkiye".
+
 ### Security
 - Actions fixadas por SHA **de tags da origem**, nas versoes atuais (checkout 7, setup-python 7, setup-node 7, upload-artifact 7, configure-pages 6, deploy-pages 5, upload-pages-artifact 5, gitleaks-action 3). `scripts/pin_actions.py` resolve por `git ls-remote --tags`, e `--check` (offline) e `--verify` (origem) agora **bloqueiam** o CI; recusa dono fora da lista confiavel e "impostor commit". Cobre tambem os modelos de `deploy/letterboxd-data/`.
 - CI audita os workflows com `zizmor` (fixado em `requirements-dev.txt`); cooldown de 7 dias no Dependabot (Actions, pip e npm).

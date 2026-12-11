@@ -168,7 +168,8 @@ function rebuild(keepIndex = 0) {
   showCurrent(null);
   writeUrl();
 
-  const notice = missingNotice(state.slides, filmsIn(source, state.year, bulkInput.checked), source.origin);
+  const origin = source.public ? "public" : source.origin;
+  const notice = missingNotice(state.slides, filmsIn(source, state.year, bulkInput.checked), origin);
   const noticeEl = $("missingNotice");
   noticeEl.textContent = notice;
   setVisible(noticeEl, Boolean(notice));

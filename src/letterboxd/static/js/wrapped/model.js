@@ -12,6 +12,7 @@ import { rhythm } from "../lib/timeline.js";
  * @typedef {import("../lib/filters.js").Film} Film
  * @typedef {{
  *   origin: "site" | "export",
+ *   public: boolean,
  *   user: string,
  *   dateSource: "diary" | "watched",
  *   days: Record<string, number>,
@@ -85,6 +86,8 @@ export function sourceFromStats(stats, user) {
   const films = prepareFilms(stats.films, stats.film_meta);
   return {
     origin: "site",
+    // versao publicada: o historico por filme fica de fora de proposito (privacidade)
+    public: /** @type {{ public?: boolean }} */ (stats).public === true,
     user,
     dateSource: stats.date_source === "diary" ? "diary" : "watched",
     days: stats.heatmap || {},
@@ -158,6 +161,7 @@ export function sourceFromExport(data, fallbackUser) {
   const username = (data.profile?.[0]?.Username || "").trim();
   return {
     origin: "export",
+    public: false,
     user: username || fallbackUser,
     dateSource: useDiary ? "diary" : "watched",
     days,

@@ -19,3 +19,4 @@ dist/
 # dependencias de teste do front-end
 node_modules/
 .lighthouseci/
+lighthouse-reports/

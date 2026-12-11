@@ -88,7 +88,28 @@ de C estar publicando.
         **#6** (playwright 1.63.0 para 1.65.2): CI do PR verde (o CI instala o Chromium certo), mas
         a 1.65.2 pede o Chromium rev 1255 e este container tem o 1243, entao nao da para rodar
         local aqui; **pode dar merge**
-- [ ] **F. Heartbeat e Lighthouse (item 5)**
+- [x] **F. Heartbeat e Lighthouse (item 5)** - 11/12
+  - [x] `letterboxd-heartbeat` (`src/letterboxd/heartbeat.py`): le o `stats.json` publicado (so
+        https, sem redirecionamento, ate 5 MB, sem cache do CDN) e falha com `gerado_em` velho,
+        arquivo invalido ou historico individual no ar; log so com data e motivo
+  - [x] contra o site real: "site desatualizado: gerado em 2026-04-10, ha 245 dias" (exit 1),
+        o que confirma o estado levantado em 10/12
+  - [x] `publish.yml`: job `verify` depois do deploy, exige o `gerado_em` do build
+        (`--expect-date`), 6 tentativas de 30 s por causa do CDN; sem secrets, so `contents: read`
+  - [x] modelo `deploy/letterboxd-data/heartbeat.yml` (privado, diario, `permissions: {}`, sem
+        checkout): pede uma publicacao e depois confere o site. Fica no privado porque o
+        agendamento do repositorio publico e desligado apos 60 dias sem atividade
+  - [x] fixture em escala real: `fixture_site --films 1300` (1229 filmes assistidos, 3930
+        registros, 8 anos, 45 paises); a fixture de 140 filmes dos testes de navegador nao mudou
+  - [x] Lighthouse CI mede a versao publica em escala real (alvo principal) e a local de 140
+        filmes, com os mesmos limites; `lighthouserc.json` sem nenhum limite afrouxado
+  - [x] bug achado pela fixture: "Turkey" (nome da TMDB) nao virava ISO; corrigido em `mapa.py`
+  - [x] bug achado pelo Lighthouse em escala: o Wrapped publico mostrava "Estes dados vieram de
+        uma versao antiga do painel... rode letterboxd-build-data" (a falta do historico ali e
+        proposital). Era tambem o elemento de LCP: 2576 ms, acima do teto de 2500. Corrigido
+        (`public: true` do stats.json desliga o aviso); LCP do Wrapped publico: **1058 ms**.
+        Resolve a "margem apertada no Wrapped" (2,42 s) listada antes. Teste de navegador novo
+        falha sem a correcao e passa com ela
 - [x] **Item 18 (PATs)** - 11/12: mantidos os 2 PATs fine-grained (leitura de 1 repo; Actions
       r/w so no publico) com expiracao de ~90 dias e uso so no passo que precisa. GitHub App
       descartado (troca tokens com expiracao por chave privada que nao expira, para 1 usuario).
@@ -111,16 +132,18 @@ de C estar publicando.
   6. cache cortado para 80%: exit 1, "cobertura ... 79.9% (1064 de 1331 filmes), abaixo do
      minimo de 90%", nenhuma pasta gerada; o resumo do run tem so contagens
 
-## Testes executados (11/12)
+## Testes executados (11/12, depois do item 5)
 
 | Verificacao | Resultado |
 |---|---|
-| `pytest` | 353 passaram |
-| Playwright + axe (`npm run test:e2e`) | 40 passaram (6 novos, da atribuicao) |
-| `node --test tests/js` | 66 passaram |
+| `pytest` | 378 passaram (21 do heartbeat, 1 da fixture em escala, 3 de workflows, 1 do mapa) |
+| Playwright + axe (`npm run test:e2e`) | 40 passaram (6 da atribuicao; Wrapped publico sem o aviso) |
+| `node --test tests/js` | 67 passaram |
+| Lighthouse, versao publica com 1300 filmes (12 runs) | todas as assercoes passam; pior caso: perf 98, a11y 100, LCP 2112 ms (index), TBT 172 ms, CLS 0,059 |
+| Lighthouse, versao local com 140 filmes (12 runs) | todas as assercoes passam |
 | `ruff`, `mypy`, `actionlint` | sem erros |
 | `zizmor --offline` | sem achados |
-| `pin_actions.py --check` e `--verify` | OK (6 arquivos; SHA falso `ffff...` e recusado) |
+| `pin_actions.py --check` e `--verify` | OK (7 arquivos; SHA falso `ffff...` e recusado) |
 
 ## Pendencias manuais (suas)
 
@@ -133,6 +156,8 @@ de C estar publicando.
 4. Autorizar a remocao do fluxo antigo (etapa D) depois do primeiro deploy
 5. Autorizar: merge dos PRs do Dependabot #6 e #8 e fechamento do #7 (substituido pela etapa E)
 6. Opcional: `gh extension install github/gh-actions-lock` e `gh actions-lock` neste repositorio
+7. No `letterboxd-data`: copiar `deploy/letterboxd-data/heartbeat.yml` para
+   `.github/workflows/heartbeat.yml` (usa as mesmas variables do `rss.yml`)
 
 Atencao: depois do merge na `main`, o `publish.yml` agendado passa a **falhar** todo dia ate o
 backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera avisos de falha.
@@ -141,4 +166,5 @@ backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera
 
 - 10/12: levantamento do estado real e confirmacao das fontes oficiais. Nenhum codigo alterado.
 - 11/12: itens 1 (completo) e 2 (validacao do fluxo novo; remocao aguardando o primeiro deploy).
-- 11/12: itens 3, 4 e 18 concluidos (ver etapas B e E). Falta o item 5 (heartbeat e Lighthouse).
+- 11/12: itens 3, 4 e 18 concluidos (ver etapas B e E).
+- 11/12: item 5 concluido (etapa F). Fase urgente fechada no codigo; falta so o que depende de voce.

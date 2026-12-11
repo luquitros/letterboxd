@@ -271,3 +271,50 @@ def test_zizmor_sem_achados_nos_workflows_e_nos_modelos():
         text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+HEARTBEAT = yaml.safe_load((WORKFLOWS.parent.parent / "deploy" / "letterboxd-data" / "heartbeat.yml").read_text(encoding="utf-8"))
+
+
+def test_heartbeat_do_privado_nao_tem_acesso_aos_dados_e_pede_publicacao_antes():
+    assert HEARTBEAT["permissions"] == {}
+    job = HEARTBEAT["jobs"]["heartbeat"]
+    assert job["permissions"] == {}
+    assert "schedule" in HEARTBEAT[True]  # yaml le "on" como True
+    names = [step.get("name") for step in job["steps"]]
+    assert names.index("pedir a publicacao diaria") < names.index("conferir o site publicado")
+    # nenhum checkout: o workflow nao le os CSVs
+    assert not any("actions/checkout" in str(step.get("uses", "")) for step in job["steps"])
+    for step in job["steps"]:
+        uses_secret = "secrets." in str(step.get("env", {}))
+        assert uses_secret == (step.get("name") == "pedir a publicacao diaria")
+    assert "letterboxd-heartbeat" in job["steps"][-1]["run"]
+
+
+def test_publish_confere_o_site_no_ar_com_a_data_do_build():
+    publish = _load("publish.yml")
+    verify = publish["jobs"]["verify"]
+    assert verify["needs"] == ["build", "deploy"]
+    assert verify["permissions"] == {"contents": "read"}
+    assert "generated" in publish["jobs"]["build"]["outputs"]
+    assert "page_url" in publish["jobs"]["deploy"]["outputs"]
+    run = verify["steps"][-1]["run"]
+    assert "--expect-date" in run and "letterboxd-heartbeat" in run
+    assert "secrets." not in str(verify)
+
+
+def test_lighthouse_mede_a_versao_publica_em_escala_real_e_a_local():
+    import json
+
+    steps = _load("ci.yml")["jobs"]["lighthouse"]["steps"]
+    runs = [str(step.get("run", "")) for step in steps]
+    assert any("--public --films 1300" in r and "build/lighthouse-site" in r for r in runs)
+    assert sum("@lhci/cli" in r and "autorun" in r for r in runs) == 2
+    config = json.loads((WORKFLOWS.parent.parent / "lighthouserc.json").read_text(encoding="utf-8"))
+    assert config["ci"]["collect"]["staticDistDir"] == "build/lighthouse-site"
+    assertions = config["ci"]["assert"]["assertions"]
+    # os limites nao podem afrouxar
+    assert assertions["largest-contentful-paint"][1]["maxNumericValue"] <= 2500
+    assert assertions["resource-summary:document:size"][1]["maxNumericValue"] <= 160000
+    assert assertions["resource-summary:total:size"][1]["maxNumericValue"] <= 450000
+    assert assertions["resource-summary:third-party:count"][1]["maxNumericValue"] == 0

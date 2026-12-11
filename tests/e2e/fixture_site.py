@@ -29,6 +29,15 @@ COUNTRIES = ["United States of America", "Japan", "France", "Brazil", "South Kor
 GENRES = ["Drama", "Comedy", "Horror", "Science Fiction", "Animation", "Thriller", "Romance", "Documentary", "Crime", "Action"]
 DIRECTORS = [f"Diretora {chr(65 + i)}" for i in range(14)]
 LANGUAGES = ["en", "ja", "fr", "pt", "ko", "it", "de"]
+# escala real (--films 1300): mais paises, como num historico de verdade (o site no ar tinha 44)
+EXTRA_COUNTRIES = [
+    "Spain", "Canada", "Australia", "India", "China", "Taiwan", "Sweden", "Denmark", "Norway", "Finland",
+    "Poland", "Russia", "Argentina", "Chile", "Colombia", "Portugal", "Belgium", "Netherlands", "Austria",
+    "Switzerland", "Ireland", "Iran", "Turkey", "Egypt", "Nigeria", "South Africa", "Thailand",
+    "Philippines", "Indonesia", "Israel", "Greece", "Hungary", "Czech Republic", "Romania", "New Zealand",
+]
+DEFAULT_FILMS = 140
+REAL_SCALE_FILMS = 1300
 
 
 def _rows_to_csv(header: list[str], rows: list[list[object]]) -> str:
@@ -39,18 +48,27 @@ def _rows_to_csv(header: list[str], rows: list[list[object]]) -> str:
     return buffer.getvalue()
 
 
-def build_data(data_dir: Path, seed: int = 42, *, posters: bool = True) -> dict[str, list[str]]:
-    """Escreve watched/ratings/diary/tmdb_cache em `data_dir`; devolve {pais: [titulos]} para o mapa."""
+def build_data(
+    data_dir: Path, seed: int = 42, *, posters: bool = True, n_films: int = DEFAULT_FILMS
+) -> dict[str, list[str]]:
+    """Escreve watched/ratings/diary/tmdb_cache em `data_dir`; devolve {pais: [titulos]} para o mapa.
+
+    `n_films` acima do padrao gera a escala de um historico real (diario com ~3 registros por
+    filme ao longo de 8 anos e ~45 paises); o padrao mantem a fixture dos testes de navegador.
+    """
     rng = random.Random(seed)
     data_dir.mkdir(parents=True, exist_ok=True)
+    real_scale = n_films > DEFAULT_FILMS
+    countries_pool = COUNTRIES + EXTRA_COUNTRIES if real_scale else COUNTRIES
 
-    films = [(f"Filme {i:03d}", str(rng.randint(1950, 2024))) for i in range(140)] + [(t, "2001") for t in HOSTILE_TITLES]
-    start = date(2022, 1, 1)
+    films = [(f"Filme {i:03d}", str(rng.randint(1950, 2024))) for i in range(n_films)] + [(t, "2001") for t in HOSTILE_TITLES]
+    start = date(2018, 1, 1) if real_scale else date(2022, 1, 1)
+    span_days = 8 * 365 + 300 if real_scale else 3 * 365 + 300
     diary: list[list[object]] = []
     seen: set[tuple[str, str]] = set()
-    for _ in range(320):
+    for _ in range(3 * n_films if real_scale else 320):
         name, year = rng.choice(films)
-        watched = start + timedelta(days=rng.randint(0, 3 * 365 + 300))
+        watched = start + timedelta(days=rng.randint(0, span_days))
         rating = rng.choice(["", "2", "2.5", "3", "3.5", "4", "4.5", "5"])
         rewatch = "Yes" if (name, year) in seen and rng.random() < 0.6 else ""
         seen.add((name, year))
@@ -75,7 +93,7 @@ def build_data(data_dir: Path, seed: int = 42, *, posters: bool = True) -> dict[
         if index % 23 == 22:  # alguns sem correspondencia na TMDB
             cache.append([name, year, "__NOT_FOUND__", "", "", "", "", "", "", "", "", "", "2"])
             continue
-        countries = rng.sample(COUNTRIES, k=rng.choice([1, 1, 1, 2]))
+        countries = rng.sample(countries_pool, k=rng.choice([1, 1, 1, 2]))
         for country in countries:
             by_country.setdefault(country, []).append(name)
         cache.append(
@@ -146,7 +164,7 @@ def _write_rss_store(data_dir: Path) -> None:
     )
 
 
-def build_site(out_dir: Path, *, posters: bool = True, public: bool = False) -> Path:
+def build_site(out_dir: Path, *, posters: bool = True, public: bool = False, n_films: int = DEFAULT_FILMS) -> Path:
     """Monta o site em `out_dir` (pagina inicial, dashboard, wrapped, mapa, estaticos).
 
     `posters=False` deixa os filmes sem poster: e o modo do Lighthouse CI, que roda com rede de
@@ -154,7 +172,7 @@ def build_site(out_dir: Path, *, posters: bool = True, public: bool = False) -> 
     versao de publicacao (sem historico individual), como o workflow do Pages.
     """
     data_dir = out_dir.parent / f"{out_dir.name}-data"
-    by_country = build_data(data_dir, posters=posters)
+    by_country = build_data(data_dir, posters=posters, n_films=n_films)
     config = AppConfig(
         base_dir=out_dir.parent,
         data_dir=data_dir,
@@ -176,10 +194,16 @@ def build_site(out_dir: Path, *, posters: bool = True, public: bool = False) -> 
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    argv = sys.argv[1:]
+    n_films = DEFAULT_FILMS
+    if "--films" in argv:  # --films 1300: escala de um historico real (Lighthouse CI)
+        index = argv.index("--films")
+        n_films = int(argv[index + 1])
+        del argv[index : index + 2]
+    args = [a for a in argv if not a.startswith("--")]
     target = Path(args[0] if args else "build/e2e-site").resolve()
-    if "--private-folder" in sys.argv:
+    if "--private-folder" in argv:
         build_private_folder(target)
     else:
-        build_site(target, posters="--no-posters" not in sys.argv, public="--public" in sys.argv)
+        build_site(target, posters="--no-posters" not in argv, public="--public" in argv, n_films=n_films)
     print(target)

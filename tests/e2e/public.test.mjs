@@ -81,6 +81,8 @@ describe("site publico", () => {
       await page.locator(".slide").first().waitFor({ state: "attached" });
       const total = await page.locator(".slide").count();
       assert.ok(total >= 4, `slides: ${total}`);
+      // a falta do historico e proposital na versao publica: nada de "versao antiga, rode o build"
+      assert.equal(await page.locator("#missingNotice").isVisible(), false, "aviso de versao antiga no site publico");
       await page.keyboard.press("End");
       assert.equal(await page.locator('#dots [role="tab"][aria-selected="true"]').count(), 1);
       assert.equal(await page.locator("#next").isDisabled(), true, "chegou ao ultimo slide");

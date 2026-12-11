@@ -455,7 +455,8 @@ export function buildSlides(source, summary, year, opts = {}) {
  * O que ficou de fora por falta de dados, para a pessoa nao achar que sumiu sozinho.
  * @param {Slide[]} slides
  * @param {Film[]} films
- * @param {"site" | "export"} [origin]
+ * @param {"site" | "export" | "public"} [origin] "public": site publicado, que nao traz o
+ *   historico por filme de proposito; ai nao ha o que avisar.
  */
 export function missingNotice(slides, films, origin = "site") {
   if (!films.length) {

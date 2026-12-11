@@ -367,13 +367,24 @@ do site de teste e falha se: desempenho < 0,9, acessibilidade ou boas praticas <
 LCP > 2,5 s, CLS > 0,1, TBT > 300 ms, qualquer erro no console, qualquer requisicao de terceiros,
 ou se o peso transferido passar dos tetos por tipo (documento, script, CSS, fonte e total).
 
+O CI mede duas versoes com os mesmos limites:
+
+1. **a publica em escala real** (o alvo principal, porque e o que vai ao ar): `--films 1300` gera
+   um historico sintetico de ~1230 filmes assistidos, ~3900 registros no diario ao longo de 8 anos
+   e 45 paises, perto do historico real (1329 filmes);
+2. **a local completa** (com o historico individual), na fixture de 140 filmes. Ela nao vai ao ar:
+   com 1300 filmes o HTML dela passa de 700 KB porque embute o historico inteiro.
+
 ```powershell
-python -m tests.e2e.fixture_site build/lighthouse-site --no-posters
+python -m tests.e2e.fixture_site build/lighthouse-site --no-posters --public --films 1300
 npx --yes @lhci/cli@0.16.1 autorun      # precisa de um Chrome; use CHROME_PATH se preciso
+python -m tests.e2e.fixture_site build/lighthouse-local --no-posters
+npx --yes @lhci/cli@0.16.1 autorun --collect.staticDistDir=build/lighthouse-local --upload.outputDir=lighthouse-reports/local
 ```
 
-Os relatorios ficam em `.lighthouseci/` (ignorado pelo git). No CI eles sao guardados como
-artefato do job `lighthouse`.
+Os relatorios ficam em `lighthouse-reports/` (ignorado pelo git). No CI eles sao guardados como
+artefato do job `lighthouse`. `tests/test_fixture_scale.py` garante que a fixture continua nessa
+escala e passa na revisao de privacidade.
 
 O orcamento estatico (`src/letterboxd/budget.py`) soma HTML, CSS, fontes pre-carregadas e o
 grafo inteiro de modulos JS de cada pagina, sem navegador:
@@ -507,6 +518,25 @@ Com ~1.300 filmes sao ~2.600 requisicoes: poucos minutos. Localmente:
 A cobertura minima da publicacao e 90%. Para mudar, crie neste repositorio a variable
 `LETTERBOXD_MIN_COVERAGE` (de 0 a 1); a publicacao sempre exige o `tmdb_cache.csv` e ao menos um
 pais no mapa.
+
+### Heartbeat: aviso de site desatualizado
+
+`letterboxd-heartbeat --url https://luquitros.github.io/letterboxd/stats.json --max-age-days 3`
+le o `stats.json` publicado (so https, sem seguir redirecionamento, ate 5 MB, sem cache do CDN) e
+falha se `gerado_em` tiver mais de 3 dias, se o arquivo nao abrir ou se trouxer o historico
+individual. O log tem so a data e o motivo.
+
+Roda em dois lugares:
+
+- **depois de cada deploy** (job `verify` do `publish.yml`): exige exatamente o `gerado_em` do
+  build que acabou de subir (`--expect-date`), com algumas tentativas enquanto o CDN troca o
+  arquivo;
+- **todo dia, no repositorio privado** (modelo `deploy/letterboxd-data/heartbeat.yml`): primeiro
+  pede uma publicacao ao repositorio publico (com o `PUBLISH_DISPATCH_PAT`), depois confere o site
+  no ar. Fica no privado porque o GitHub desliga agendamentos de repositorio publico depois de 60
+  dias sem atividade, e o deploy por artefato nao gera commits. Run falho vira e-mail do GitHub
+  para voce. Copie o arquivo para `.github/workflows/heartbeat.yml` no `letterboxd-data`; ele usa
+  as mesmas variables do `rss.yml` e nao precisa de nenhuma permissao no repositorio.
 
 ### Disparo da publicacao (repositorio privado > publico)
 

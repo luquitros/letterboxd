@@ -152,19 +152,31 @@ jobs:
         with:
           node-version: "22"
 
-      # dados sinteticos e sem posteres: mede o site, nao a rede da TMDB
-      - name: gerar o site de teste
-        run: python -m tests.e2e.fixture_site build/lighthouse-site --no-posters
+      # dados sinteticos e sem posteres: mede o site, nao a rede da TMDB.
+      # Versao publica na escala de um historico real (~1300 filmes, 8 anos, ~45 paises): e o
+      # que o publish.yml poe no ar, entao e o alvo principal dos orcamentos.
+      - name: gerar o site de teste (versao publica, escala real)
+        run: python -m tests.e2e.fixture_site build/lighthouse-site --no-posters --public --films 1300
 
       # relatorios ficam no runner (target filesystem): nada e enviado para servidor externo
       - name: rodar o lighthouse ci (orcamentos em lighthouserc.json)
         run: npx --yes @lhci/cli@0.16.1 autorun
+
+      # versao local completa (com o historico individual), na fixture de 140 filmes: nao vai ao
+      # ar, mas continua medida com os mesmos limites
+      - name: gerar o site de teste (versao local)
+        run: python -m tests.e2e.fixture_site build/lighthouse-local --no-posters
+
+      - name: rodar o lighthouse ci na versao local
+        run: >-
+          npx --yes @lhci/cli@0.16.1 autorun
+          --collect.staticDistDir=build/lighthouse-local
+          --upload.outputDir=lighthouse-reports/local
 
       - name: guardar os relatorios do lighthouse
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse-reports
-          path: .lighthouseci/
-          include-hidden-files: true
+          path: lighthouse-reports/
           retention-days: 14
