@@ -452,6 +452,44 @@ Como funciona cada execucao:
 3. a copia dos dados e apagada do runner e `letterboxd-verify-public build/site` confere de novo;
 4. so entao, e so se a publicacao estiver ligada, o site vai para o Pages.
 
+### O que o site publico mostra (controle de divulgacao)
+
+O risco num site pessoal nao e identificar alguem, e sim **reconstruir o diario** (qual filme, em
+que dia, com que nota). Por isso o `stats.json` publico e montado por lista de permissao
+(`src/letterboxd/disclosure.py`), e nao copiando o completo. A versao local nao muda.
+
+- **Sem linhas por visualizacao.** Nem escondidas: `films`, `film_meta`, `heatmap` (contagem por
+  dia), `monthly` e `rewatch_days` nao existem no publico.
+- **k minimo = 3.** Contagem de 1 ou 2 nao e publicada: em decadas, generos e idiomas vai para
+  "Outros"; em series (meses, dias da semana, notas, duracao) aparece como "—". Diretores so com 3+
+  filmes; medias de grupo e do ano so com 3+ notas; anos com poucas visualizacoes nao viram filtro.
+- **Supressao complementar.** Os totais sao publicos, entao uma unica celula escondida sairia por
+  subtracao. Se uma linha (um ano) ou uma coluna (uma categoria ao longo dos anos, contra o total)
+  tem so uma celula escondida, a menor visivel e escondida junto. Vale tambem para os totais de
+  notas, filmes e reassistidos por ano. Os testes em `tests/test_disclosure.py` atacam o JSON
+  publicado por diferenca e falham se alguma celula sair exata.
+- **Heatmap por faixas.** Cada dia mostra "1–2", "3–5" ou "6+", nunca a contagem. Sem "dias com
+  2+ filmes" (somado as faixas, fixaria dias da faixa "1–2").
+- **Destaques sem data.** Primeiro e ultimo filme de cada ano so com titulo; mais longo e mais curto
+  com a duracao; dia mais cheio so com 3+ filmes. O mapa mostra paises com 1 ou 2 filmes como
+  "1–2", com a mesma cor e em ordem alfabetica.
+- **Opt-in** (variable `LETTERBOXD_PUBLIC_OPTIN`, lista separada por virgula, padrao vazio):
+  `nota_maxima` (titulos com 5 estrelas), `notas_vs_tmdb` (sua nota por titulo contra a TMDB) e
+  `mapa_titulos` (titulos por pais no mapa). O que foi ligado fica registrado em
+  `privacy.optin` no `stats.json`, e a revisao (`letterboxd-verify-public`) recusa essas listas sem
+  o registro.
+
+**Risco residual aceito:** a presenca por dia (em que dias houve filme) continua publica, e num mes
+com poucos dias ativos a faixa do dia somada ao total do mes pode fixar a contagem daquele dia.
+Nenhum dos dois diz *qual* filme foi visto. Os anos com filtro publico, os totais por ano e as
+importacoes em massa (dias e quantidade de registros) tambem sao publicos.
+
+**Filtro por ano.** O dashboard publico filtra so por ano (`?ano=2024`), com tudo pre-agregado por
+ano no proprio `stats.json`: graficos de tempo, heatmap, decadas, generos, diretores, idiomas,
+distribuicao das notas e duracao. Atores, paises, tempo de tela e as comparacoes com a TMDB
+continuam sendo do historico completo, com aviso na secao. O Wrapped publico usa os mesmos
+agregados.
+
 ### Configuracao (feita por voce, uma vez)
 
 1. **Repositorio de dados.** Crie um repositorio **privado** (ex.: `letterboxd-data`) com os CSVs

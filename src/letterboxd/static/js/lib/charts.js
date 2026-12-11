@@ -249,6 +249,54 @@ export function heatmapYear(heatmap, year, opts = {}) {
 
 const MONTH_NAMES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
+/** Nivel visual (data-level 0..4) de cada classe publica: as tres classes ficam bem separadas. */
+const CLASS_LEVEL = [0, 1, 3, 4];
+
+/**
+ * Heatmap do site publico: cada dia mostra so a classe ("1–2", "3–5", "6+"), nunca a contagem.
+ * Nao e interativo (nao ha lista de filmes por dia no publico). A tabela traz os filmes por mes
+ * (agregado, com "—" nos meses omitidos) e os dias com filme.
+ * @param {Record<string, number>} classes {iso: indice da classe, 1..3}
+ * @param {number} year
+ * @param {{ labels: string[], months: (number | null)[], bulk?: Set<string>, hiddenText?: string }} opts
+ */
+export function heatmapClasses(classes, year, opts) {
+  const bulk = opts.bulk || new Set();
+  const labels = opts.labels;
+  const first = new Date(year, 0, 1);
+  const last = new Date(year, 11, 31);
+  /** @type {number[]} */
+  const daysPerMonth = new Array(12).fill(0);
+  /** @type {unknown[]} */
+  const cells = [];
+  let hasBulk = false;
+  for (let i = 0; i < first.getDay(); i++) cells.push(html`<span class="heat is-empty" aria-hidden="true"></span>`);
+  for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+    const iso = toIsoDate(d);
+    const cls = classes[iso] || 0;
+    if (bulk.has(iso)) {
+      hasBulk = true;
+      cells.push(html`<span class="heat is-bulk" data-level="0" data-bulk="true" title="${fmtDate(iso)}: importação suspeita (fora das estatísticas)"></span>`);
+      continue;
+    }
+    if (cls) daysPerMonth[d.getMonth()] += 1;
+    const title = cls ? `${fmtDate(iso)}: ${labels[cls - 1] ?? ""} filmes` : fmtDate(iso);
+    cells.push(html`<span class="heat" data-level="${CLASS_LEVEL[cls] ?? 0}" aria-hidden="true" title="${title}"></span>`);
+  }
+  const label = `Dias com filmes em ${year}, por faixa de quantidade (${labels.join(", ")} filmes)`;
+  const table = dataTable(
+    `Filmes por mês em ${year}`,
+    ["Mês", "Filmes", "Dias com filme"],
+    MONTH_NAMES.map((name, i) => [name, opts.months[i] === null ? (opts.hiddenText ?? "—") : fmtNum(opts.months[i] ?? 0), fmtNum(daysPerMonth[i])]),
+  );
+  return html`<div class="heatmap" role="img" aria-label="${label}">${cells}</div>
+    <div class="heat-legend" aria-hidden="true">filmes no dia:
+      ${labels.map((l, i) => html`<span class="heat" data-level="${CLASS_LEVEL[i + 1]}"></span> ${l}`)}
+      ${hasBulk ? html`<span class="heat-legend-gap"></span><span class="heat is-bulk"></span> importação suspeita` : ""}
+    </div>
+    ${table}`;
+}
+
 /**
  * Teclado no heatmap interativo: setas andam entre os dias com filme (esquerda/direita = dia
  * anterior/seguinte, cima/baixo = uma semana), Home/End vao ao primeiro/ultimo, Enter/Espaco abre.

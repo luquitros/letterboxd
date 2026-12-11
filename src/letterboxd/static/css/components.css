@@ -1170,3 +1170,100 @@ button.insight {
   outline: 2px solid var(--text);
   outline-offset: 1px;
 }
+
+/* cobertura (denominador) e veredictos de cada secao */
+.section-info:empty {
+  display: none;
+}
+
+.section-info,
+#decadesInfo {
+  margin: 0 0 14px;
+}
+
+.coverage {
+  margin: 0 0 6px;
+  font: 400 12px var(--font-mono);
+  color: var(--muted);
+}
+
+.verdicts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.verdicts li {
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  line-height: 1.45;
+}
+
+/* intervalo de confianca em linha: faixa = IC 95%, ponto = estimativa, traco = referencia */
+.ci-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.ci-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.2fr) 3fr 64px;
+  align-items: center;
+  gap: 12px;
+}
+
+.ci-label small {
+  display: block;
+  font: 400 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.ci-value {
+  text-align: right;
+  font: 400 13px var(--font-mono);
+}
+
+.ci {
+  position: relative;
+  display: block;
+  height: 18px;
+}
+
+.ci::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  height: 2px;
+  background: var(--line);
+}
+
+.ci-ref {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--muted);
+}
+
+.ci-range {
+  position: absolute;
+  top: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.ci-dot {
+  position: absolute;
+  top: 4px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--accent);
+}

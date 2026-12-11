@@ -11,7 +11,7 @@ import { fmtDate, fmtDuration, fmtNum, fmtStars, plural } from "../lib/format.js
 import { uniqueFilms } from "../lib/filters.js";
 import { dayNumber } from "../lib/timeline.js";
 import { archetypes, chosen } from "./archetype.js";
-import { filmsIn, visibleDays } from "./model.js";
+import { filmsIn, yearTotals } from "./model.js";
 
 /** @typedef {import("../lib/filters.js").Film} Film */
 /** @typedef {import("./model.js").Source} Source */
@@ -301,10 +301,7 @@ function descobertas(source, films, year, includeBulk) {
 /** @param {Source} source @param {Summary} s @param {string} year @param {boolean} includeBulk */
 function comparacao(source, s, year, includeBulk) {
   if (year === "all") return null;
-  const days = visibleDays(source, includeBulk);
-  /** @type {Record<string, number>} */
-  const perYear = {};
-  for (const [iso, count] of Object.entries(days)) perYear[iso.slice(0, 4)] = (perYear[iso.slice(0, 4)] || 0) + count;
+  const perYear = yearTotals(source, includeBulk);
   const years = Object.keys(perYear).sort();
   if (years.length < 2) return null;
 
@@ -352,11 +349,13 @@ function pontas(s, films) {
     {
       type: "items",
       items: [
-        { label: "Primeiro", value: first.name, meta: fmtDate(first.iso) },
-        { label: "Último", value: last.name, meta: fmtDate(last.iso) },
+        { label: "Primeiro", value: first.name, meta: first.iso ? fmtDate(first.iso) : "" },
+        { label: "Último", value: last.name, meta: last.iso ? fmtDate(last.iso) : "" },
       ],
     },
   ];
+  // site publico: as pontas vem sem data (o dia junto do titulo identificaria a sessao)
+  if (!first.iso || !last.iso) return { id: "pontas", kicker: "ABERTURA E FIM", title: "Primeiro e último", blocks };
   const span = dayNumber(last.iso) - dayNumber(first.iso);
   if (span > 0) {
     blocks.push({ type: "lead", text: `${plural(span, "dia", "dias")} separam a primeira sessão da última.` });

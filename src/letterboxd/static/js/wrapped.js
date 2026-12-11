@@ -177,7 +177,8 @@ function rebuild(keepIndex = 0) {
 
 /** Mostra a opcao de incluir importacoes so quando ha dias suspeitos. @param {Source} source */
 function renderBulkControl(source) {
-  const suspected = source.bulk.report.candidates.filter((d) => d.suspected);
+  // no site publico os agregados ja vem sem as importacoes: nao ha o que incluir
+  const suspected = source.public ? [] : source.bulk.report.candidates.filter((d) => d.suspected);
   setVisible("bulkControl", suspected.length > 0);
   bulkInput.checked = false;
   if (!suspected.length) return;

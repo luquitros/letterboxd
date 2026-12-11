@@ -5,6 +5,7 @@ import { bulkInfo, detectBulkDays, withoutBulk } from "../lib/bulk.js";
 import { prepareFilms, uniqueFilms } from "../lib/filters.js";
 import { MONTHS, MONTHS_LONG } from "../lib/format.js";
 import { rewatchesOn, statsBulk, yearEdges } from "../lib/stats.js";
+import { argmaxVisible, isPublicStats, publicAgg, publicYears } from "../lib/public.js";
 import { rhythm } from "../lib/timeline.js";
 
 /**
@@ -202,6 +203,7 @@ function groupRatingsByYear(rows) {
 
 /** Anos com registros (dados brutos), do mais recente para o mais antigo. @param {Source} source */
 export function availableYears(source) {
+  if (isPublicSource(source)) return publicYears(source.stats).reverse();
   return [...new Set(Object.keys(source.days).map((d) => d.slice(0, 4)))].sort().reverse();
 }
 
@@ -216,9 +218,92 @@ export function visibleDays(source, includeBulk) {
  * @param {boolean} [includeBulk]
  */
 export function defaultYear(source, includeBulk = false) {
+  if (isPublicSource(source)) {
+    const stats = /** @type {any} */ (source.stats);
+    const years = availableYears(source);
+    return years.find((y) => stats.years[y].viewings >= 10) || years[0] || "all";
+  }
   const days = visibleDays(source, includeBulk);
   const years = availableYears(source);
   return years.find((y) => yearTotal(days, y) >= 10) || years[0] || "all";
+}
+
+/** Site publico: so agregados por ano, sem linha por visualizacao nem contagem por dia. @param {Source} source */
+export function isPublicSource(source) {
+  return source.public && isPublicStats(source.stats);
+}
+
+/**
+ * Visualizacoes por ano (sem importacoes, a menos que `includeBulk`). No publico, dos agregados.
+ * @param {Source} source @param {boolean} includeBulk
+ * @returns {Record<string, number>}
+ */
+export function yearTotals(source, includeBulk) {
+  if (isPublicSource(source)) {
+    const stats = /** @type {any} */ (source.stats);
+    return Object.fromEntries(publicYears(stats).map((y) => [y, stats.years[y].viewings]));
+  }
+  /** @type {Record<string, number>} */
+  const out = {};
+  for (const [iso, count] of Object.entries(visibleDays(source, includeBulk))) out[iso.slice(0, 4)] = (out[iso.slice(0, 4)] || 0) + count;
+  return out;
+}
+
+/**
+ * Resumo do site publico, a partir dos agregados por ano (ja sem as importacoes suspeitas).
+ * Sem datas das pontas do ano, sem contagem de "dias com 2+ filmes".
+ * @param {Source} source @param {string} year
+ * @returns {Summary}
+ */
+function summarizePublic(source, year) {
+  const stats = /** @type {any} */ (source.stats);
+  const all = year === "all";
+  const a = publicAgg(stats, all ? null : year);
+  const years = publicYears(stats);
+  /** @type {Point[]} */
+  let series;
+  /** @type {Summary["peak"]} */
+  let peak = null;
+  if (all) {
+    series = years.map((y) => ({ label: y, value: stats.years[y].viewings }));
+    const best = series.reduce((b, p) => (p.value > b.value ? p : b), { label: "", value: 0 });
+    if (best.value) peak = { label: best.label, long: best.label, value: best.value };
+  } else {
+    series = a.months.map((value, i) => ({ label: MONTHS[i].charAt(0).toUpperCase(), value: value ?? 0 }));
+    const i = argmaxVisible(a.months);
+    if (i !== null) peak = { label: MONTHS[i], long: MONTHS_LONG[i], value: /** @type {number} */ (a.months[i]) };
+  }
+  const decadeTotal = a.decades.reduce((sum, d) => sum + d.count, 0);
+  const topDec = a.decades.find((d) => !d.other);
+  const edges = all ? null : stats.year_edges?.[year];
+  const bulkDays = (stats.bulk_days || []).filter((/** @type {{ iso?: string }} */ d) => all || String(d.iso || "").startsWith(`${year}-`));
+  return {
+    kind: all ? "all" : "year",
+    title: all ? (years.length > 1 ? `${years[0]}–${years[years.length - 1].slice(2)}` : years[0] || "") : year,
+    films: all ? source.totalFilms : a.viewings,
+    series,
+    peak,
+    share: all || !stats.years.all.viewings ? null : a.viewings / stats.years.all.viewings,
+    activeYears: years.length,
+    activeDays: a.rhythm.active_days,
+    streak: a.rhythm.day_streak?.length ?? 0,
+    weekStreak: a.rhythm.week_streak?.length ?? 0,
+    multiFilmDays: 0,
+    gap: a.rhythm.gap,
+    avgRating: all ? source.overallRating : a.avg_rating,
+    rewatches: source.dateSource === "diary" ? a.rewatches : null,
+    topDecade: topDec && decadeTotal ? { decade: topDec.name, share: topDec.count / decadeTotal } : null,
+    topDay: a.top_day ? { iso: a.top_day.iso, count: a.top_day.count, bulk: false } : null,
+    first: edges?.first ? { name: edges.first.name, iso: "" } : null,
+    last: edges?.last ? { name: edges.last.name, iso: "" } : null,
+    dateSource: source.dateSource,
+    bulk: {
+      days: bulkDays.length,
+      records: bulkDays.reduce((/** @type {number} */ sum, /** @type {{ count: number }} */ d) => sum + d.count, 0),
+      first: bulkDays.length ? { iso: bulkDays[0].iso, count: bulkDays[0].count } : null,
+      included: false,
+    },
+  };
 }
 
 /** @param {Record<string, number>} days @param {string} year */
@@ -261,6 +346,7 @@ export function filmsIn(source, year, includeBulk = false) {
  * @returns {Summary}
  */
 export function summarize(source, year, opts = {}) {
+  if (isPublicSource(source)) return summarizePublic(source, year);
   const include = Boolean(opts.includeBulk);
   const all = year === "all";
   const inPeriod = (/** @type {string} */ iso) => all || iso.startsWith(`${year}-`);

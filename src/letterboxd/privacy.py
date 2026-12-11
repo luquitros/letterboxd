@@ -70,11 +70,15 @@ MASK = "***"
 # --- stats publico -----------------------------------------------------------------------
 
 
-def public_stats(stats: dict[str, Any]) -> dict[str, Any]:
-    """Copia do stats.json sem o historico individual. Nao altera o dicionario recebido."""
-    public = {key: value for key, value in stats.items() if key not in PRIVATE_STATS_KEYS}
-    public["public"] = True
-    return public
+def public_stats(stats: dict[str, Any], optin: Iterable[str] | None = None) -> dict[str, Any]:
+    """
+    stats.json publico, montado por lista de permissao (ver `disclosure`): sem o historico
+    individual, com k minimo de 3, "Outros", heatmap em classes e agregados por ano.
+    `optin` padrao: LETTERBOXD_PUBLIC_OPTIN. Nao altera o dicionario recebido.
+    """
+    from .disclosure import build_public_stats, optin_from_env
+
+    return build_public_stats(stats, optin_from_env() if optin is None else optin)
 
 
 def public_stats_payload(payload: str) -> str:
@@ -148,12 +152,77 @@ def _private_keys(value: object, path: str = "") -> list[str]:
     return found
 
 
-def _json_problems(relative: Path, text: str, where: str = "") -> list[str]:
+# contagens exatas por dia/mes e dias com reassistido: o site publico usa classes e agregados por ano
+EXACT_COUNT_KEYS = ("heatmap", "rewatch_days", "monthly")
+_SMALL_SERIES = ("months", "weekdays", "ratings", "runtime")
+_SMALL_LISTS = ("decades", "genres", "languages", "directors")
+
+
+def _is_small(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 3
+
+
+def _dated_titles(value: object, path: str = "") -> list[str]:
+    """Objetos com titulo e data juntos (`name` + `iso`/`date`): identificariam a sessao."""
+    found: list[str] = []
+    if isinstance(value, dict):
+        if "name" in value and (value.get("iso") or value.get("date")):
+            found.append(path or "(raiz)")
+        for key, inner in value.items():
+            found.extend(_dated_titles(inner, f"{path}.{key}" if path else str(key)))
+    elif isinstance(value, list):
+        for index, inner in enumerate(value):
+            found.extend(_dated_titles(inner, f"{path}[{index}]"))
+    return found
+
+
+def _disclosure_problems(data: object, optin: frozenset[str]) -> list[str]:
+    """Regras do site publico (ver disclosure.py) conferidas no que sera publicado."""
+    if not isinstance(data, dict):
+        return []
+    problems = [f"contagem exata em '{key}'" for key in EXACT_COUNT_KEYS if data.get(key)]
+    problems += [f"titulo com data em '{where}'" for where in _dated_titles(data)]
+    for period, agg in (data.get("years") or {}).items():
+        if not isinstance(agg, dict):
+            continue
+        for key in _SMALL_SERIES:
+            if any(_is_small(v) for v in agg.get(key) or []):
+                problems.append(f"celula pequena (1-2) em 'years.{period}.{key}'")
+        for key in _SMALL_LISTS:
+            if any(isinstance(item, dict) and not item.get("other") and _is_small(item.get("count")) for item in agg.get(key) or []):
+                problems.append(f"celula pequena (1-2) em 'years.{period}.{key}'")
+    ratings = data.get("ratings") or {}
+    if isinstance(ratings, dict) and ratings.get("nota_maxima") and "nota_maxima" not in optin:
+        problems.append("lista de 5 estrelas sem opt-in")
+    vs = ((data.get("tmdb") or {}) if isinstance(data.get("tmdb"), dict) else {}).get("rating_vs_tmdb") or {}
+    if isinstance(vs, dict) and (vs.get("more_generous") or vs.get("harsher")) and "notas_vs_tmdb" not in optin:
+        problems.append("notas por titulo contra a TMDB sem opt-in")
+    # dados do mapa: {ISO: {"n": pais, "c": contagem, "t": titulos}}
+    countries = [v for v in data.values() if isinstance(v, dict) and "n" in v and "c" in v]
+    if countries:
+        if any(_is_small(v["c"]) for v in countries):
+            problems.append("pais com 1-2 filmes no mapa (deveria ser '1–2')")
+        if "mapa_titulos" not in optin and any(v.get("t") for v in countries):
+            problems.append("titulos no mapa sem opt-in")
+    return problems
+
+
+def _json_problems(relative: Path, text: str, where: str = "", optin: frozenset[str] = frozenset()) -> list[str]:
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
         return [f"{relative}{where}: JSON invalido"]
-    return [f"{relative}{where}: historico individual em '{key}'" for key in _private_keys(data)]
+    problems = [f"{relative}{where}: historico individual em '{key}'" for key in _private_keys(data)]
+    return problems + [f"{relative}{where}: {problem}" for problem in _disclosure_problems(data, optin)]
+
+
+def _published_optin(public_dir: Path) -> frozenset[str]:
+    """Opt-in registrado no proprio stats.json publicado (`privacy.optin`)."""
+    try:
+        data = json.loads((public_dir / "stats.json").read_text(encoding="utf-8"))
+        return frozenset(str(k) for k in (data.get("privacy") or {}).get("optin") or [])
+    except (OSError, ValueError, AttributeError):
+        return frozenset()
 
 
 def check_public_dir(public_dir: Path, *, secrets: Iterable[str] = ()) -> list[str]:
@@ -161,6 +230,7 @@ def check_public_dir(public_dir: Path, *, secrets: Iterable[str] = ()) -> list[s
     if not public_dir.is_dir():
         return [f"{public_dir}: pasta nao existe"]
     secret_values = tuple(s for s in secrets if s and len(s) >= 6)
+    optin = _published_optin(public_dir)
 
     problems: list[str] = []
     for path in sorted(public_dir.rglob("*")):
@@ -182,10 +252,10 @@ def check_public_dir(public_dir: Path, *, secrets: Iterable[str] = ()) -> list[s
         if any(secret in text for secret in secret_values) or redact(text) != text:
             problems.append(f"{relative}: contem token ou chave de API")
         if path.suffix.lower() == ".json":
-            problems.extend(_json_problems(relative, text))
+            problems.extend(_json_problems(relative, text, optin=optin))
         elif path.suffix.lower() == ".html":
             for index, match in enumerate(_EMBEDDED_JSON.finditer(text)):
-                problems.extend(_json_problems(relative, match.group(1), f" (JSON embutido #{index + 1})"))
+                problems.extend(_json_problems(relative, match.group(1), f" (JSON embutido #{index + 1})", optin))
     return problems
 
 

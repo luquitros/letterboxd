@@ -74,6 +74,71 @@ describe("site publico", () => {
     }
   });
 
+  test("dashboard: filtro de ano publico recalcula tudo pelos agregados, sem titulos nem datas novas", async () => {
+    const stats = JSON.parse(readFileSync(join(PUBLIC_SITE, "stats.json"), "utf8"));
+    const years = Object.keys(stats.years).filter((y) => y !== "all").sort();
+    assert.ok(years.length >= 2, "a fixture precisa de pelo menos dois anos publicos");
+    // titulos que o site publico pode mostrar: pontas de cada ano e os extremos de duracao
+    const allowed = new Set([
+      ...Object.values(stats.year_edges).flatMap((e) => [e.first.name, e.last.name]),
+      stats.tmdb.runtime.longest.name,
+      stats.tmdb.runtime.shortest.name,
+    ]);
+    const { context, page, errors } = await instrumentedPage(browser);
+    try {
+      await page.goto(`${server.url}/dashboard.html`, { waitUntil: "networkidle" });
+      assert.equal(await page.locator("#filters").isVisible(), true, "barra de filtro de ano visivel no publico");
+      assert.equal(await page.locator("#drillOpen").isVisible(), false, "sem lista de filmes no publico");
+      const before = await page.locator("#filterStatus").innerText();
+
+      for (const year of years) {
+        await page.locator(`#filterYears [data-value="${year}"]`).click();
+        await page.waitForFunction((y) => location.search === `?ano=${y}`, year);
+        const a = stats.years[year];
+        assert.match(await page.locator("#filterStatus").innerText(), new RegExp(`${a.viewings} visualiza.* em ${year}`));
+        assert.match(await page.locator("#heatSub").innerText(), new RegExp(`^${year}:`));
+        assert.equal(await page.locator('#years [aria-pressed="true"]').innerText().then((t) => t.includes(year)), true);
+        // o heatmap publico nunca mostra a contagem do dia
+        const titles = await page.locator("#heatmap .heat[title]").evaluateAll((els) => els.map((e) => e.getAttribute("title") || ""));
+        assert.ok(titles.every((t) => !/: \d+ filmes?$/.test(t)), "contagem exata no heatmap");
+        // nenhum titulo fora dos previstos, e nenhum titulo junto de uma data
+        const text = await page.locator("main").innerText();
+        const found = new Set(text.match(/Filme \d{3}/g) || []);
+        assert.deepEqual([...found].filter((t) => !allowed.has(t)), [], `titulos inesperados em ${year}`);
+        assert.doesNotMatch(text, /Filme \d{3}[^\n]{0,30}\d{1,2} (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez) \d{4}/);
+        const violations = await runAxe(page);
+        assert.equal(violations.length, 0, formatViolations(violations));
+      }
+
+      // valores omitidos aparecem como "—" com explicacao, nunca como zero
+      const omitted = await page.locator('.bar-value:text-is("—")').count();
+      if (omitted) assert.match((await page.locator('.bar-row:has(.bar-value:text-is("—"))').first().getAttribute("title")) || "", /omitido/);
+
+      // clicar de novo no ano ativo volta ao historico completo
+      await page.locator(`#filterYears [data-value="${years[years.length - 1]}"]`).click();
+      await page.waitForFunction(() => location.search === "");
+      assert.equal(await page.locator("#filterStatus").innerText(), before);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("dashboard: ?ano= na URL abre o recorte; ano inexistente cai no historico", async () => {
+    const { context, page, errors } = await instrumentedPage(browser);
+    try {
+      await page.goto(`${server.url}/dashboard.html?ano=2023`, { waitUntil: "networkidle" });
+      assert.match(await page.locator("#filterStatus").innerText(), /em 2023/);
+      await page.goto(`${server.url}/dashboard.html?ano=1901`, { waitUntil: "networkidle" });
+      assert.doesNotMatch(await page.locator("#filterStatus").innerText(), / em \d{4}/);
+      assert.equal(await page.locator("#padroes").isVisible(), true, "secao de padroes e vieses");
+      assert.match(await page.locator("#notasInfo").innerText(), /Base: \d+ de \d+ filmes com a sua nota/);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("wrapped: abre com os dados do site e navega ate o fim", async () => {
     const { context, page, errors } = await instrumentedPage(browser);
     try {

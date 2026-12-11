@@ -125,6 +125,8 @@ jobs:
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           LETTERBOXD_MIN_COVERAGE: ${{ vars.LETTERBOXD_MIN_COVERAGE }}
+          # opt-in de dados sensiveis no site publico (padrao: nenhum); ver README, "O que o site publico mostra"
+          LETTERBOXD_PUBLIC_OPTIN: ${{ vars.LETTERBOXD_PUBLIC_OPTIN }}
         run: letterboxd-publish --data private-data --out build/site --site-url "$SITE_URL"
 
       - name: apagar a copia dos dados privados do runner

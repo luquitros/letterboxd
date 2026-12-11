@@ -4,6 +4,20 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Added (dashboard publico com filtro de ano, cobertura e padroes)
+- Site publico com filtro **por ano** (`?ano=`), a partir de agregados por ano no proprio `stats.json` (`years`): tempo, heatmap, decadas, generos, diretores, idiomas, notas e duracao respondem ao ano, sem nenhuma linha por visualizacao no navegador. O Wrapped publico usa os mesmos agregados.
+- Cobertura explicita ("Base: N de M ...") e veredictos em texto em cada secao, gerados no Python (`verdicts.py`) a partir das estatisticas, com regras fixas (minimo de 10 filmes, intervalo de confianca que exclui zero etc.).
+- Secao "Padroes e vieses" (local e publico): sua nota contra a TMDB por faixa de popularidade (< 500, 500–5.000, > 5.000 votos), notas altas por ano com intervalo de Wilson, atraso entre ver e registrar, duracao em faixas e decadas sem nenhum filme (`metrics.py`).
+
+### Security (privacidade do site publico)
+- `stats.json` publico por lista de permissao (`disclosure.py`): k minimo de 3, "Outros", supressao complementar por linha e entre anos (inclusive dos totais de notas, filmes e reassistidos), heatmap em faixas (1–2, 3–5, 6+), destaques sem data, mapa sem titulos e com "1–2".
+- Opt-in `LETTERBOXD_PUBLIC_OPTIN` (padrao vazio) para a lista de 5 estrelas, as notas por titulo contra a TMDB e os titulos no mapa. **Muda o padrao anterior**, em que a lista de 5 estrelas era publica.
+- `letterboxd-verify-public` passa a recusar contagens exatas por dia/mes, titulo ao lado de data, celulas de 1 a 2 nos agregados e no mapa, e listas de opt-in sem o registro em `privacy.optin`.
+- Testes adversariais (`tests/test_disclosure.py`) atacam o JSON publicado por diferenca; o primeiro ataque achou um vazamento real (o total de notas de um ano com uma unica nota), corrigido antes do commit.
+
+### Fixed
+- Veredicto de ritmo contava as importacoes em massa que o dashboard exclui por padrao.
+
 ### Added (monitoramento e desempenho)
 - `letterboxd-heartbeat`: falha se o `stats.json` publicado tiver `gerado_em` velho demais, nao abrir ou trouxer o historico individual. Roda depois de cada deploy (job `verify` do `publish.yml`, exigindo a data do build) e todo dia pelo modelo `deploy/letterboxd-data/heartbeat.yml`, que antes pede uma publicacao (o site fica em dia mesmo se o GitHub desligar o agendamento do repositorio publico).
 - Lighthouse CI na versao publica em escala real (`fixture_site --films 1300`: ~1230 filmes, ~3900 registros, 45 paises), alem da versao local de 140 filmes; limites inalterados.

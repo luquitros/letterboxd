@@ -145,6 +145,48 @@ de C estar publicando.
 | `zizmor --offline` | sem achados |
 | `pin_actions.py --check` e `--verify` | OK (7 arquivos; SHA falso `ffff...` e recusado) |
 
+## Itens 10-13: dashboard publico sem o diario (12/12)
+
+Plano aprovado ("implementa como voce propos"): opt-in desligado por padrao para a lista de 5
+estrelas, as notas por titulo contra a TMDB e os titulos no mapa; pontas do ano e mais longo/curto
+publicos, sem data; no publico, so o filtro de ano.
+
+| Item | O que foi feito | Arquivos |
+|---|---|---|
+| 10. Divulgacao | `stats.json` publico por lista de permissao: k = 3, "Outros", supressao complementar por linha e entre anos (com o "resto" dos anos sem filtro contando como escondido), totais escalares por ano tambem suprimidos, heatmap em faixas 1–2/3–5/6+ so nos anos publicos, sem `multi_days`, `by_year` limpo, destaques sem data, opt-in `LETTERBOXD_PUBLIC_OPTIN`. Mapa publico sem titulos e com "1–2". Revisao ampliada recusa contagem exata, titulo com data, celula 1-2 e opt-in nao registrado | `disclosure.py` (novo), `privacy.py`, `mapa.py`, `publish.py`, `publish.yml` |
+| 11. Cobertura e veredictos | "Base: N de M" em Tempo, O que voce assiste, Notas e cada painel de padroes; veredictos deterministicos (limiares fixos, IC que exclui zero) | `verdicts.py`, `metrics.py` (`build_coverage`), `stats.py`, `dashboard.js`, `dashboard.html` |
+| 12. Metricas (apresentacao) | Secao "Padroes e vieses" no local e no publico: nota x popularidade (3 faixas, IC 95%), notas altas por ano (Wilson), atraso de registro, duracao em faixas, terra incognita | `metrics.py`, `dashboard.js`, `components.css` |
+| 13. Filtro publico | Agregados por ano (`years`); filtro de ano no dashboard (`?ano=`) e Wrapped publico pelos agregados; versao local intacta | `lib/public.js` (novo), `charts.js` (`heatmapClasses`), `dashboard.js`, `wrapped/model.js`, `wrapped/slides.js`, `wrapped.js` |
+
+Correcoes achadas no caminho:
+- **Vazamento real achado pelo teste adversarial**: num ano com uma unica nota, a celula era
+  omitida mas o total de notas do ano (1) continuava publico; a supressao complementar nao achava
+  parceira porque a tabela nao tinha os zeros. Corrigido (series com todas as chaves; totais
+  escalares suprimidos), e o ataque virou teste permanente.
+- `multi_days` + faixas do heatmap fixariam dias "1–2"; `by_year` com importacoes (publicas)
+  revelaria anos pequenos por diferenca; heatmap de anos sem filtro dava o total aproximado. Os
+  tres sairam do publico.
+- Veredicto de ritmo contava as importacoes em massa que o dashboard exclui por padrao.
+
+Decisao que mudou o padrao anterior: a lista de 5 estrelas, antes publica, agora e opt-in. Para
+religar: variable `LETTERBOXD_PUBLIC_OPTIN=nota_maxima` no repositorio publico.
+
+Risco residual aceito (documentado no README): presenca por dia continua publica; num mes com
+poucos dias, faixa + total do mes pode fixar a contagem de um dia (nunca o filme).
+
+## Testes executados (12/12, depois dos itens 10-13)
+
+| Verificacao | Resultado |
+|---|---|
+| `pytest` | 406 passaram (20 novos em `test_disclosure.py`, 8 em `test_metrics.py`) |
+| Playwright + axe (`npm run test:e2e`) | 42 passaram (2 novos: filtro de ano publico ano a ano com axe e varredura de titulos/datas no DOM; `?ano=` na URL) |
+| `node --test tests/js` | 73 passaram (6 novos em `public.test.mjs`) |
+| Lighthouse publico, 1300 filmes (12 runs) | todas as assercoes passam; pior caso: perf 97 (dashboard), a11y 100, LCP 2115 ms (index) |
+| Lighthouse local, 140 filmes (12 runs) | todas as assercoes passam; pior caso: perf 98 (dashboard), a11y 100, LCP 2110 ms (index) |
+| `letterboxd-budget` (site publico do E2E) | dashboard 295 K de 420 K; wrapped 405 K de 566 K |
+| Revisao `check_public_dir` | site publico: nenhum problema; site local: barrado por todas as regras novas |
+| `ruff`, `mypy`, `actionlint`, `zizmor --offline`, `pin_actions --check` | sem erros |
+
 ## Pendencias manuais (suas)
 
 1. No `letterboxd-data`: secret `TMDB_API_KEY` e copiar `deploy/letterboxd-data/backfill.yml` para
@@ -158,6 +200,9 @@ de C estar publicando.
 6. Opcional: `gh extension install github/gh-actions-lock` e `gh actions-lock` neste repositorio
 7. No `letterboxd-data`: copiar `deploy/letterboxd-data/heartbeat.yml` para
    `.github/workflows/heartbeat.yml` (usa as mesmas variables do `rss.yml`)
+8. Opcional: variable `LETTERBOXD_PUBLIC_OPTIN` no repositorio publico, so se quiser publicar a
+   lista de 5 estrelas (`nota_maxima`), as notas por titulo contra a TMDB (`notas_vs_tmdb`) ou os
+   titulos no mapa (`mapa_titulos`). Sem ela, nada disso e publicado
 
 Atencao: depois do merge na `main`, o `publish.yml` agendado passa a **falhar** todo dia ate o
 backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera avisos de falha.
@@ -168,3 +213,4 @@ backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera
 - 11/12: itens 1 (completo) e 2 (validacao do fluxo novo; remocao aguardando o primeiro deploy).
 - 11/12: itens 3, 4 e 18 concluidos (ver etapas B e E).
 - 11/12: item 5 concluido (etapa F). Fase urgente fechada no codigo; falta so o que depende de voce.
+- 12/12: itens 10, 11, 13 e apresentacao do 12. Proximo: itens 6-9 e 14-17/19 do relatorio.

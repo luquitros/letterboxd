@@ -91,6 +91,9 @@ def get_iso3(country_name: str) -> str | None:
     return None
 
 
+SMALL_LABEL = "1–2"
+
+
 @dataclass(frozen=True)
 class CountryEntry:
     """Um pais no mapa: `iso` casa com o id do `<path>`; `titles` ja vem sem repeticao e limitado."""
@@ -100,6 +103,7 @@ class CountryEntry:
     count: int
     titles: tuple[str, ...] = ()
     extra: int = 0  # titulos que nao couberam em `titles`
+    small: bool = False  # site publico: contagem abaixo de k, mostrada como "1–2"
 
 
 def _rows(dados: Any) -> list[tuple[str, int, list[str]]]:
@@ -199,6 +203,32 @@ def _plural(count: int) -> str:
     return f"{count} filme" if count == 1 else f"{count} filmes"
 
 
+def _count_text(entry: CountryEntry) -> str:
+    return f"{SMALL_LABEL} filmes" if entry.small else _plural(entry.count)
+
+
+def public_entries(entries: Sequence[CountryEntry], *, titles: bool = False, k: int = 3) -> list[CountryEntry]:
+    """
+    Versao do site publico: sem titulos (salvo opt-in `mapa_titulos`) e paises com menos de `k`
+    filmes num grupo unico "1–2": mesma cor, mesma contagem interna e ordem alfabetica, para que
+    nem a cor nem a ordem do Tab distingam 1 de 2.
+    """
+    out = []
+    for e in entries:
+        small = e.count < k
+        out.append(
+            CountryEntry(
+                iso=e.iso,
+                name=e.name,
+                count=1 if small else e.count,
+                titles=e.titles if titles else (),
+                extra=e.extra if titles else 0,
+                small=small,
+            )
+        )
+    return sorted(out, key=lambda e: (-e.count, e.name))
+
+
 def _attr(value: str) -> str:
     return escape(value, quote=True)
 
@@ -225,7 +255,7 @@ def render_svg(entries: Sequence[CountryEntry]) -> tuple[str, str]:
         return color_at(color_position(entry.count, low, high))
 
     def label(entry: CountryEntry) -> str:
-        return _attr(f"{entry.name}: {_plural(entry.count)}")
+        return _attr(f"{entry.name}: {_count_text(entry)}")
 
     data = []
     for entry in entries:  # ja ordenado por contagem: a ordem do Tab vai dos mais para os menos assistidos
@@ -234,7 +264,7 @@ def render_svg(entries: Sequence[CountryEntry]) -> tuple[str, str]:
             continue
         data.append(
             f'<path id="{entry.iso}" class="has" tabindex="0" role="button" aria-label="{label(entry)}" '
-            f'style="fill:{fill(entry)}" d="{d}"><title>{escape(entry.name)}: {_plural(entry.count)}</title></path>'
+            f'style="fill:{fill(entry)}" d="{d}"><title>{escape(entry.name)}: {_count_text(entry)}</title></path>'
         )
     for entry in entries:
         xy = points.get(entry.iso)
@@ -245,7 +275,7 @@ def render_svg(entries: Sequence[CountryEntry]) -> tuple[str, str]:
         data.append(
             f'<circle id="{entry.iso}" class="has dot" tabindex="0" role="button" aria-label="{label(entry)}" '
             f'cx="{xy[0]}" cy="{xy[1]}" r="45" style="fill:{fill(entry)}">'
-            f"<title>{escape(entry.name)}: {_plural(entry.count)}</title></circle>"
+            f"<title>{escape(entry.name)}: {_count_text(entry)}</title></circle>"
         )
 
     layers = f'<g class="land">{"".join(land)}</g><g class="data">{"".join(data)}</g>'
@@ -279,7 +309,7 @@ def map_description(entries: Sequence[CountryEntry]) -> str:
     if not entries:
         return "Nenhum país com filmes."
     top = sorted(entries, key=lambda e: -e.count)[:3]
-    leaders = ", ".join(f"{e.name} ({_plural(e.count)})" for e in top)
+    leaders = ", ".join(f"{e.name} ({_count_text(e)})" for e in top)
     noun = "país" if len(entries) == 1 else "países"
     return f"{len(entries)} {noun} com filmes. Mais filmes: {leaders}. A tabela abaixo do mapa lista todos."
 
@@ -290,9 +320,10 @@ def render_page(entries: Sequence[CountryEntry]) -> str:
     world = load_world()
     shown = [e for e in entries if e.iso in world["countries"] or e.iso in world["points"]]
     payload = {
-        e.iso: {"n": e.name, "c": e.count, "t": list(e.titles), **({"x": e.extra} if e.extra else {})} for e in shown
+        e.iso: {"n": e.name, "c": SMALL_LABEL if e.small else e.count, "t": list(e.titles), **({"x": e.extra} if e.extra else {})}
+        for e in shown
     }
-    listing = "".join(f'<tr><th scope="row">{escape(e.name)}</th><td>{e.count}</td></tr>' for e in shown)
+    listing = "".join(f'<tr><th scope="row">{escape(e.name)}</th><td>{SMALL_LABEL if e.small else e.count}</td></tr>' for e in shown)
     parts = {
         "STYLE": (TEMPLATE_DIR / "mapa.css").read_text(encoding="utf-8").strip(),
         "SCRIPT": (TEMPLATE_DIR / "mapa.js").read_text(encoding="utf-8").strip(),
@@ -309,8 +340,17 @@ def render_page(entries: Sequence[CountryEntry]) -> str:
     return with_csp(page, map_policy(page))
 
 
-def gerar_mapa(dados: Mapping[str, int | Sequence[str]] | Any, output_path: str = "mapa_filmes.html") -> None:
+def gerar_mapa(
+    dados: Mapping[str, int | Sequence[str]] | Any,
+    output_path: str = "mapa_filmes.html",
+    *,
+    public: bool = False,
+    titles: bool = False,
+) -> None:
+    """`public=True`: regras do site publico (ver `public_entries`); `titles` so com opt-in."""
     entries = build_country_entries(dados)
+    if public:
+        entries = public_entries(entries, titles=titles)
     if entries:
         top = "\n".join(f"  {e.name}: {e.count}" for e in entries[:10])
         logger.info("\nTop 10 paises:\n%s", top)

@@ -38,10 +38,11 @@ STATS = {
 # --- stats publico -----------------------------------------------------------------------
 
 
-def test_public_stats_tira_historico_e_mantem_destaques():
-    public = public_stats(STATS)
+def test_public_stats_tira_historico_e_lista_de_5_estrelas_e_opt_in():
+    public = public_stats(STATS, optin=())
     assert "films" not in public and "film_meta" not in public
-    assert public["ratings"]["nota_maxima"] == [{"name": "Akira", "year": "1988"}]  # destaque fica
+    assert public["ratings"]["nota_maxima"] == []  # titulo + nota: so com opt-in
+    assert public_stats(STATS, optin={"nota_maxima"})["ratings"]["nota_maxima"] == [{"name": "Akira", "year": "1988"}]
     assert public["tmdb"]["runtime"]["films"] == 2  # numero agregado, nao lista
     assert public["public"] is True
     assert "films" in STATS  # o original nao e alterado
@@ -98,6 +99,7 @@ def test_json_embutido_no_html_tambem_e_revisado(tmp_path):
     assert problems == [
         "dashboard.html (JSON embutido #1): historico individual em 'films'",
         "dashboard.html (JSON embutido #1): historico individual em 'film_meta'",
+        "dashboard.html (JSON embutido #1): lista de 5 estrelas sem opt-in",
     ]
 
 
@@ -129,7 +131,8 @@ def test_site_publico_gerado_passa_e_o_completo_nao(tmp_path):
     assert check_public_dir(public) == []
     stats = json.loads((public / "stats.json").read_text(encoding="utf-8"))
     assert "films" not in stats and stats["public"] is True
-    assert stats["ratings"]["nota_maxima"], "destaques continuam publicos"
+    assert stats["ratings"]["nota_maxima"] == [], "titulos com 5 estrelas so com opt-in"
+    assert stats["year_edges"] and all("iso" not in v["first"] for v in stats["year_edges"].values())
 
 
 # --- segredos nos logs -------------------------------------------------------------------

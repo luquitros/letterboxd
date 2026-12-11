@@ -31,6 +31,7 @@ import pandas as pd
 
 from .cache import cache_miss, carregar_cache
 from .config import CONFIG, AppConfig
+from .disclosure import optin_from_env
 from .ingest import IngestResult, merge_rss
 from .mapa import gerar_mapa
 from .models import MovieRecord, split_list
@@ -177,7 +178,8 @@ def build_public_site(
             diary_path=run_config.diary_path if run_config.diary_path.exists() else None,
             cache_path=run_config.cache_path if run_config.cache_path.exists() else None,
         )
-        gerar_mapa(by_country, str(run_config.output_html))
+        optin = optin_from_env()
+        gerar_mapa(by_country, str(run_config.output_html), public=True, titles="mapa_titulos" in optin)
         render_docs_pages(config=run_config, public=True)
 
     problems = check_public_dir(out_dir, secrets=[config.tmdb_api_key])

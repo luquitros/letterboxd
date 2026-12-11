@@ -57,6 +57,7 @@ def build_data(
     filme ao longo de 8 anos e ~45 paises); o padrao mantem a fixture dos testes de navegador.
     """
     rng = random.Random(seed)
+    extra = random.Random(seed + 1)  # campos novos (votos, atraso de registro) sem mexer na sequencia de `rng`
     data_dir.mkdir(parents=True, exist_ok=True)
     real_scale = n_films > DEFAULT_FILMS
     countries_pool = COUNTRIES + EXTRA_COUNTRIES if real_scale else COUNTRIES
@@ -72,7 +73,8 @@ def build_data(
         rating = rng.choice(["", "2", "2.5", "3", "3.5", "4", "4.5", "5"])
         rewatch = "Yes" if (name, year) in seen and rng.random() < 0.6 else ""
         seen.add((name, year))
-        diary.append([watched.isoformat(), name, year, "https://example.invalid/d", rating, rewatch, "", watched.isoformat()])
+        logged = watched + timedelta(days=extra.choice([0, 0, 0, 0, 1, 2, 5, 12, 40]))
+        diary.append([logged.isoformat(), name, year, "https://example.invalid/d", rating, rewatch, "", watched.isoformat()])
     # importacao em massa: 30 registros no mesmo dia
     bulk_day = date(2023, 6, 18).isoformat()
     for name, year in films[:30]:
@@ -91,7 +93,7 @@ def build_data(
     by_country: dict[str, list[str]] = {}
     for index, (name, year) in enumerate(films):
         if index % 23 == 22:  # alguns sem correspondencia na TMDB
-            cache.append([name, year, "__NOT_FOUND__", "", "", "", "", "", "", "", "", "", "2"])
+            cache.append([name, year, "__NOT_FOUND__", "", "", "", "", "", "", "", "", "", "2", ""])
             continue
         countries = rng.sample(countries_pool, k=rng.choice([1, 1, 1, 2]))
         for country in countries:
@@ -111,6 +113,7 @@ def build_data(
                 f"/poster{index:03d}.jpg" if posters else "",
                 f"{rng.uniform(5.0, 8.8):.1f}",
                 "2",
+                str(extra.choice([30, 120, 300, 800, 2400, 4000, 9000, 25000])),
             ]
         )
 
@@ -123,7 +126,7 @@ def build_data(
     )
     (data_dir / "tmdb_cache.csv").write_text(
         _rows_to_csv(
-            ["Name", "Year", "Countries", "FetchedAt", "TmdbId", "Genres", "Directors", "Cast", "Runtime", "Language", "Poster", "VoteAverage", "DetailsVersion"],
+            ["Name", "Year", "Countries", "FetchedAt", "TmdbId", "Genres", "Directors", "Cast", "Runtime", "Language", "Poster", "VoteAverage", "DetailsVersion", "VoteCount"],
             cache,
         ),
         encoding="utf-8",
@@ -188,7 +191,7 @@ def build_site(out_dir: Path, *, posters: bool = True, public: bool = False, n_f
     )
     out_dir.mkdir(parents=True, exist_ok=True)
     gerar_stats(config.csv_path, config.stats_json, config.ratings_path, diary_path=config.diary_path, cache_path=config.cache_path)
-    gerar_mapa(by_country, str(config.output_html))
+    gerar_mapa(by_country, str(config.output_html), public=public)
     render_docs_pages(config=config, public=public)
     return out_dir
 
