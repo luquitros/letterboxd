@@ -21,10 +21,12 @@ from .insights import (
     parse_runtime,
     rank_by_rating,
 )
+from .metrics import build_coverage, build_metrics
 from .models import CacheEntry, CacheKey
+from .verdicts import build_verdicts
 
 logger = logging.getLogger(__name__)
-STATS_SCHEMA_VERSION = 7
+STATS_SCHEMA_VERSION = 8
 MIN_RELEASE_YEAR = 1870
 MAX_RELEASE_YEAR = 2100
 
@@ -123,8 +125,16 @@ class StatsPayload:
     bulk_days: list[TopDay] = field(default_factory=list)
     bulk_detection: BulkReport | None = None
     tmdb: dict[str, Any] | None = None
+    # item 12 do roteiro (metrics.py) e os denominadores de cada secao
+    metrics: dict[str, Any] = field(default_factory=dict)
+    coverage: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        data = self._base_dict()
+        data["verdicts"] = build_verdicts(data)
+        return data
+
+    def _base_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
             "gerado_em": self.gerado_em,
@@ -148,6 +158,8 @@ class StatsPayload:
             "bulk_days": [asdict(day) for day in self.bulk_days],
             "bulk_detection": self.bulk_detection.to_dict() if self.bulk_detection else None,
             "tmdb": self.tmdb,
+            "metrics": self.metrics,
+            "coverage": self.coverage,
         }
 
 
@@ -270,6 +282,14 @@ def _timeline_stats(timeline: pd.DataFrame) -> dict[str, Any]:
         "top_day": top_day,
         "active_years": int((by_year > 0).sum()),
     }
+
+
+def _logging_lags(timeline: pd.DataFrame) -> list[int]:
+    """Dias entre assistir (Watched Date) e registrar (Date), so do diario."""
+    if "Logged" not in timeline.columns:
+        return []
+    both = timeline.dropna(subset=["Logged", "Date"])
+    return [int(days) for days in (both["Logged"].dt.normalize() - both["Date"].dt.normalize()).dt.days]
 
 
 def _rewatch_days(diary: pd.DataFrame) -> dict[str, int]:
@@ -401,6 +421,11 @@ def gerar_stats(
 
     tmdb_summary = build_tmdb_summary(watched, cache, ratings_df) if cache else None
     film_log, film_meta = build_film_log(timeline, build_rating_lookup(ratings_df), cache)
+    by_decade = _decade_counts(watched["Year"])
+    lags = _logging_lags(timeline) if diary is not None else []
+    # as metricas por filme valem o recorte padrao do site: sem os dias de importacao suspeita
+    suspected_days = {day.iso for day in bulk.suspected}
+    clean_log = [row for row in film_log if row["d"] not in suspected_days]
 
     payload = StatsPayload(
         schema_version=STATS_SCHEMA_VERSION,
@@ -410,7 +435,7 @@ def gerar_stats(
         avg_per_year=avg_per_year,
         top_day=time_stats["top_day"],
         by_year=time_stats["by_year"],
-        by_decade=_decade_counts(watched["Year"]),
+        by_decade=by_decade,
         monthly=time_stats["monthly"],
         heatmap=time_stats["heatmap"],
         ratings=ratings_summary,
@@ -432,6 +457,18 @@ def gerar_stats(
         bulk_days=[TopDay(date=day.date, count=day.count, iso=day.iso) for day in bulk.suspected],
         bulk_detection=bulk,
         tmdb=tmdb_summary,
+        metrics=build_metrics(clean_log, by_decade, lags),
+        coverage=build_coverage(
+            clean_log,
+            total_films=len(watched),
+            viewings=viewings,
+            date_source=date_source,
+            tmdb_matched=int(tmdb_summary["coverage"]["matched"]) if tmdb_summary else 0,
+            rated=ratings_summary.total_avaliados if ratings_summary else 0,
+            bulk_days=len(bulk.suspected),
+            bulk_records=bulk.excluded_records,
+            lag_known=sum(1 for d in lags if d >= 0),
+        ),
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

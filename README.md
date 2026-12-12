@@ -103,6 +103,17 @@ O script vai:
 
 As paginas usam modulos JavaScript (`<script type="module">`), que o navegador bloqueia quando o HTML e aberto direto do disco (`file://`). Use `letterboxd-build-site --open` ou o site publicado.
 
+### Atribuicao a TMDB
+
+As paginas `index`, `dashboard` e `wrapped_generator` terminam com a secao **Creditos**
+(`#creditos`): logo oficial da TMDB (`static/vendor/tmdb-logo.svg`, versao curta azul, sem
+alteracao, servido do proprio site) e o aviso exigido pelos Termos de Uso: *"This website uses
+TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."* O logo
+fica menor que a marca do site, como os termos pedem. Procedencia e regras em
+`static/vendor/TMDB-ATTRIBUTION.txt`. O `mapa.html` nao repete a secao porque so aparece dentro do
+dashboard. Testes de navegador (`tests/e2e/pages.test.mjs`) conferem o aviso exato, o logo local,
+o tamanho e a ausencia de requisicao externa, no desktop e no celular.
+
 ### Wrapped
 
 `docs/wrapped_generator.html` e um projetor: de 8 a 12 slides sobre o ano escolhido (ou o
@@ -237,11 +248,35 @@ node --test "tests/js/*.test.mjs"
   nenhum titulo de filme fecha o `<script>` (ha um teste com `</script>` de proposito).
 - **Workflows**: `permissions: {}` no topo e permissao por job, so o necessario
   (`contents: write` apenas no job que commita; `pages: write` + `id-token: write` apenas no deploy).
-- **Actions fixadas por SHA**: rode, com o `gh` autenticado,
-  `python scripts/pin_actions.py` para trocar cada `uses: dono/acao@vN` por
-  `uses: dono/acao@<sha de 40 caracteres> # vN`. `python scripts/pin_actions.py --check` lista o que
-  falta fixar (o CI ja roda esse passo, por enquanto sem bloquear). O Dependabot
-  (`.github/dependabot.yml`) atualiza os SHAs e os comentarios toda semana, junto com pip e npm.
+- **Actions fixadas por SHA, com origem conferida**: cada `uses: dono/acao@<sha de 40 caracteres> # vX.Y.Z`
+  aponta para a ponta de uma **tag** do repositorio de origem. `python scripts/pin_actions.py` (com
+  `git` e rede, sem token) resolve as tags por `git ls-remote` e troca `@vN` pelo SHA;
+  `--check` (offline) falha se faltar SHA, se o dono nao estiver na lista confiavel
+  (`actions`, `github`, `gitleaks`) ou se faltar o comentario com a versao; `--verify` (com rede)
+  falha se o SHA nao for ponta de nenhuma tag da origem, o que barra o "impostor commit" (um SHA de
+  fork resolve sob o repositorio original). Os dois passos rodam no CI e **bloqueiam**. Cobre
+  `.github/workflows/` e os modelos de `deploy/letterboxd-data/`.
+- **Auditoria dos workflows**: o CI roda `zizmor` (versao fixada em `requirements-dev.txt`) sobre
+  `.github/workflows` e `deploy/letterboxd-data`. Os dois avisos suprimidos ficam comentados no
+  proprio arquivo (`workflow_run` do `pages.yml` e o `git push` do `update_dashboard.yml`) e
+  somem junto com esses dois workflows (etapa D).
+- **Cooldown do Dependabot**: `cooldown: default-days: 7` nos tres ecossistemas (Actions, pip,
+  npm). Sem isso o padrao do GitHub e de 3 dias; atualizacoes de seguranca ignoram o cooldown.
+- **`actions.lock` (opcional, feito por voce)**: o GitHub oferece um arquivo de lock oficial,
+  `.github/workflows/actions.lock`, gerado pela extensao `gh` `github/gh-actions-lock`
+  (`gh extension install github/gh-actions-lock`, depois `gh actions-lock`). Ele cobre tambem as
+  dependencias transitivas das actions compostas, que o SHA sozinho nao cobre. Nao foi gerado aqui
+  porque depende da sua conta; o fixar por SHA acima continua valendo sem ele.
+- **Tokens (PATs)**: sao dois, ambos *fine-grained*, com expiracao (sugestao: 90 dias; o GitHub
+  limita a 366 e revoga um token expirado ou sem uso por 1 ano) e o menor escopo possivel:
+  `LETTERBOXD_DATA_TOKEN` (so **Contents: Read-only**, so no `letterboxd-data`, usado so no passo
+  de checkout) e `PUBLISH_DISPATCH_PAT` (so **Actions: Read and write**, so neste repositorio
+  publico, usado so no passo que pede a publicacao). Um GitHub App nao compensa aqui: trocaria
+  dois tokens com expiracao por uma chave privada que nao expira e por mais configuracao, para um
+  uso pessoal com um unico usuario. Tokens expirados nao avisam por e-mail de forma confirmada
+  na documentacao, entao anote a data de vencimento. Um token vencido faz a publicacao falhar
+  de forma visivel (e o `publish.yml` agendado nao publica sem o cache). Ao renovar, so atualize o
+  secret.
 - **Versao publica do site**: `letterboxd-build-site --public` gera as paginas e o `stats.json`
   sem o historico individual (`films` e `film_meta`, uma linha por visualizacao com data e nota).
   Ficam os agregados e os destaques (nota maxima, primeiro e ultimo filme do ano...). Filtros por
@@ -332,13 +367,24 @@ do site de teste e falha se: desempenho < 0,9, acessibilidade ou boas praticas <
 LCP > 2,5 s, CLS > 0,1, TBT > 300 ms, qualquer erro no console, qualquer requisicao de terceiros,
 ou se o peso transferido passar dos tetos por tipo (documento, script, CSS, fonte e total).
 
+O CI mede duas versoes com os mesmos limites:
+
+1. **a publica em escala real** (o alvo principal, porque e o que vai ao ar): `--films 1300` gera
+   um historico sintetico de ~1230 filmes assistidos, ~3900 registros no diario ao longo de 8 anos
+   e 45 paises, perto do historico real (1329 filmes);
+2. **a local completa** (com o historico individual), na fixture de 140 filmes. Ela nao vai ao ar:
+   com 1300 filmes o HTML dela passa de 700 KB porque embute o historico inteiro.
+
 ```powershell
-python -m tests.e2e.fixture_site build/lighthouse-site --no-posters
+python -m tests.e2e.fixture_site build/lighthouse-site --no-posters --public --films 1300
 npx --yes @lhci/cli@0.16.1 autorun      # precisa de um Chrome; use CHROME_PATH se preciso
+python -m tests.e2e.fixture_site build/lighthouse-local --no-posters
+npx --yes @lhci/cli@0.16.1 autorun --collect.staticDistDir=build/lighthouse-local --upload.outputDir=lighthouse-reports/local
 ```
 
-Os relatorios ficam em `.lighthouseci/` (ignorado pelo git). No CI eles sao guardados como
-artefato do job `lighthouse`.
+Os relatorios ficam em `lighthouse-reports/` (ignorado pelo git). No CI eles sao guardados como
+artefato do job `lighthouse`. `tests/test_fixture_scale.py` garante que a fixture continua nessa
+escala e passa na revisao de privacidade.
 
 O orcamento estatico (`src/letterboxd/budget.py`) soma HTML, CSS, fontes pre-carregadas e o
 grafo inteiro de modulos JS de cada pagina, sem navegador:
@@ -406,6 +452,44 @@ Como funciona cada execucao:
 3. a copia dos dados e apagada do runner e `letterboxd-verify-public build/site` confere de novo;
 4. so entao, e so se a publicacao estiver ligada, o site vai para o Pages.
 
+### O que o site publico mostra (controle de divulgacao)
+
+O risco num site pessoal nao e identificar alguem, e sim **reconstruir o diario** (qual filme, em
+que dia, com que nota). Por isso o `stats.json` publico e montado por lista de permissao
+(`src/letterboxd/disclosure.py`), e nao copiando o completo. A versao local nao muda.
+
+- **Sem linhas por visualizacao.** Nem escondidas: `films`, `film_meta`, `heatmap` (contagem por
+  dia), `monthly` e `rewatch_days` nao existem no publico.
+- **k minimo = 3.** Contagem de 1 ou 2 nao e publicada: em decadas, generos e idiomas vai para
+  "Outros"; em series (meses, dias da semana, notas, duracao) aparece como "—". Diretores so com 3+
+  filmes; medias de grupo e do ano so com 3+ notas; anos com poucas visualizacoes nao viram filtro.
+- **Supressao complementar.** Os totais sao publicos, entao uma unica celula escondida sairia por
+  subtracao. Se uma linha (um ano) ou uma coluna (uma categoria ao longo dos anos, contra o total)
+  tem so uma celula escondida, a menor visivel e escondida junto. Vale tambem para os totais de
+  notas, filmes e reassistidos por ano. Os testes em `tests/test_disclosure.py` atacam o JSON
+  publicado por diferenca e falham se alguma celula sair exata.
+- **Heatmap por faixas.** Cada dia mostra "1–2", "3–5" ou "6+", nunca a contagem. Sem "dias com
+  2+ filmes" (somado as faixas, fixaria dias da faixa "1–2").
+- **Destaques sem data.** Primeiro e ultimo filme de cada ano so com titulo; mais longo e mais curto
+  com a duracao; dia mais cheio so com 3+ filmes. O mapa mostra paises com 1 ou 2 filmes como
+  "1–2", com a mesma cor e em ordem alfabetica.
+- **Opt-in** (variable `LETTERBOXD_PUBLIC_OPTIN`, lista separada por virgula, padrao vazio):
+  `nota_maxima` (titulos com 5 estrelas), `notas_vs_tmdb` (sua nota por titulo contra a TMDB) e
+  `mapa_titulos` (titulos por pais no mapa). O que foi ligado fica registrado em
+  `privacy.optin` no `stats.json`, e a revisao (`letterboxd-verify-public`) recusa essas listas sem
+  o registro.
+
+**Risco residual aceito:** a presenca por dia (em que dias houve filme) continua publica, e num mes
+com poucos dias ativos a faixa do dia somada ao total do mes pode fixar a contagem daquele dia.
+Nenhum dos dois diz *qual* filme foi visto. Os anos com filtro publico, os totais por ano e as
+importacoes em massa (dias e quantidade de registros) tambem sao publicos.
+
+**Filtro por ano.** O dashboard publico filtra so por ano (`?ano=2024`), com tudo pre-agregado por
+ano no proprio `stats.json`: graficos de tempo, heatmap, decadas, generos, diretores, idiomas,
+distribuicao das notas e duracao. Atores, paises, tempo de tela e as comparacoes com a TMDB
+continuam sendo do historico completo, com aviso na secao. O Wrapped publico usa os mesmos
+agregados.
+
 ### Configuracao (feita por voce, uma vez)
 
 1. **Repositorio de dados.** Crie um repositorio **privado** (ex.: `letterboxd-data`) com os CSVs
@@ -417,19 +501,80 @@ Como funciona cada execucao:
    - Repository access: **Only select repositories** > so o `letterboxd-data`;
    - Permissions > Repository permissions > **Contents: Read-only** (o GitHub adiciona
      Metadata: Read-only sozinho); nenhuma outra permissao;
-   - uma data de expiracao (o GitHub avisa por e-mail antes de vencer).
+   - uma data de expiracao (recomendado pelo GitHub; o token e revogado sozinho nesse dia, entao
+     anote a data para trocar o secret antes).
 3. **Neste repositorio**, em Settings > Secrets and variables > Actions:
    - aba *Secrets*: `LETTERBOXD_DATA_TOKEN` = o token do passo 2;
    - aba *Variables*: `LETTERBOXD_DATA_REPO` = `seu-usuario/letterboxd-data`.
-4. **Teste.** Em Actions > "publicar a partir dos dados privados" > Run workflow (com "Modo
-   teste" marcado). O resumo do run mostra quantos arquivos foram gerados; nada e publicado.
-5. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
+4. **Cache da TMDB.** Sem ele o mapa e as secoes da TMDB sairiam vazios, entao a publicacao
+   **falha** sem `tmdb_cache.csv` ou com menos de 90% dos filmes no cache (veja "Backfill" abaixo).
+   Se voce tem o cache gerado pelo `letterboxd` local, suba-o para o `letterboxd-data`; senao,
+   rode o backfill uma vez.
+5. **Teste.** Em Actions > "publicar a partir dos dados privados" > Run workflow (com "Modo
+   teste" marcado). O resumo do run mostra a cobertura do cache e quantos arquivos foram gerados;
+   nada e publicado.
+6. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
    `LETTERBOXD_PUBLISH_ENABLED` = `true`. A partir dai o `publish.yml` publica quando o
    repositorio privado pede (veja "Disparo da publicacao" abaixo), todo dia pelo agendamento e
    quando rodado manualmente sem o modo teste; o `pages.yml` e o "atualizar dashboard" deixam de
    rodar sozinhos, para so um fluxo publicar.
 
 Para desligar e voltar ao fluxo antigo, apague a variable `LETTERBOXD_PUBLISH_ENABLED`.
+
+**Depois do primeiro deploy por artefato** (o site no ar com o `stats.json` novo), o fluxo antigo
+pode sair do repositorio: apagar `pages.yml` e `update_dashboard.yml` e parar de versionar
+`docs/` (a geracao local continua escrevendo la). Nao faca isso antes: enquanto o Pages estiver
+em "Deploy from a branch", ele publica justamente a pasta `docs/` da `main`.
+
+### Backfill: reconstruir o cache da TMDB
+
+O workflow do RSS busca no maximo 300 filmes por execucao. Para montar (ou remontar) o cache
+inteiro de uma vez, ha um segundo modelo, manual:
+
+1. copie `deploy/letterboxd-data/backfill.yml` para `.github/workflows/backfill.yml` no
+   `letterboxd-data` (usa os mesmos secrets e variables do `rss.yml`; o `TMDB_API_KEY` e
+   obrigatorio aqui);
+2. Actions > "reconstruir o cache da tmdb" > Run workflow.
+
+O comando por tras e `letterboxd-match --data . --backfill`:
+
+- sem teto de consultas e com no maximo 20 requisicoes por segundo (`--rate`); a TMDB documenta
+  um limite "somewhere in the 40 requests per second range" e pede respeito ao 429, que e
+  tratado com o `Retry-After` do servidor;
+- grava o cache a cada 50 filmes (`--checkpoint-every`), trocando o arquivo de forma atomica.
+  Se o run cair ou for cancelado, o progresso ate o ultimo checkpoint e commitado mesmo assim, e
+  o proximo run continua dali (o que ja esta no cache nao e consultado de novo);
+- chave recusada (401) para na primeira consulta; se todas as consultas de um bloco falharem
+  (TMDB fora do ar), o run para sem gastar o resto;
+- termina com a cobertura no resumo do run e falha se ela ficar abaixo de 90%
+  (`--min-coverage`). Filme que a TMDB nao tem conta como coberto ("nao encontrado");
+- ao terminar bem, pede a publicacao ao repositorio publico (com o `PUBLISH_DISPATCH_PAT`).
+
+Com ~1.300 filmes sao ~2.600 requisicoes: poucos minutos. Localmente:
+`letterboxd-match --data ..\letterboxd-data --backfill`.
+
+A cobertura minima da publicacao e 90%. Para mudar, crie neste repositorio a variable
+`LETTERBOXD_MIN_COVERAGE` (de 0 a 1); a publicacao sempre exige o `tmdb_cache.csv` e ao menos um
+pais no mapa.
+
+### Heartbeat: aviso de site desatualizado
+
+`letterboxd-heartbeat --url https://luquitros.github.io/letterboxd/stats.json --max-age-days 3`
+le o `stats.json` publicado (so https, sem seguir redirecionamento, ate 5 MB, sem cache do CDN) e
+falha se `gerado_em` tiver mais de 3 dias, se o arquivo nao abrir ou se trouxer o historico
+individual. O log tem so a data e o motivo.
+
+Roda em dois lugares:
+
+- **depois de cada deploy** (job `verify` do `publish.yml`): exige exatamente o `gerado_em` do
+  build que acabou de subir (`--expect-date`), com algumas tentativas enquanto o CDN troca o
+  arquivo;
+- **todo dia, no repositorio privado** (modelo `deploy/letterboxd-data/heartbeat.yml`): primeiro
+  pede uma publicacao ao repositorio publico (com o `PUBLISH_DISPATCH_PAT`), depois confere o site
+  no ar. Fica no privado porque o GitHub desliga agendamentos de repositorio publico depois de 60
+  dias sem atividade, e o deploy por artefato nao gera commits. Run falho vira e-mail do GitHub
+  para voce. Copie o arquivo para `.github/workflows/heartbeat.yml` no `letterboxd-data`; ele usa
+  as mesmas variables do `rss.yml` e nao precisa de nenhuma permissao no repositorio.
 
 ### Disparo da publicacao (repositorio privado > publico)
 
@@ -525,7 +670,8 @@ Isso vale para o `letterboxd` local (que le `overrides.csv` e `rss_entries.csv` 
 e para `letterboxd-match --data <pasta>`, que so atualiza o `tmdb_cache.csv` daquela pasta,
 inclusive para filmes que por enquanto so existem no RSS. O workflow do repositorio privado roda
 esse comando quando o secret `TMDB_API_KEY` existe (no maximo 300 consultas por vez; o resto fica
-para a proxima execucao). A publicacao continua sem chamar a TMDB: usa o cache.
+para a proxima execucao); para o cache inteiro de uma vez, veja "Backfill" acima. A publicacao
+continua sem chamar a TMDB: usa o cache.
 
 Localmente, o mesmo comando gera o site publico a partir de qualquer pasta de dados:
 
@@ -549,6 +695,23 @@ letterboxd-publish --data ..\letterboxd-data --out build\site
 
 - `Arquivo nao encontrado: ...stats.json` ao rodar `letterboxd-build-site`
   Execute `letterboxd-build-data` primeiro para gerar os artefatos antes da renderizacao.
+
+- Publicacao falha com `tmdb_cache.csv ausente na pasta de dados`
+  O repositorio de dados nao tem o cache da TMDB. Rode o backfill (secao "Backfill") ou suba o
+  cache gerado pelo `letterboxd` local. Sem isso o mapa sairia vazio, por isso nada e publicado.
+
+- Publicacao falha com `cobertura do cache da TMDB em X%, abaixo do minimo de 90%`
+  Ha filmes sem cache (export novo grande, ou o `TMDB_API_KEY` sumiu do repositorio privado e o
+  `rss.yml` parou de completar o cache: ele avisa no resumo do run). Rode o backfill de novo; ele
+  so busca o que falta.
+
+- `a TMDB recusou a chave (401)`
+  O secret `TMDB_API_KEY` esta errado ou foi revogado. Use a "Chave da API" (v3), nao o token
+  de leitura longo.
+
+- `Rate limit atingido (429)` no log
+  Normal em IP compartilhado: o comando espera o tempo que a TMDB pede e segue. Se a TMDB pedir
+  mais de 60 s, o filme fica para a proxima execucao.
 
 ## Changelog
 

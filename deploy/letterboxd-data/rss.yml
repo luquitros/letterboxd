@@ -50,10 +50,10 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: configurar python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -77,7 +77,9 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           if [ -z "$TMDB_API_KEY" ]; then
-            echo "Sem o secret TMDB_API_KEY: cache da TMDB nao atualizado."
+            # aviso visivel no resumo do run: sem a chave o cache nao cresce e a publicacao,
+            # que exige cobertura minima, passa a falhar quando entram filmes novos
+            echo "::warning::Sem o secret TMDB_API_KEY: cache da TMDB nao atualizado."
             exit 0
           fi
           letterboxd-match --data . --limit 300

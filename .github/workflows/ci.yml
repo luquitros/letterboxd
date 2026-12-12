@@ -20,13 +20,13 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: rodar gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           # obrigatorio para escanear pull requests
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -42,12 +42,12 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: configurar python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: "pip"
@@ -65,18 +65,28 @@ jobs:
         run: python -m pytest -v --cov=letterboxd --cov-report=term-missing
 
       - name: configurar node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
       - name: rodar testes do javascript
         run: node --test 'tests/js/*.test.mjs'
 
-      # vira bloqueante (tire o continue-on-error) depois de rodar `python scripts/pin_actions.py`
-      # uma vez com o gh logado: daqui em diante o Dependabot mantem os SHAs
+      # bloqueantes. --check (offline): toda action esta fixada por SHA, de dono confiavel, com a
+      # versao no comentario. --verify (rede): cada SHA e ponta de uma tag do repositorio de
+      # origem; um commit que so existe num fork ("impostor commit") nao passa
       - name: conferir actions fixadas por SHA
-        continue-on-error: true
         run: python scripts/pin_actions.py --check
+
+      - name: conferir a origem dos SHAs das actions
+        run: python scripts/pin_actions.py --verify
+
+      # auditoria de seguranca dos workflows (injecao de comando, permissoes, gatilhos perigosos,
+      # actions vulneraveis ou de fork). O token so de leitura habilita as auditorias online
+      - name: auditar os workflows (zizmor)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: zizmor --no-progress --format github .github/workflows deploy/letterboxd-data
 
   e2e:
     name: navegador (playwright + axe)
@@ -87,12 +97,12 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: configurar python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: "pip"
@@ -101,7 +111,7 @@ jobs:
         run: pip install -r requirements.txt -e .
 
       - name: configurar node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: "npm"
@@ -124,12 +134,12 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: configurar python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: "pip"
@@ -138,23 +148,35 @@ jobs:
         run: pip install -r requirements.txt -e .
 
       - name: configurar node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
-      # dados sinteticos e sem posteres: mede o site, nao a rede da TMDB
-      - name: gerar o site de teste
-        run: python -m tests.e2e.fixture_site build/lighthouse-site --no-posters
+      # dados sinteticos e sem posteres: mede o site, nao a rede da TMDB.
+      # Versao publica na escala de um historico real (~1300 filmes, 8 anos, ~45 paises): e o
+      # que o publish.yml poe no ar, entao e o alvo principal dos orcamentos.
+      - name: gerar o site de teste (versao publica, escala real)
+        run: python -m tests.e2e.fixture_site build/lighthouse-site --no-posters --public --films 1300
 
       # relatorios ficam no runner (target filesystem): nada e enviado para servidor externo
       - name: rodar o lighthouse ci (orcamentos em lighthouserc.json)
         run: npx --yes @lhci/cli@0.16.1 autorun
 
+      # versao local completa (com o historico individual), na fixture de 140 filmes: nao vai ao
+      # ar, mas continua medida com os mesmos limites
+      - name: gerar o site de teste (versao local)
+        run: python -m tests.e2e.fixture_site build/lighthouse-local --no-posters
+
+      - name: rodar o lighthouse ci na versao local
+        run: >-
+          npx --yes @lhci/cli@0.16.1 autorun
+          --collect.staticDistDir=build/lighthouse-local
+          --upload.outputDir=lighthouse-reports/local
+
       - name: guardar os relatorios do lighthouse
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse-reports
-          path: .lighthouseci/
-          include-hidden-files: true
+          path: lighthouse-reports/
           retention-days: 14

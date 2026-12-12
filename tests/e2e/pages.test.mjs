@@ -78,7 +78,9 @@ test("posteres: dimensoes explicitas, lazy fora da primeira dobra e sem imagem q
       assert.notEqual(p.alt, null, "toda imagem precisa de alt");
     }
     // cada imagem visivel e levada a tela (o lazy so carrega perto do viewport) e tem de carregar
-    const visible = page.locator("img:visible");
+    // o logo da TMDB e um SVG so com viewBox (arquivo oficial, sem alteracao): decode() nao se aplica
+    // a ele, e o proprio teste dos creditos o cobre
+    const visible = page.locator("img:visible:not([src*='tmdb-logo'])");
     const count = await visible.count();
     for (let i = 0; i < count; i++) await visible.nth(i).scrollIntoViewIfNeeded();
     // espera cada imagem terminar de carregar e decodificar: so o networkidle deixava corrida
@@ -122,3 +124,44 @@ test("navegacao por teclado: o Tab percorre links e controles com foco visivel",
     await context.close();
   }
 });
+
+// Atribuicao obrigatoria da TMDB (api-terms-of-use, secao 3): logo aprovado, menos proeminente
+// que a marca do site, aviso dos Termos em destaque e tudo numa secao de creditos.
+const NOTICE = "This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.";
+
+for (const name of ["index.html", "dashboard.html", "wrapped_generator.html"]) {
+  for (const [label, viewport] of Object.entries(VIEWPORTS)) {
+    test(`${name} (${label}): creditos da TMDB com logo local e o aviso dos Termos`, async () => {
+      const { context, page, external } = await instrumentedPage(browser, { viewport });
+      try {
+        await page.goto(`${server.url}/${name}`, { waitUntil: "networkidle" });
+        const section = page.locator("#creditos");
+        await section.scrollIntoViewIfNeeded();
+        assert.equal(await section.count(), 1);
+        assert.equal(await section.getByRole("heading", { name: "Créditos" }).count(), 1);
+        assert.equal(await section.locator("p[lang=en]").innerText(), NOTICE);
+
+        const logo = section.locator("a.tmdb-logo img");
+        assert.equal(await logo.getAttribute("alt"), "TMDB");
+        assert.match((await logo.getAttribute("src")) ?? "", /^static\/vendor\/tmdb-logo\.svg$/, "o logo e um arquivo do proprio site");
+        // SVG so com viewBox: decode() rejeita, mas complete + naturalWidth > 0 mostra que carregou
+        assert.ok(await logo.evaluate((img) => img.complete && img.naturalWidth > 0), "o logo carregou");
+        assert.equal(await section.locator("a.tmdb-logo").getAttribute("href"), "https://www.themoviedb.org/");
+        assert.deepEqual(external, [], "o logo nao pode vir de fora do site");
+
+        // "menos proeminente que o logo ou a marca que identifica o aplicativo": o logo e menor e
+        // mais discreto que o titulo do site
+        const logoBox = await logo.boundingBox();
+        const brand = await page.locator(".site-header .brand, header .brand, h1").first().boundingBox();
+        assert.ok(logoBox && brand, "logo e marca do site visiveis");
+        assert.ok(logoBox.width <= 140 && logoBox.height <= 20, `logo discreto (${logoBox.width}x${logoBox.height})`);
+        assert.ok(logoBox.height < brand.height, "o logo da TMDB e menor que a marca do site");
+
+        // sem rolagem horizontal por causa do bloco novo
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "sem rolagem horizontal");
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}

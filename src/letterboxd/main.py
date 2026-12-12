@@ -15,7 +15,7 @@ from .models import CacheEntry
 from .pipeline import ExecutionSummary, PipelineOptions
 from .privacy import install_log_redaction
 from .site_renderer import render_docs_pages
-from .tmdb import buscar_detalhes
+from .tmdb import TMDBAuthError, buscar_detalhes
 
 logger = logging.getLogger(__name__)
 load_watched_csv = pipeline.load_watched_csv
@@ -174,6 +174,9 @@ def main(argv: list[str] | None = None) -> int:
         return 130
     except (FileNotFoundError, ValueError) as exc:
         log_user_error(exc)
+        return 1
+    except TMDBAuthError as exc:
+        logger.error("Interrompido: %s", exc)
         return 1
 
 

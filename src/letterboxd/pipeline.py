@@ -174,7 +174,8 @@ def enrich_movies_with_countries(
     aggregation = CountryAggregation(new_cache_entries=[], movies_by_country={}, distinct_countries=set())
     summary = ExecutionSummary()
 
-    for row in tqdm(df.itertuples(index=False), total=len(df)):
+    # disable=None: sem barra de progresso fora de um terminal (log do Actions)
+    for row in tqdm(df.itertuples(index=False), total=len(df), disable=None):
         movie = MovieRecord.from_row(row)
         chave = movie.cache_key
         cached = cache_dict.get(chave)

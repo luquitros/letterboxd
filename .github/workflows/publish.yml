@@ -44,6 +44,7 @@ jobs:
       pages: read
     outputs:
       publish: ${{ steps.mode.outputs.publish }}
+      generated: ${{ steps.generated.outputs.date }}
 
     steps:
       - name: decidir o modo
@@ -75,7 +76,7 @@ jobs:
 
       - name: checkout
         if: steps.mode.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -84,7 +85,7 @@ jobs:
       # resto do export nem sao baixados para o runner.
       - name: checkout dos dados privados (somente leitura)
         if: steps.mode.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ vars.LETTERBOXD_DATA_REPO }}
           token: ${{ secrets.LETTERBOXD_DATA_TOKEN }}
@@ -101,7 +102,7 @@ jobs:
 
       - name: configurar python
         if: steps.mode.outputs.configured == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: "pip"
@@ -113,14 +114,19 @@ jobs:
       - name: configurar pages
         id: pages
         if: steps.mode.outputs.publish == 'true'
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       # letterboxd-publish: copia so a allowlist, gera a versao publica (sem films/film_meta)
       # e falha se a revisao de privacidade achar qualquer coisa. O log tem so contagens.
+      # falha (e nada e enviado) sem tmdb_cache.csv, com cobertura abaixo do minimo ou com o mapa
+      # vazio; o minimo padrao e 90%, ajustavel pela variable LETTERBOXD_MIN_COVERAGE (0 a 1)
       - name: gerar o site publico
         if: steps.mode.outputs.configured == 'true'
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
+          LETTERBOXD_MIN_COVERAGE: ${{ vars.LETTERBOXD_MIN_COVERAGE }}
+          # opt-in de dados sensiveis no site publico (padrao: nenhum); ver README, "O que o site publico mostra"
+          LETTERBOXD_PUBLIC_OPTIN: ${{ vars.LETTERBOXD_PUBLIC_OPTIN }}
         run: letterboxd-publish --data private-data --out build/site --site-url "$SITE_URL"
 
       - name: apagar a copia dos dados privados do runner
@@ -131,6 +137,12 @@ jobs:
       - name: conferir que nada privado vai ser publicado
         if: steps.mode.outputs.configured == 'true'
         run: letterboxd-verify-public build/site
+
+      # data do build, para o job verify conferir que e exatamente este site que foi ao ar
+      - name: anotar a data do site gerado
+        id: generated
+        if: steps.mode.outputs.configured == 'true'
+        run: python -c "import json;print('date='+json.load(open('build/site/stats.json'))['gerado_em'])" >> "$GITHUB_OUTPUT"
 
       - name: resumo
         if: steps.mode.outputs.configured == 'true'
@@ -147,7 +159,7 @@ jobs:
 
       - name: enviar o site
         if: steps.mode.outputs.publish == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: build/site
 
@@ -162,8 +174,47 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: publicar no github pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # confere o que de fato foi ao ar: o stats.json publicado tem de ter o gerado_em deste build e
+  # nao pode trazer o historico individual. Tenta algumas vezes porque o CDN do Pages leva alguns
+  # minutos para trocar o arquivo.
+  verify:
+    name: conferir o site no ar
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: configurar python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: instalar dependencias
+        run: pip install -r requirements.txt -e .
+
+      - name: heartbeat
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          EXPECTED: ${{ needs.build.outputs.generated }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if letterboxd-heartbeat --url "${PAGE_URL%/}/stats.json" --max-age-days 1 --expect-date "$EXPECTED"; then exit 0; fi
+            echo "tentativa $attempt falhou; nova tentativa em 30 s"
+            sleep 30
+          done
+          exit 1

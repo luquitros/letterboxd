@@ -55,6 +55,7 @@ letterboxd-verify-public = "letterboxd.privacy:main"
 letterboxd-publish = "letterboxd.publish:main"
 letterboxd-rss-sync = "letterboxd.rss:main"
 letterboxd-match = "letterboxd.matching:main"
+letterboxd-heartbeat = "letterboxd.heartbeat:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

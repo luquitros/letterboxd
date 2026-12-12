@@ -54,6 +54,7 @@ def test_iso3_overrides():
     assert get_iso3("South Korea") == "KOR"
     assert get_iso3("Russia") == "RUS"
     assert get_iso3("United States of America") == "USA"
+    assert get_iso3("Turkey") == "TUR"  # nome da TMDB; o pycountry usa "Türkiye"
     assert get_iso3("Hong Kong") == "HKG"
     assert get_iso3("Taiwan") == "TWN"
 

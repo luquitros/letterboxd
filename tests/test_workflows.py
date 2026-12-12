@@ -185,3 +185,136 @@ def test_modelo_rss_sem_expressao_nos_comandos_e_commit_so_do_acumulado():
     commit = next(s for s in steps if s["name"] == "commit se houve novidade")["run"]
     assert "git add rss_entries.csv" in commit and "git add tmdb_cache.csv" in commit
     assert "git add -A" not in commit and "git add ." not in commit
+
+
+# --- modelo de backfill do repositorio privado (deploy/letterboxd-data/backfill.yml) ----------
+
+BACKFILL = yaml.safe_load((WORKFLOWS.parent.parent / "deploy" / "letterboxd-data" / "backfill.yml").read_text(encoding="utf-8"))
+BACKFILL_STEPS = {s["name"]: s for s in BACKFILL["jobs"]["backfill"]["steps"]}
+
+
+def test_backfill_so_manual_com_permissao_minima_e_sem_concorrer_com_o_rss():
+    assert set(BACKFILL[True]) == {"workflow_dispatch"}
+    assert BACKFILL["permissions"] == {}
+    assert BACKFILL["jobs"]["backfill"]["permissions"] == {"contents": "write"}
+    assert BACKFILL["concurrency"]["group"] == RSS_TEMPLATE["concurrency"]["group"]
+    assert BACKFILL["jobs"]["backfill"]["timeout-minutes"] <= 360
+
+
+def test_backfill_secrets_so_nos_passos_que_os_usam():
+    users = {name for name, step in BACKFILL_STEPS.items() if "secrets." in yaml.safe_dump(step)}
+    assert users == {"reconstruir o cache", "pedir a publicacao"}
+    assert BACKFILL_STEPS["reconstruir o cache"]["env"] == {"TMDB_API_KEY": "${{ secrets.TMDB_API_KEY }}"}
+    assert BACKFILL_STEPS["pedir a publicacao"]["env"]["GH_TOKEN"] == "${{ secrets.PUBLISH_DISPATCH_PAT }}"
+    for step in BACKFILL_STEPS.values():
+        assert "${{" not in str(step.get("run", "")), step["name"]
+
+
+def test_backfill_retomavel_commita_o_progresso_mesmo_com_falha():
+    run = BACKFILL_STEPS["reconstruir o cache"]["run"]
+    assert "--backfill" in run and "--checkpoint-every" in run and "--min-coverage" in run and "--rate" in run
+    commit = BACKFILL_STEPS["commitar o progresso"]
+    assert commit["if"] == "always()"
+    assert "git add tmdb_cache.csv" in commit["run"]
+    assert "git add -A" not in commit["run"] and "git add ." not in commit["run"]
+    # publica so depois de um backfill completo, com o mesmo comando do rss.yml
+    assert BACKFILL_STEPS["pedir a publicacao"]["if"] == "success()"
+    assert BACKFILL_STEPS["pedir a publicacao"]["run"] == _dispatch_step()["run"]
+
+
+def test_publicacao_le_o_minimo_de_cobertura_da_variable():
+    step = _step("gerar o site publico")
+    assert step["env"]["LETTERBOXD_MIN_COVERAGE"] == "${{ vars.LETTERBOXD_MIN_COVERAGE }}"
+    assert "--min-coverage" not in step["run"]  # o minimo vem do padrao do comando ou da variable
+
+
+# --- seguranca das actions: checagens bloqueantes e cooldown ---------------------------------
+
+DEPENDABOT = yaml.safe_load((WORKFLOWS.parent / "dependabot.yml").read_text(encoding="utf-8"))
+
+
+def test_ci_nao_tem_checagem_de_seguranca_opcional():
+    ci = _load("ci.yml")
+    for job_name, job in ci["jobs"].items():
+        assert "continue-on-error" not in job, job_name
+        for step in job.get("steps", []):
+            assert "continue-on-error" not in step, f"{job_name}: {step.get('name')}"
+
+
+def test_ci_confere_sha_origem_e_audita_com_zizmor():
+    steps = {s.get("name"): s for s in _load("ci.yml")["jobs"]["test"]["steps"]}
+    assert steps["conferir actions fixadas por SHA"]["run"] == "python scripts/pin_actions.py --check"
+    assert steps["conferir a origem dos SHAs das actions"]["run"] == "python scripts/pin_actions.py --verify"
+    zizmor = steps["auditar os workflows (zizmor)"]
+    assert zizmor["run"].startswith("zizmor ") and ".github/workflows" in zizmor["run"] and "deploy/letterboxd-data" in zizmor["run"]
+    # so o token de leitura do proprio job, para as auditorias online
+    assert zizmor["env"] == {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}
+    assert _load("ci.yml")["jobs"]["test"]["permissions"] == {"contents": "read"}
+    assert "zizmor==" in (WORKFLOWS.parent.parent / "requirements-dev.txt").read_text(encoding="utf-8")
+
+
+def test_dependabot_com_cooldown_de_sete_dias_em_todos_os_ecossistemas():
+    ecosystems = {u["package-ecosystem"]: u for u in DEPENDABOT["updates"]}
+    assert set(ecosystems) == {"github-actions", "pip", "npm"}
+    for name, update in ecosystems.items():
+        assert update["cooldown"]["default-days"] >= 7, name
+
+
+def test_zizmor_sem_achados_nos_workflows_e_nos_modelos():
+    import subprocess
+
+    if shutil.which("zizmor") is None:
+        pytest.skip("zizmor nao instalado")
+    result = subprocess.run(
+        ["zizmor", "--offline", "--no-progress", "--format", "plain", str(WORKFLOWS), str(WORKFLOWS.parent.parent / "deploy" / "letterboxd-data")],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+HEARTBEAT = yaml.safe_load((WORKFLOWS.parent.parent / "deploy" / "letterboxd-data" / "heartbeat.yml").read_text(encoding="utf-8"))
+
+
+def test_heartbeat_do_privado_nao_tem_acesso_aos_dados_e_pede_publicacao_antes():
+    assert HEARTBEAT["permissions"] == {}
+    job = HEARTBEAT["jobs"]["heartbeat"]
+    assert job["permissions"] == {}
+    assert "schedule" in HEARTBEAT[True]  # yaml le "on" como True
+    names = [step.get("name") for step in job["steps"]]
+    assert names.index("pedir a publicacao diaria") < names.index("conferir o site publicado")
+    # nenhum checkout: o workflow nao le os CSVs
+    assert not any("actions/checkout" in str(step.get("uses", "")) for step in job["steps"])
+    for step in job["steps"]:
+        uses_secret = "secrets." in str(step.get("env", {}))
+        assert uses_secret == (step.get("name") == "pedir a publicacao diaria")
+    assert "letterboxd-heartbeat" in job["steps"][-1]["run"]
+
+
+def test_publish_confere_o_site_no_ar_com_a_data_do_build():
+    publish = _load("publish.yml")
+    verify = publish["jobs"]["verify"]
+    assert verify["needs"] == ["build", "deploy"]
+    assert verify["permissions"] == {"contents": "read"}
+    assert "generated" in publish["jobs"]["build"]["outputs"]
+    assert "page_url" in publish["jobs"]["deploy"]["outputs"]
+    run = verify["steps"][-1]["run"]
+    assert "--expect-date" in run and "letterboxd-heartbeat" in run
+    assert "secrets." not in str(verify)
+
+
+def test_lighthouse_mede_a_versao_publica_em_escala_real_e_a_local():
+    import json
+
+    steps = _load("ci.yml")["jobs"]["lighthouse"]["steps"]
+    runs = [str(step.get("run", "")) for step in steps]
+    assert any("--public --films 1300" in r and "build/lighthouse-site" in r for r in runs)
+    assert sum("@lhci/cli" in r and "autorun" in r for r in runs) == 2
+    config = json.loads((WORKFLOWS.parent.parent / "lighthouserc.json").read_text(encoding="utf-8"))
+    assert config["ci"]["collect"]["staticDistDir"] == "build/lighthouse-site"
+    assertions = config["ci"]["assert"]["assertions"]
+    # os limites nao podem afrouxar
+    assert assertions["largest-contentful-paint"][1]["maxNumericValue"] <= 2500
+    assert assertions["resource-summary:document:size"][1]["maxNumericValue"] <= 160000
+    assert assertions["resource-summary:total:size"][1]["maxNumericValue"] <= 450000
+    assert assertions["resource-summary:third-party:count"][1]["maxNumericValue"] == 0

@@ -1,0 +1,70 @@
+# Modelo para o repositorio PRIVADO de dados (letterboxd-data).
+# Copie para .github/workflows/heartbeat.yml la. Nao roda neste repositorio publico.
+#
+# Uma vez por dia:
+#   1. pede ao repositorio publico uma publicacao (com o PUBLISH_DISPATCH_PAT), para o site
+#      ficar em dia mesmo sem novidade no RSS e mesmo que o GitHub desligue o agendamento do
+#      repositorio publico (60 dias sem atividade; repositorio privado nao tem essa regra);
+#   2. confere o site no ar: le o stats.json publicado e falha se `gerado_em` tiver mais de
+#      LETTERBOXD_MAX_AGE_DAYS dias (padrao 3), se o arquivo nao abrir ou se trouxer o
+#      historico individual. Run falho = e-mail do GitHub para voce (aviso de workflow falho).
+# A conferencia ve a publicacao anterior (a pedida no passo 1 ainda esta rodando); o limite de
+# 3 dias tolera uma ou duas falhas seguidas antes de avisar.
+#
+# Variables (Settings > Secrets and variables > Actions > Variables):
+#   LETTERBOXD_CODE_REF      o mesmo do rss.yml (SHA completo do repositorio publico)
+#   LETTERBOXD_CODE_REPO     (opcional) padrao luquitros/letterboxd
+#   LETTERBOXD_SITE_URL      (opcional) padrao https://luquitros.github.io/letterboxd/
+#   LETTERBOXD_MAX_AGE_DAYS  (opcional) padrao 3
+# Secret (opcional): PUBLISH_DISPATCH_PAT, o mesmo do rss.yml. Sem ele, so confere.
+
+name: heartbeat do site
+
+on:
+  schedule:
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+
+# nenhum acesso ao repositorio: este workflow nao le nem escreve os dados
+permissions: {}
+
+jobs:
+  heartbeat:
+    name: manter e conferir o site
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: pedir a publicacao diaria
+        env:
+          GH_TOKEN: ${{ secrets.PUBLISH_DISPATCH_PAT }}
+          CODE_REPO: ${{ vars.LETTERBOXD_CODE_REPO || 'luquitros/letterboxd' }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Sem o secret PUBLISH_DISPATCH_PAT: so a conferencia roda."
+            exit 0
+          fi
+          # falha aqui (token vencido, por exemplo) nao impede a conferencia; aparece no run
+          if gh api --method POST "repos/${CODE_REPO}/actions/workflows/publish.yml/dispatches" \
+               -f ref=main -f "inputs[dry_run]=false" --silent; then
+            echo "Publicacao pedida ao repositorio publico."
+          else
+            echo "::warning::Nao foi possivel pedir a publicacao (PUBLISH_DISPATCH_PAT vencido ou sem permissao?)."
+          fi
+
+      - name: configurar python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: instalar o codigo do dashboard
+        env:
+          CODE_REPO: ${{ vars.LETTERBOXD_CODE_REPO || 'luquitros/letterboxd' }}
+          CODE_REF: ${{ vars.LETTERBOXD_CODE_REF || 'main' }}
+        run: pip install "letterboxd @ git+https://github.com/${CODE_REPO}@${CODE_REF}"
+
+      - name: conferir o site publicado
+        env:
+          SITE_URL: ${{ vars.LETTERBOXD_SITE_URL || 'https://luquitros.github.io/letterboxd/' }}
+          MAX_AGE: ${{ vars.LETTERBOXD_MAX_AGE_DAYS || '3' }}
+        run: letterboxd-heartbeat --url "${SITE_URL%/}/stats.json" --max-age-days "$MAX_AGE"

@@ -276,6 +276,44 @@ code {
   border-top: 1px solid var(--line);
 }
 
+/* creditos: atribuicao obrigatoria da TMDB (logo menos proeminente que o titulo do site + aviso dos Termos) */
+.site-footer .tmdb-credit {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  /* mesmo alinhamento do .container do rodape */
+  max-width: var(--container);
+  margin-inline: auto;
+  padding: 24px 32px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.site-footer .tmdb-credit h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.site-footer .tmdb-credit p {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.tmdb-logo {
+  display: inline-block;
+  line-height: 0;
+}
+
+.tmdb-logo img {
+  display: block;
+  width: 120px;
+  height: auto;
+}
+
 .site-footer .container {
   display: flex;
   flex-wrap: wrap;

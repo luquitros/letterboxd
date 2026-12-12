@@ -195,6 +195,24 @@ test("stats antigo, sem registro por filme, avisa em vez de inventar", () => {
   assert.match(missingNotice(slides, source.films, "site"), /versão antiga/);
 });
 
+test("site publicado (public: true) não mostra o aviso de versão antiga", () => {
+  const stats = {
+    public: true,
+    total: 3,
+    date_source: "diary",
+    active_years: 1,
+    heatmap: { "2024-01-02": 1, "2024-02-03": 1, "2024-03-04": 1 },
+    by_decade: { "2010s": 3 },
+    ratings: { media_geral: 3.5, media_por_ano: { 2024: 3.5 } },
+  };
+  const source = sourceFromStats(stats, "eu");
+  assert.equal(source.public, true);
+  assert.equal(source.detailed, false);
+  const slides = buildSlides(source, summarize(source, "2024"), "2024");
+  assert.equal(missingNotice(slides, source.films, "public"), "");
+  assert.equal(sourceFromStats({ ...stats, public: undefined }, "eu").public, false);
+});
+
 test("as horas só aparecem quando a duração cobre quase todas as sessões", () => {
   const base = (m) => (i) => ({ n: `F ${i}`, d: `2024-01-${String(i + 1).padStart(2, "0")}`, y: "2010", ...(m ? { m } : {}) });
   const metade = [...Array.from({ length: 10 }, (_, i) => base(100)(i)), ...Array.from({ length: 10 }, (_, i) => base(0)(i + 10))];

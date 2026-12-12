@@ -4,7 +4,40 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Added (dashboard publico com filtro de ano, cobertura e padroes)
+- Site publico com filtro **por ano** (`?ano=`), a partir de agregados por ano no proprio `stats.json` (`years`): tempo, heatmap, decadas, generos, diretores, idiomas, notas e duracao respondem ao ano, sem nenhuma linha por visualizacao no navegador. O Wrapped publico usa os mesmos agregados.
+- Cobertura explicita ("Base: N de M ...") e veredictos em texto em cada secao, gerados no Python (`verdicts.py`) a partir das estatisticas, com regras fixas (minimo de 10 filmes, intervalo de confianca que exclui zero etc.).
+- Secao "Padroes e vieses" (local e publico): sua nota contra a TMDB por faixa de popularidade (< 500, 500–5.000, > 5.000 votos), notas altas por ano com intervalo de Wilson, atraso entre ver e registrar, duracao em faixas e decadas sem nenhum filme (`metrics.py`).
+
+### Security (privacidade do site publico)
+- `stats.json` publico por lista de permissao (`disclosure.py`): k minimo de 3, "Outros", supressao complementar por linha e entre anos (inclusive dos totais de notas, filmes e reassistidos), heatmap em faixas (1–2, 3–5, 6+), destaques sem data, mapa sem titulos e com "1–2".
+- Opt-in `LETTERBOXD_PUBLIC_OPTIN` (padrao vazio) para a lista de 5 estrelas, as notas por titulo contra a TMDB e os titulos no mapa. **Muda o padrao anterior**, em que a lista de 5 estrelas era publica.
+- `letterboxd-verify-public` passa a recusar contagens exatas por dia/mes, titulo ao lado de data, celulas de 1 a 2 nos agregados e no mapa, e listas de opt-in sem o registro em `privacy.optin`.
+- Testes adversariais (`tests/test_disclosure.py`) atacam o JSON publicado por diferenca; o primeiro ataque achou um vazamento real (o total de notas de um ano com uma unica nota), corrigido antes do commit.
+
+### Fixed
+- Veredicto de ritmo contava as importacoes em massa que o dashboard exclui por padrao.
+
+### Added (monitoramento e desempenho)
+- `letterboxd-heartbeat`: falha se o `stats.json` publicado tiver `gerado_em` velho demais, nao abrir ou trouxer o historico individual. Roda depois de cada deploy (job `verify` do `publish.yml`, exigindo a data do build) e todo dia pelo modelo `deploy/letterboxd-data/heartbeat.yml`, que antes pede uma publicacao (o site fica em dia mesmo se o GitHub desligar o agendamento do repositorio publico).
+- Lighthouse CI na versao publica em escala real (`fixture_site --films 1300`: ~1230 filmes, ~3900 registros, 45 paises), alem da versao local de 140 filmes; limites inalterados.
+
+### Fixed
+- Wrapped publico mostrava o aviso "dados de uma versao antiga do painel" (a falta do historico por filme ali e proposital); o aviso era tambem o elemento de LCP (2,6 s com 1300 filmes, agora 1,1 s).
+- Filmes da Turquia sumiam do mapa: a TMDB usa "Turkey" e o `pycountry` passou a chamar o pais de "Turkiye".
+
+### Security
+- Actions fixadas por SHA **de tags da origem**, nas versoes atuais (checkout 7, setup-python 7, setup-node 7, upload-artifact 7, configure-pages 6, deploy-pages 5, upload-pages-artifact 5, gitleaks-action 3). `scripts/pin_actions.py` resolve por `git ls-remote --tags`, e `--check` (offline) e `--verify` (origem) agora **bloqueiam** o CI; recusa dono fora da lista confiavel e "impostor commit". Cobre tambem os modelos de `deploy/letterboxd-data/`.
+- CI audita os workflows com `zizmor` (fixado em `requirements-dev.txt`); cooldown de 7 dias no Dependabot (Actions, pip e npm).
+- Politica dos PATs documentada: fine-grained, expiracao, escopo minimo; GitHub App avaliado e descartado.
+
+### Added (atribuicao)
+- Secao "Creditos" em `index`, `dashboard` e `wrapped_generator` com o logo oficial da TMDB (local) e o aviso exigido pelos Termos, mais testes de navegador.
+
 ### Added
+- Backfill da TMDB retomavel: `letterboxd-match --backfill` (sem teto, no maximo 20 req/s, checkpoint atomico a cada 50 filmes, retoma de onde parou, SIGTERM preserva o progresso, para cedo com chave recusada ou TMDB fora do ar) e o modelo `deploy/letterboxd-data/backfill.yml`, que commita o progresso mesmo quando o run falha.
+- Publicacao bloqueada por cobertura: `letterboxd-publish` falha sem `tmdb_cache.csv`, com menos de 90% dos filmes no cache (variable `LETTERBOXD_MIN_COVERAGE`) ou com o mapa sem paises; a cobertura vai para o resumo do run.
+
 - Disparo da publicacao pelo repositorio privado: o modelo `deploy/letterboxd-data/rss.yml` roda o `publish.yml` publico (`dry_run=false`) quando commita novidade do RSS ou quando um export novo e enviado, com o secret `PUBLISH_DISPATCH_PAT` (fine-grained, so Actions: Read and write no repositorio publico). Sem o secret, fica o agendamento diario, que vira reserva contra a desativacao por 60 dias sem atividade.
 
 - Ligacao com a TMDB em ordem de confianca: `overrides.csv` (correcao manual, `ignore` para nunca buscar) > cache > `tmdb:movieId` do RSS (busca direta pelo id, corrige cache divergente) > busca por titulo com ano conferido. Vale no `letterboxd` local e no novo `letterboxd-match --data`, que atualiza so o `tmdb_cache.csv` (inclusive filmes que so estao no RSS) e roda no workflow do repositorio privado com `TMDB_API_KEY`.
@@ -40,6 +73,9 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Workflow `pages.yml` que publica `docs/` no GitHub Pages via Actions, inclusive depois da atualizacao semanal.
 
 ### Changed
+- TMDB: 429 respeita o `Retry-After` (teto de 60 s), 401 para na hora (`TMDBAuthError`) e todas as requisicoes passam por um limitador de taxa; sem barra de progresso fora de terminal.
+- `rss.yml` (modelo do repositorio privado): sem `TMDB_API_KEY`, o aviso aparece no resumo do run.
+
 - A busca na TMDB nao aceita mais um resultado de outro ano: sem lancamento no ano do export (+/-1), o filme fica "nao encontrado" em vez de virar o primeiro resultado da busca.
 - O `pages.yml` publica a versao publica e o workflow semanal so commita `docs/` depois da revisao de privacidade.
 - `embed_json` escapa tambem `>`, `&`, U+2028 e U+2029, alem de `<`.
