@@ -1,9 +1,9 @@
 # Dependencias de desenvolvimento: lint, tipagem e testes.
 -r requirements.txt
-mypy==1.18.2
-pytest==8.4.2
-pytest-cov==7.0.0
-pyyaml==6.0.3
-ruff==0.13.0
-types-requests==2.32.4.20250913
+mypy==2.4.1
+pytest==9.2.0
+pytest-cov==7.1.0
+pyyaml==6.0.4
+ruff==0.17.6
+types-requests==2.33.0.20261030
 zizmor==1.33.1
