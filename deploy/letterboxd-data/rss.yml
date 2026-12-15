@@ -61,7 +61,7 @@ jobs:
         env:
           CODE_REPO: ${{ vars.LETTERBOXD_CODE_REPO || 'luquitros/letterboxd' }}
           CODE_REF: ${{ vars.LETTERBOXD_CODE_REF || 'main' }}
-        run: pip install "letterboxd @ git+https://github.com/${CODE_REPO}@${CODE_REF}"
+        run: pip install "letterboxd-dashboard @ git+https://github.com/${CODE_REPO}@${CODE_REF}"
 
       # o log tem so contagens; falha do feed nao altera o que ja foi acumulado
       # num push (export novo) uma falha do feed nao impede de publicar o export

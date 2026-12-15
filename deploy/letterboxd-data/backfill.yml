@@ -48,7 +48,7 @@ jobs:
         env:
           CODE_REPO: ${{ vars.LETTERBOXD_CODE_REPO || 'luquitros/letterboxd' }}
           CODE_REF: ${{ vars.LETTERBOXD_CODE_REF || 'main' }}
-        run: pip install "letterboxd @ git+https://github.com/${CODE_REPO}@${CODE_REF}"
+        run: pip install "letterboxd-dashboard @ git+https://github.com/${CODE_REPO}@${CODE_REF}"
 
       # o log tem so contagens e checkpoints; a chave e mascarada pelo GitHub e pelo comando
       - name: reconstruir o cache
