@@ -4,6 +4,10 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Removed (fluxo antigo de publicacao)
+- `pages.yml` (publicava `docs/` da `main`) e `update_dashboard.yml` (commitava `docs/` toda segunda): o site sai so do `publish.yml`, a partir do repositorio privado, desde o primeiro deploy por artefato em 15/12/2026. Com eles sai tambem o falso positivo semanal do gitleaks.
+- `docs/` deixa de ser versionado (`.gitignore`): e so a saida da geracao local, com o historico individual. `tests/test_public_data.py` falha se algum arquivo de `docs/` voltar ao repositorio, e `tests/test_workflows.py` garante que nenhum outro workflow publica no Pages. O conteudo antigo continua no historico do git.
+
 ### Added (dashboard publico com filtro de ano, cobertura e padroes)
 - Site publico com filtro **por ano** (`?ano=`), a partir de agregados por ano no proprio `stats.json` (`years`): tempo, heatmap, decadas, generos, diretores, idiomas, notas e duracao respondem ao ano, sem nenhuma linha por visualizacao no navegador. O Wrapped publico usa os mesmos agregados.
 - Cobertura explicita ("Base: N de M ...") e veredictos em texto em cada secao, gerados no Python (`verdicts.py`) a partir das estatisticas, com regras fixas (minimo de 10 filmes, intervalo de confianca que exclui zero etc.).

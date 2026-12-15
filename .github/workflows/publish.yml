@@ -12,8 +12,7 @@ name: publicar a partir dos dados privados
 # com dry_run=false, via PUBLISH_DISPATCH_PAT), e o agendamento diario, de reserva.
 #
 # Sem a variavel LETTERBOXD_PUBLISH_ENABLED, todo run e modo teste: le os dados, gera o site,
-# roda a revisao de privacidade e para antes do upload. Com ela ligada, este workflow passa a ser
-# o unico que publica (pages.yml e "atualizar dashboard" deixam de rodar).
+# roda a revisao de privacidade e para antes do upload. E o unico workflow que publica no Pages.
 
 on:
   schedule:
