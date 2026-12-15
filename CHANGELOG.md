@@ -16,6 +16,7 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Testes adversariais (`tests/test_disclosure.py`) atacam o JSON publicado por diferenca; o primeiro ataque achou um vazamento real (o total de notas de um ano com uma unica nota), corrigido antes do commit.
 
 ### Fixed
+- Os modelos do repositorio privado (`deploy/letterboxd-data/rss.yml`, `backfill.yml`, `heartbeat.yml`) instalavam o pacote como `letterboxd`, mas o nome no `pyproject.toml` e `letterboxd-dashboard`: o pip recusava ("inconsistent name") e o backfill, o RSS e o heartbeat do privado falhavam no primeiro passo. Um teste confere o nome e a URL do git (sem ela, o pip buscaria no PyPI um projeto homonimo de terceiros). **Quem ja copiou esses modelos para o repositorio privado precisa copia-los de novo.**
 - Veredicto de ritmo contava as importacoes em massa que o dashboard exclui por padrao.
 
 ### Added (monitoramento e desempenho)

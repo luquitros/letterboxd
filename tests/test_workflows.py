@@ -318,3 +318,27 @@ def test_lighthouse_mede_a_versao_publica_em_escala_real_e_a_local():
     assert assertions["resource-summary:document:size"][1]["maxNumericValue"] <= 160000
     assert assertions["resource-summary:total:size"][1]["maxNumericValue"] <= 450000
     assert assertions["resource-summary:third-party:count"][1]["maxNumericValue"] == 0
+
+
+@pytest.mark.parametrize("name", ["rss.yml", "backfill.yml", "heartbeat.yml"])
+def test_modelos_privados_instalam_o_pacote_pelo_nome_do_pyproject_e_do_git(name):
+    # com outro nome o pip recusa ("inconsistent name"); sem a URL do git ele baixaria
+    # do PyPI um projeto homonimo de terceiros dentro de um job com acesso aos dados
+    import re
+    import tomllib
+
+    root = WORKFLOWS.parent.parent
+    package = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
+    template = yaml.safe_load((root / "deploy" / "letterboxd-data" / name).read_text(encoding="utf-8"))
+    installs = [
+        step["run"]
+        for job in template["jobs"].values()
+        for step in job["steps"]
+        if "pip install" in str(step.get("run", "")) and "letterboxd" in str(step.get("run", ""))
+    ]
+    assert installs, name
+    for run in installs:
+        specs = re.findall(r'"([^"]*letterboxd[^"]*)"', run)
+        assert specs, run
+        for spec in specs:
+            assert spec.startswith(f"{package} @ git+https://github.com/"), spec
