@@ -20,3 +20,6 @@ dist/
 node_modules/
 .lighthouseci/
 lighthouse-reports/
+
+# gerado pelo `letterboxd` local; o site publicado sai do publish.yml
+docs/

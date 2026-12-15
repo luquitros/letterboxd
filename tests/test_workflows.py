@@ -67,11 +67,14 @@ def test_upload_so_depois_da_revisao_e_so_publicando():
     assert _step("apagar a copia dos dados privados do runner")["if"].startswith("always()")
 
 
-def test_fluxo_antigo_desliga_quando_o_novo_publica():
-    pages = _load("pages.yml")["jobs"]["build"]["if"]
-    weekly = _load("update_dashboard.yml")["jobs"]["atualizar"]["if"]
-    assert "vars.LETTERBOXD_PUBLISH_ENABLED != 'true'" in pages
-    assert weekly == "vars.LETTERBOXD_PUBLISH_ENABLED != 'true'"
+def test_so_o_publish_publica_no_pages():
+    # o fluxo antigo (pages.yml publicando docs/ e o commit semanal de docs/) saiu na etapa D
+    for path in WORKFLOWS.glob("*.yml"):
+        if path.name == "publish.yml":
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert "deploy-pages" not in text and "upload-pages-artifact" not in text, path.name
+        assert "pages: write" not in text, path.name
 
 
 def test_dry_run_e_o_padrao_manual():
@@ -170,7 +173,7 @@ def test_disparo_com_pat_chama_so_o_publish_e_nao_imprime_o_token(tmp_path):
     assert "pat-falso-123" not in stdout
 
 
-@pytest.mark.parametrize("name", ["publish.yml", "pages.yml", "update_dashboard.yml", "ci.yml"])
+@pytest.mark.parametrize("name", sorted(p.name for p in WORKFLOWS.glob("*.yml")))
 def test_nenhuma_expressao_dentro_de_comandos(name):
     # valores do GitHub entram por env, nunca colados no script (evita injecao de comando)
     for job in _load(name)["jobs"].values():

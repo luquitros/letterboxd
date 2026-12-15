@@ -257,9 +257,8 @@ node --test "tests/js/*.test.mjs"
   fork resolve sob o repositorio original). Os dois passos rodam no CI e **bloqueiam**. Cobre
   `.github/workflows/` e os modelos de `deploy/letterboxd-data/`.
 - **Auditoria dos workflows**: o CI roda `zizmor` (versao fixada em `requirements-dev.txt`) sobre
-  `.github/workflows` e `deploy/letterboxd-data`. Os dois avisos suprimidos ficam comentados no
-  proprio arquivo (`workflow_run` do `pages.yml` e o `git push` do `update_dashboard.yml`) e
-  somem junto com esses dois workflows (etapa D).
+  `.github/workflows` e `deploy/letterboxd-data`. Os avisos suprimidos ficam comentados no
+  proprio arquivo.
 - **Cooldown do Dependabot**: `cooldown: default-days: 7` nos tres ecossistemas (Actions, pip,
   npm). Sem isso o padrao do GitHub e de 3 dias; atualizacoes de seguranca ignoram o cooldown.
 - **`actions.lock` (opcional, feito por voce)**: o GitHub oferece um arquivo de lock oficial,
@@ -284,15 +283,15 @@ node --test "tests/js/*.test.mjs"
 - **Revisao antes de publicar**: `letterboxd-verify-public docs` falha se a pasta tiver CSV ou zip
   do export, `profile.csv`, `deleted/`, `data/`, e-mail, token ou chave de API (inclusive o valor de
   `TMDB_API_KEY`, se estiver no ambiente) ou historico individual, tambem no JSON embutido nos
-  HTMLs. As mensagens citam so o caminho, nunca o conteudo. Os workflows `pages.yml` e
-  `atualizar dashboard` rodam essa revisao e param antes de publicar ou commitar.
+  HTMLs. As mensagens citam so o caminho, nunca o conteudo. O `publish.yml` roda essa revisao e
+  para antes de publicar.
 - **Logs**: chaves e tokens (`api_key=` nas URLs da TMDB, `Bearer`, tokens do GitHub e o valor de
   `TMDB_API_KEY`) sao mascarados em toda linha de log, inclusive tracebacks. Antes, um erro HTTP da
   TMDB imprimia a URL com a chave. No GitHub Actions os avisos tambem deixam de citar titulos de
   filmes (`LETTERBOXD_SAFE_LOGS=0` ou `1` forca o comportamento).
 - **Dados pessoais**: `tests/test_public_data.py` falha se um CSV do export, `profile.csv` ou
-  `deleted/` for versionado, se aparecer um e-mail em arquivo versionado, ou se o `docs/stats.json`
-  publico tiver a lista de filmes.
+  `deleted/` for versionado, se aparecer um e-mail em arquivo versionado, ou se algum arquivo de
+  `docs/` (a saida local, com o historico individual) voltar a ser versionado.
 
 O projeto agora usa cobertura via `pytest-cov` no CI e ela tambem fica disponivel localmente depois de atualizar as dependencias. O CI tambem roda os testes do JavaScript e um scan de segredos com `gitleaks` antes dos testes.
 
@@ -399,39 +398,13 @@ porque o `stats.json` vai embutido: confira o comando acima depois de gerar o si
 
 ## Atualizacao automatica
 
-O workflow `.github/workflows/update_dashboard.yml` roda toda segunda-feira (ou manualmente) e executa `letterboxd --stats-only`, commitando `docs/stats.json` e as paginas renderizadas. Ele roda offline e nao precisa de segredos.
+O site publicado sai so do `publish.yml`, a partir do repositorio privado de dados (veja abaixo).
+Ele publica quando o `letterboxd-data` pede (RSS novo, export novo, backfill), todo dia pelo
+agendamento e quando rodado manualmente. A pasta `docs/` e so a saida da geracao local
+(`letterboxd`), com o historico individual, e fica fora do repositorio (`.gitignore`).
 
-Como `data/` esta no `.gitignore`, o workflow so faz algo se voce versionar os arquivos explicitamente:
-
-```powershell
-git add -f data/watched.csv data/ratings.csv data/diary.csv data/tmdb_cache.csv
-```
-
-> Atencao: em repositorio publico, isso deixa seu historico do Letterboxd visivel para qualquer pessoa.
-
-## Publicacao (GitHub Pages)
-
-> Fluxo antigo, com os dados neste repositorio. Para tirar os dados daqui, veja
-> "Publicacao a partir do repositorio privado" logo abaixo.
-
-O workflow `.github/workflows/pages.yml` publica a pasta `docs/` no GitHub Pages. Antes de enviar, ele renderiza as paginas de novo a partir do `docs/stats.json`, entao o HTML e o `docs/static/` publicados sempre batem com os templates e o CSS/JS do pacote.
-
-Ele roda:
-
-- a cada push na `main` que mexa em `docs/`, nos templates, em `static/` ou no `site_renderer`
-- depois de cada execucao bem-sucedida do "atualizar dashboard" (commits do bot nao disparam outros workflows sozinhos)
-- manualmente, em Actions > publicar site > Run workflow
-
-Configuracao unica: em Settings > Pages > Build and deployment, troque **Source** para **GitHub Actions**. Enquanto a fonte for "Deploy from a branch", o GitHub continua publicando direto da pasta `docs/` e o job de publicar falha.
-
-O fluxo para atualizar o site fica:
-
-```powershell
-letterboxd            # gera stats.json, mapa e paginas em docs/
-git add docs
-git commit -m "atualiza dashboard"
-git push              # o Actions publica sozinho
-```
+O fluxo antigo (`pages.yml` publicando `docs/` da `main` e o `update_dashboard.yml` commitando
+`docs/` toda segunda) foi removido depois do primeiro deploy por artefato, em 15/12/2026.
 
 ## Publicacao a partir do repositorio privado
 
@@ -516,15 +489,10 @@ agregados.
 6. **Ligar.** Com o teste verde: Settings > Pages > Source = **GitHub Actions** e a variable
    `LETTERBOXD_PUBLISH_ENABLED` = `true`. A partir dai o `publish.yml` publica quando o
    repositorio privado pede (veja "Disparo da publicacao" abaixo), todo dia pelo agendamento e
-   quando rodado manualmente sem o modo teste; o `pages.yml` e o "atualizar dashboard" deixam de
-   rodar sozinhos, para so um fluxo publicar.
+   quando rodado manualmente sem o modo teste.
 
-Para desligar e voltar ao fluxo antigo, apague a variable `LETTERBOXD_PUBLISH_ENABLED`.
-
-**Depois do primeiro deploy por artefato** (o site no ar com o `stats.json` novo), o fluxo antigo
-pode sair do repositorio: apagar `pages.yml` e `update_dashboard.yml` e parar de versionar
-`docs/` (a geracao local continua escrevendo la). Nao faca isso antes: enquanto o Pages estiver
-em "Deploy from a branch", ele publica justamente a pasta `docs/` da `main`.
+Para pausar a publicacao, apague a variable `LETTERBOXD_PUBLISH_ENABLED`: os runs voltam ao modo
+teste e o site no ar fica como esta.
 
 ### Backfill: reconstruir o cache da TMDB
 

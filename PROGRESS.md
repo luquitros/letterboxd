@@ -55,15 +55,19 @@ de C estar publicando.
         com mapa vazio; apaga a saida e escreve o motivo no resumo do run
   - [x] modelo `deploy/letterboxd-data/backfill.yml`; aviso visivel no `rss.yml` sem chave
   - [x] README ("Backfill", "Problemas comuns") e CHANGELOG
-- [ ] **C. Publicacao so por artefato (item 2)**
+- [x] **C. Publicacao so por artefato (item 2)** - 15/12
   - [x] fluxo novo validado ate onde depende so do codigo (ver Evidencias)
-  - [ ] dry run real verde: depende do backfill no `letterboxd-data` (pendencias 1-2)
-  - [ ] voce: Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true` (pendencia 3)
-  - [ ] primeiro deploy real conferido no Playwright
-- [ ] **D. Remover o fluxo antigo (item 2)**, so depois de C: `git rm -r --cached docs`, `docs/` no
-      `.gitignore`, apagar `pages.yml` e `update_dashboard.yml`, trocar os 3 testes de
-      `test_workflows.py` que os leem. A geracao local continua em `docs/`; `test_public_data`
-      ja pula sem `docs/stats.json`
+  - [x] backfill no `letterboxd-data` (run 49609383150): 1329 filmes, cobertura 100%, 29 sem
+        ligacao na TMDB (a maioria series; ver `overrides.csv`)
+  - [x] dry run real verde (run 49612031269): 51 paises no mapa, revisao de privacidade ok
+  - [x] Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true`
+  - [x] primeiro deploy real (run 49613316116) conferido no Chromium, desktop e celular:
+        `gerado_em` 15/12, sem `nota_maxima`, atribuicao da TMDB, fontes locais, tags OG,
+        `letterboxd-verify-public` sem achados, nenhum erro no console
+- [x] **D. Remover o fluxo antigo (item 2)** - 15/12: `pages.yml` e `update_dashboard.yml`
+      apagados, `docs/` fora do repositorio (`git rm -r --cached` e `.gitignore`), testes trocados
+      (so o `publish.yml` publica no Pages; `docs/` nao pode voltar a ser versionado). A geracao
+      local continua em `docs/`. O conteudo antigo de `docs/` continua no historico do git
 - [x] **B. Atribuicao a TMDB (item 4)** - 11/12
   - [x] logo oficial `blue_short` baixado de themoviedb.org sem alteracao, servido local
         (`static/vendor/tmdb-logo.svg` + `TMDB-ATTRIBUTION.txt`); aviso exato dos Termos na secao
@@ -189,14 +193,11 @@ poucos dias, faixa + total do mes pode fixar a contagem de um dia (nunca o filme
 
 ## Pendencias manuais (suas)
 
-1. No `letterboxd-data`: secret `TMDB_API_KEY` e copiar `deploy/letterboxd-data/backfill.yml` para
-   `.github/workflows/backfill.yml`; recopiar o `rss.yml` (mudou)
-2. Rodar "reconstruir o cache da tmdb" uma vez; atualizar `LETTERBOXD_CODE_REF` para o commit do
-   merge que trouxer este codigo para a `main`
-3. Com o dry run verde: Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true`
-   (so com a sua autorizacao)
-4. Autorizar a remocao do fluxo antigo (etapa D) depois do primeiro deploy
-5. Autorizar: merge dos PRs do Dependabot #6 e #8 e fechamento do #7 (substituido pela etapa E)
+1. ~~Backfill, `rss.yml` e `backfill.yml` no `letterboxd-data`~~ (15/12)
+2. Atualizar `LETTERBOXD_CODE_REF` no `letterboxd-data` para o commit do merge da etapa D
+3. ~~Pages Source = GitHub Actions e `LETTERBOXD_PUBLISH_ENABLED=true`~~ (15/12)
+4. ~~Remocao do fluxo antigo (etapa D)~~ (15/12)
+5. ~~PRs do Dependabot #6, #7 e #8~~ (14/12)
 6. Opcional: `gh extension install github/gh-actions-lock` e `gh actions-lock` neste repositorio
 7. No `letterboxd-data`: copiar `deploy/letterboxd-data/heartbeat.yml` para
    `.github/workflows/heartbeat.yml` (usa as mesmas variables do `rss.yml`)
@@ -204,8 +205,6 @@ poucos dias, faixa + total do mes pode fixar a contagem de um dia (nunca o filme
    lista de 5 estrelas (`nota_maxima`), as notas por titulo contra a TMDB (`notas_vs_tmdb`) ou os
    titulos no mapa (`mapa_titulos`). Sem ela, nada disso e publicado
 
-Atencao: depois do merge na `main`, o `publish.yml` agendado passa a **falhar** todo dia ate o
-backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera avisos de falha.
 
 ## Registro
 
@@ -214,3 +213,5 @@ backfill rodar. E o comportamento pedido (cache ausente nunca publica), mas gera
 - 11/12: itens 3, 4 e 18 concluidos (ver etapas B e E).
 - 11/12: item 5 concluido (etapa F). Fase urgente fechada no codigo; falta so o que depende de voce.
 - 12/12: itens 10, 11, 13 e apresentacao do 12. Proximo: itens 6-9 e 14-17/19 do relatorio.
+- 15/12: nome do pacote corrigido nos modelos do privado (PR #11); workflows do `letterboxd-data`
+  movidos para `.github/workflows/`; backfill, dry run e primeiro deploy por artefato; etapa D.

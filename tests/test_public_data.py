@@ -43,11 +43,8 @@ def test_nenhum_email_pessoal_versionado():
     assert not found, f"{len(found)} e-mail(s) em: {sorted({f.split(':')[0] for f in found})}"
 
 
-def test_stats_versionado_nao_tem_historico_individual():
-    stats = ROOT / "docs" / "stats.json"
-    if not stats.exists():
-        pytest.skip("docs/stats.json nao versionado")
-    import json
-
-    data = json.loads(stats.read_text(encoding="utf-8"))
-    assert not data.get("films"), "docs/stats.json versionado nao pode ter a lista de visualizacoes"
+def test_docs_nao_e_versionado():
+    # o site publicado sai do publish.yml (dados do repositorio privado); docs/ e so a saida local,
+    # com o historico individual, e nao pode voltar ao repositorio publico
+    tracked = [path for path in tracked_files() if path.split("/", 1)[0] == "docs"]
+    assert not tracked, f"{len(tracked)} arquivo(s) de docs/ versionado(s)"
