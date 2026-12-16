@@ -64,16 +64,16 @@ export function barList(items, opts = {}) {
   const max = maxOf(items);
   const style = `--label-w:${labelWidth}px;--value-w:${valueWidth}px${color ? `;--bar-color:${color}` : ""}`;
   return html`<ul class="bars${mono ? " bars--mono" : ""}${selected !== null ? " has-selection" : ""}" style="${style}">
-    ${items.map((item) => {
+    ${items.map((item, index) => {
       const pct = item.omitted || !max ? 0 : Math.max(1, Math.round((item.value / max) * 100));
       const peak = highlight && !item.omitted && max > 0 && item.value === max && selected === null;
       const omitted = item.omitted ? raw(' data-omitted="true"') : "";
       const cells = html`<span class="bar-label">${item.label}</span>
         <span class="bar-track"><span class="bar-fill" style="--w:${pct}%"></span></span>
         <span class="bar-value">${item.display ?? fmtNum(item.value)}</span>`;
-      if (!filter) return html`<li class="bar-row${peak ? " is-peak" : ""}"${omitted} title="${item.title ?? ""}">${cells}</li>`;
+      if (!filter) return html`<li class="bar-row${peak ? " is-peak" : ""}"${omitted} title="${item.title ?? ""}" style="--i:${index}">${cells}</li>`;
       const on = selected !== null && String(selected) === item.key;
-      return html`<li><button type="button" class="bar-row bar-row--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}"${omitted} data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${item.title ?? ""}">${cells}</button></li>`;
+      return html`<li style="--i:${index}"><button type="button" class="bar-row bar-row--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}"${omitted} data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${item.title ?? ""}">${cells}</button></li>`;
     })}
   </ul>`;
 }
@@ -89,16 +89,16 @@ export function columns(items, opts = {}) {
   const max = maxOf(items);
   // filtravel: cada coluna e um botao de verdade (role="listitem" apagaria o papel de botao e o aria-pressed)
   return html`<div class="columns${selected !== null ? " has-selection" : ""}" style="--chart-h:${height}px;--col-gap:${gap}px" role="${filter ? "group" : "list"}">
-    ${items.map((item) => {
+    ${items.map((item, index) => {
       const pct = max ? Math.max(1, Math.round((item.value / max) * 82)) : 1;
       const peak = max > 0 && item.value === max && selected === null;
       const title = item.title ?? `${item.label}: ${fmtNum(item.value)}`;
       const inner = html`${showValues ? html`<span class="col-value">${item.display ?? fmtNum(item.value)}</span>` : ""}
         <span class="col-bar" style="--h:${pct}%"></span>
         <span class="col-label">${item.label}</span>`;
-      if (!filter) return html`<div class="col${peak ? " is-peak" : ""}" role="listitem" title="${title}">${inner}</div>`;
+      if (!filter) return html`<div class="col${peak ? " is-peak" : ""}" style="--i:${index}" role="listitem" title="${title}">${inner}</div>`;
       const on = selected !== null && String(selected) === (item.key ?? item.label);
-      return html`<button type="button" class="col col--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}" data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${title}">${inner}</button>`;
+      return html`<button type="button" style="--i:${index}" class="col col--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}" data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${title}">${inner}</button>`;
     })}
   </div>`;
 }

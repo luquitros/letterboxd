@@ -189,6 +189,23 @@
   width: fit-content;
 }
 
+/* Entrada da capa, uma vez, quando a montagem termina (js-pending sai). O titulo ja esta pintado e
+   nao anima: e o maior conteudo da pagina (LCP). */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.js-pending) .season .mark {
+    animation: reveal-up var(--dur-data) var(--ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * 25ms + 60ms);
+  }
+
+  html:not(.js-pending) .season .imprint {
+    animation: fade-in var(--dur-enter) var(--ease-out) 420ms backwards;
+  }
+
+  html:not(.js-pending) .annotation {
+    animation: rise var(--dur-enter) var(--ease-out) 280ms backwards;
+  }
+}
+
 @media (max-width: 959px) {
   .annotation { margin: 0; }
   .billboard, .method { row-gap: 32px; }

@@ -190,21 +190,38 @@ code {
 }
 
 .nav a {
+  position: relative;
   min-height: 44px;
   color: var(--muted);
   text-decoration: none;
   border-bottom: 2px solid transparent;
 }
 
+/* sublinhado desenhado por cima da borda transparente, para poder crescer da esquerda */
+.nav a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  background: var(--muted);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
 .nav a:hover {
   color: var(--text);
-  border-color: var(--muted);
 }
+
+.nav a:hover::after { transform: none; }
 
 .nav a[aria-current="page"] {
   color: var(--accent);
-  border-color: currentColor;
   font-weight: 600;
+}
+
+.nav a[aria-current="page"]::after {
+  background: currentColor;
+  transform: none;
 }
 
 @media (min-width: 640px) and (min-height: 560px) {
@@ -370,4 +387,46 @@ code {
 
   .pill { transition-duration: 160ms; }
   .btn:active { transition-duration: 80ms; }
+
+  .nav a::after { transition: transform var(--dur-state) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+
+  /* a seta acompanha o ponteiro: translate soma com o rotate da seta externa */
+  .btn > span[aria-hidden="true"],
+  .text-link > span[aria-hidden="true"] {
+    transition: translate var(--dur-fast) var(--ease-out);
+  }
+
+  .btn:hover > span[aria-hidden="true"],
+  .text-link:hover > span[aria-hidden="true"] { translate: 3px 0; }
+  .text-link:hover > .external { translate: 2px -2px; }
+}
+
+/* Entradas e dados. As regras que usam estes quadros ficam em landing.css e components.css, sempre
+   dentro de prefers-reduced-motion: no-preference e com preenchimento so para tras (backwards):
+   terminada a animacao, nada continua aplicado. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes grow-y {
+  from { transform: scaleY(0); }
+}
+
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+
+@keyframes wipe-x {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+/* revela a barra de baixo para cima e, no fim, o numero que fica acima dela */
+@keyframes reveal-up {
+  from { clip-path: inset(100% -2em 0 -2em); }
+  to { clip-path: inset(-4em -2em 0 -2em); }
 }

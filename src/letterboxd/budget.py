@@ -26,7 +26,8 @@ PAGES = ("index.html", "dashboard.html", "wrapped_generator.html", "mapa_cinema.
 # rode `letterboxd-budget docs` depois de gerar o site para ver os numeros de verdade.
 BUDGETS: dict[str, dict[str, int]] = {
     "index.html": {"html": 160_000, "css": 45_000, "js": 90_000, "font": 120_000, "total": 330_000},
-    "dashboard.html": {"html": 170_000, "css": 45_000, "js": 140_000, "font": 120_000, "total": 430_000},
+    # js: 145 KB desde as animacoes da troca de ano (lib/motion.js), com ~142 KB medidos
+    "dashboard.html": {"html": 170_000, "css": 45_000, "js": 145_000, "font": 120_000, "total": 430_000},
     "wrapped_generator.html": {"html": 160_000, "css": 60_000, "js": 280_000, "font": 120_000, "total": 580_000},
     "mapa_cinema.html": {"html": 100_000, "css": 0, "js": 0, "font": 0, "total": 100_000},
 }
