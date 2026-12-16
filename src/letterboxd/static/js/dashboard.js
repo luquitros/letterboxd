@@ -1227,4 +1227,5 @@ async function main() {
   refresh();
 }
 
-main();
+// A pagina sai de js-pending (ver base.css) com a primeira montagem pronta, mesmo se ela falhar.
+main().finally(() => document.documentElement.classList.remove("js-pending"));

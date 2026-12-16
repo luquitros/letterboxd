@@ -111,7 +111,8 @@
   .dashboard { gap: 20px; }
   .hero-links { gap: 8px; align-items: center; flex-direction: row; justify-content: space-between; flex: 1 1 100%; }
   .hero-links a, .chapters a { font-size: .875rem; }
-  #heroLead { gap: 4px 8px; }
+  /* no celular os numeros ocupam duas linhas: reservadas antes do JS para nao empurrar os filtros */
+  #heroLead { gap: 4px 8px; min-height: calc(2lh + 4px); }
   #heroLead > span::before { margin-right: 8px; }
 }
 
@@ -844,6 +845,9 @@
   text-transform: uppercase;
   color: var(--muted);
 }
+
+/* altura do seletor de ano (pilulas ou select) reservada antes do JS */
+#filterYears { min-height: 44px; }
 
 .filters-status {
   flex: 1 1 200px;

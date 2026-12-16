@@ -237,6 +237,17 @@ code {
   padding-block: clamp(28px, 4vw, 56px) var(--chapter);
 }
 
+/* Capa e painel completam a pagina por JS. Ate a primeira montagem (js-pending, posta no <head>
+   e retirada pelo modulo), o que o script empurraria para baixo fica invisivel, mas ocupa lugar:
+   a primeira pintura nao mostra blocos que depois saltam (CLS). O topo e, no painel, os filtros e
+   a origem das datas aparecem desde o inicio e sao atualizados no lugar. Sem animacao; sem JS ou
+   em file:// nada e escondido. */
+.js-pending .awaits-js > :not(.hero, .billboard, .filters, .provenance),
+.js-pending .awaits-js .hero-links,
+.js-pending .awaits-js ~ .site-footer {
+  visibility: hidden;
+}
+
 .eyebrow {
   font-family: var(--font-mono);
   font-size: .8125rem;
