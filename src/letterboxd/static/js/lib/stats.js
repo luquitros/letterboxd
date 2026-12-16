@@ -125,6 +125,50 @@ export function viewFromHeatmap(heatmap) {
   };
 }
 
+/** Meses de `from` a `to` ("2023-11" ... "2024-02"), inclusive. @param {string} from @param {string} to */
+export function monthRange(from, to) {
+  /** @type {string[]} */
+  const keys = [];
+  let [y, m] = from.split("-").map(Number);
+  const [endY, endM] = to.split("-").map(Number);
+  while (y < endY || (y === endY && m <= endM)) {
+    keys.push(`${y}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return keys;
+}
+
+/**
+ * Serie mensal continua, do primeiro ao ultimo mes de `monthly`. Mes ausente vale 0 (no local so
+ * entram meses com registro); `null` (mes protegido no site publico) continua `null`: a contagem
+ * existe e nao foi divulgada, entao nunca vira 0.
+ * @param {Record<string, number | null>} monthly
+ * @returns {{ key: string, value: number | null }[]}
+ */
+export function continuousMonths(monthly) {
+  const keys = Object.keys(monthly).sort();
+  if (!keys.length) return [];
+  return monthRange(keys[0], keys[keys.length - 1]).map((key) => ({ key, value: key in monthly ? monthly[key] : 0 }));
+}
+
+/**
+ * Unidade das contagens no tempo (por dia, mes e ano), conforme a origem das datas. Com o
+ * diary.csv cada linha e uma sessao, no dia em que o filme foi visto: um titulo visto duas vezes
+ * conta duas sessoes. So com o watched.csv cada titulo entra uma vez, na data em que foi
+ * registrado no Letterboxd, que nao e a da sessao. Nenhuma das duas e "filmes": titulos unicos
+ * sao outra conta (`films`), e revisitas nunca saem da diferenca entre as duas.
+ * @param {string | null | undefined} dateSource
+ */
+export function timeUnit(dateSource) {
+  return dateSource === "diary"
+    ? { one: "sessão", many: "sessões", Many: "Sessões", basis: "pela data da sessão, do diário" }
+    : { one: "registro", many: "registros", Many: "Registros", basis: "pela data de registro no Letterboxd, não pela data da sessão" };
+}
+
 /**
  * Numeros de tempo (ano, mes, dia) derivados do heatmap, com ou sem os dias suspeitos.
  * O stats.json continua com os dados brutos; esta e so a visao exibida.

@@ -2,6 +2,10 @@
 // Site publico: o stats.json nao traz uma linha por visualizacao, so agregados por ano ja com as
 // regras de divulgacao (k = 3, "Outros", supressao complementar; ver disclosure.py). Estas funcoes
 // transformam esses agregados nas mesmas formas que o dashboard local usa (View, recorte, ritmo).
+// Um valor omitido continua `null` (ou "—" na tela) do JSON ao grafico: nunca vira 0 e nunca e
+// recalculado por diferenca entre totais.
+
+import { monthRange } from "./stats.js";
 
 /** Valor omitido no site publico (null no JSON). */
 export const HIDDEN = "—";
@@ -14,7 +18,7 @@ export function countText(n, one, many) {
   if (n == null) return `${HIDDEN} ${many}`;
   return `${n.toLocaleString("pt-BR")} ${n === 1 ? one : many}`;
 }
-export const HIDDEN_TITLE = "omitido no site público: menos de 3 filmes, ou para que outro valor omitido não seja recalculado";
+export const HIDDEN_TITLE = "omitido no site público: contagem abaixo de 3, ou para que outro valor omitido não seja recalculado";
 
 /**
  * @typedef {{ name: string, count: number, other?: boolean, rated?: number, avg_rating?: number | null, bayes_rating?: number | null }} PublicItem
@@ -59,6 +63,8 @@ export function countsOf(items) {
 
 /**
  * Mesmo formato do resumo de recorte do local (summarizeFilms), a partir do agregado.
+ * `viewings` sao entradas (sessoes ou registros) e `films` sao titulos unicos; `films` e
+ * `rewatches` omitidos ficam `null`, sem estimativa (revisitas nao saem de viewings - films).
  * @param {PublicAgg} agg
  */
 export function scopeOfAgg(agg) {
@@ -67,38 +73,49 @@ export function scopeOfAgg(agg) {
     films: agg.films,
     rated: agg.rated,
     avgRating: agg.avg_rating,
-    rewatches: agg.rewatches ?? 0,
+    rewatches: agg.rewatches,
     decades: countsOf(agg.decades),
   };
 }
 
 /**
  * Mesmo formato do View do local (timelineView): serie mensal continua, totais por ano.
- * Meses omitidos entram como 0 na serie e ficam listados em `hidden` ("2024-03").
+ * Um mes omitido fica `null` (nunca 0) e listado em `hidden` ("2024-03"); um zero divulgado
+ * continua 0 e na sua posicao. Entre dois anos publicos, os meses de um ano sem bloco publico
+ * (poucas visualizacoes, ou escondido para proteger outro) tambem ficam `null`: a contagem
+ * existe, so nao e divulgada. A serie vai do primeiro ao ultimo mes com registro ou omitido.
  * O heatmap fica vazio: no publico, os dias vem em classes (ver heatClassesOf).
  * @param {any} stats @param {string | null} year
  */
 export function publicView(stats, year) {
-  /** @type {Record<string, number>} */
-  const monthly = {};
+  /** @type {Record<string, number | null>} */
+  const published = {};
   /** @type {Record<string, number>} */
   const byYear = {};
-  /** @type {Set<string>} */
-  const hidden = new Set();
   const years = publicYears(stats).filter((y) => !year || y === year);
   for (const y of years) {
     const agg = stats.years[y];
     byYear[y] = agg.viewings;
-    agg.months.forEach((/** @type {number | null} */ n, /** @type {number} */ i) => {
-      const key = `${y}-${String(i + 1).padStart(2, "0")}`;
-      if (n === null) hidden.add(key);
-      monthly[key] = n ?? 0;
+    agg.months.forEach((/** @type {number | null | undefined} */ n, /** @type {number} */ i) => {
+      published[`${y}-${String(i + 1).padStart(2, "0")}`] = n ?? null;
     });
   }
-  // a serie vai do primeiro ao ultimo mes com registro (como no local, que so tem meses com filme)
-  const keys = Object.keys(monthly).sort();
-  const filled = keys.filter((k) => monthly[k] > 0 || hidden.has(k));
-  for (const key of keys) if (!filled.length || key < filled[0] || key > filled[filled.length - 1]) delete monthly[key];
+  // a serie vai do primeiro ao ultimo mes com registro ou omitido (como no local, que so tem
+  // meses com filme): zeros divulgados nas pontas saem, os de dentro ficam
+  const filled = Object.keys(published)
+    .sort()
+    .filter((key) => published[key] !== 0);
+  /** @type {Record<string, number | null>} */
+  const monthly = {};
+  /** @type {Set<string>} */
+  const hidden = new Set();
+  if (filled.length) {
+    for (const key of monthRange(filled[0], filled[filled.length - 1])) {
+      const n = key in published ? published[key] : null;
+      monthly[key] = n;
+      if (n === null) hidden.add(key);
+    }
+  }
   const viewings = Object.values(byYear).reduce((a, b) => a + b, 0);
   const activeYears = Object.keys(byYear).length;
   const bulk = stats.bulk_detection || {};
@@ -142,7 +159,8 @@ export function heatClassesOf(stats, year) {
 export const heatLabels = (stats) => (stats.privacy?.heat_classes || []).map((/** @type {{ label: string }} */ c) => c.label);
 
 /**
- * Itens de barra para uma serie com valores omitidos (null -> "—" com explicacao no title).
+ * Itens de barra para uma serie com valores omitidos (null -> "—" com explicacao no title e
+ * `omitted`, que tira a barra: o valor fica fora da escala e nao aparece como zero).
  * @param {(number | null)[]} values @param {string[]} labels @param {string[]} [keys]
  */
 export function seriesItems(values, labels, keys) {
@@ -150,7 +168,7 @@ export function seriesItems(values, labels, keys) {
     label: labels[i],
     value: value ?? 0,
     key: keys?.[i],
-    ...(value === null ? { display: HIDDEN, title: `${labels[i]}: ${HIDDEN_TITLE}` } : {}),
+    ...(value === null ? { display: HIDDEN, title: `${labels[i]}: ${HIDDEN_TITLE}`, omitted: true } : {}),
   }));
 }
 

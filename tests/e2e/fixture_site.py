@@ -167,12 +167,13 @@ def _write_rss_store(data_dir: Path) -> None:
     )
 
 
-def build_site(out_dir: Path, *, posters: bool = True, public: bool = False, n_films: int = DEFAULT_FILMS) -> Path:
+def build_site(out_dir: Path, *, posters: bool = True, public: bool = False, n_films: int = DEFAULT_FILMS, diary: bool = True) -> Path:
     """Monta o site em `out_dir` (pagina inicial, dashboard, wrapped, mapa, estaticos).
 
     `posters=False` deixa os filmes sem poster: e o modo do Lighthouse CI, que roda com rede de
     verdade e, com posteres ficticios, mediria 404 da TMDB em vez do site. `public=True` gera a
-    versao de publicacao (sem historico individual), como o workflow do Pages.
+    versao de publicacao (sem historico individual), como o workflow do Pages. `diary=False`
+    gera o stats.json so com o watched.csv: um registro por titulo, na data do registro.
     """
     data_dir = out_dir.parent / f"{out_dir.name}-data"
     by_country = build_data(data_dir, posters=posters, n_films=n_films)
@@ -190,7 +191,7 @@ def build_site(out_dir: Path, *, posters: bool = True, public: bool = False, n_f
         stats_json=out_dir / "stats.json",
     )
     out_dir.mkdir(parents=True, exist_ok=True)
-    gerar_stats(config.csv_path, config.stats_json, config.ratings_path, diary_path=config.diary_path, cache_path=config.cache_path)
+    gerar_stats(config.csv_path, config.stats_json, config.ratings_path, diary_path=config.diary_path if diary else None, cache_path=config.cache_path)
     gerar_mapa(by_country, str(config.output_html), public=public)
     render_docs_pages(config=config, public=public)
     return out_dir
@@ -208,5 +209,5 @@ if __name__ == "__main__":
     if "--private-folder" in argv:
         build_private_folder(target)
     else:
-        build_site(target, posters="--no-posters" not in argv, public="--public" in argv, n_films=n_films)
+        build_site(target, posters="--no-posters" not in argv, public="--public" in argv, n_films=n_films, diary="--no-diary" not in argv)
     print(target)
