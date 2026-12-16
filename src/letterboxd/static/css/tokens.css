@@ -38,6 +38,12 @@
   --chapter: 80px;
   --ease-out: cubic-bezier(.2, .75, .25, 1);
   --ease-slide: cubic-bezier(.25, .7, .25, 1);
+  /* movimento: resposta (hover, troca de número), estado (menu, ano escolhido), entrada de bloco
+     e dados (barras, linha). So transform, opacity e recorte; nada de largura ou posição no fluxo. */
+  --dur-fast: 150ms;
+  --dur-state: 220ms;
+  --dur-enter: 500ms;
+  --dur-data: 600ms;
 }
 
 @media (max-width: 1279px) {

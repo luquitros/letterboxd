@@ -557,6 +557,25 @@
   color: var(--accent-ink);
 }
 
+/* Troca de ano: uma copia do fundo verde desliza do ano anterior ate o novo (lib/motion.js) e some
+   no fim; enquanto isso o botao novo fica sem fundo, por baixo dela. */
+.pills { position: relative; isolation: isolate; }
+
+.pill-ghost {
+  position: absolute;
+  z-index: -1;
+  border-radius: 99px;
+  background: var(--accent);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.pill[aria-pressed="true"].is-arriving {
+  background: transparent;
+  color: var(--text);
+  transition: none;
+}
+
 .period-select {
   display: none;
   min-height: 44px;
@@ -1373,5 +1392,33 @@ button.insight {
     height: 10px;
     width: var(--h);
     max-width: none;
+  }
+}
+
+/* Graficos do painel: barras crescem em onda e a linha se revela da esquerda, a cada desenho (abrir,
+   trocar de ano ou de recorte). So transform e recorte, sem mexer no layout. */
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard .col-bar {
+    transform-origin: bottom;
+    animation: grow-y var(--dur-data) var(--ease-out) backwards;
+    animation-delay: calc(min(var(--i, 0), 16) * 20ms);
+  }
+
+  .dashboard .bar-fill {
+    transform-origin: left;
+    animation: grow-x var(--dur-data) var(--ease-out) backwards;
+    animation-delay: calc(min(var(--i, 0), 16) * 20ms);
+  }
+
+  .dashboard .chart-svg {
+    animation: wipe-x 700ms var(--ease-out) backwards;
+  }
+}
+
+/* no celular as colunas por ano viram barras deitadas: crescem da esquerda */
+@media (prefers-reduced-motion: no-preference) and (max-width: 639px) {
+  .dashboard #years .col-bar {
+    transform-origin: left;
+    animation-name: grow-x;
   }
 }

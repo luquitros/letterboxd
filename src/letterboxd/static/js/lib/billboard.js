@@ -69,7 +69,7 @@ export function billboard(source, summary, films) {
 
 /** @param {Billboard["bars"]} bars */
 export function strip(bars) {
-  return bars.map((bar) => html`<li class="${bar.state}">
+  return bars.map((bar, index) => html`<li class="${bar.state}" style="--i:${index}">
     <span class="visually-hidden">${bar.name} · ${bar.state === "protected" ? "valor protegido" : bar.value}</span>
     <span class="measure" aria-hidden="true">
       <span class="mark" style="--height: ${100 * bar.share}%"><span>${bar.value}</span></span>

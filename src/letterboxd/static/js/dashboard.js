@@ -17,6 +17,7 @@ import {
 } from "./lib/format.js";
 import { html, mount, setVisible } from "./lib/html.js";
 import { focusPeriod, renderPeriod } from "./lib/period.js";
+import { settle } from "./lib/motion.js";
 import { describeReasons } from "./lib/bulk.js";
 import {
   activeFilters,
@@ -153,12 +154,18 @@ function renderHero(s, v, scope) {
   const entries = state.pub ? agg().viewings : v.viewings;
   const days = state.pub ? agg().rhythm.active_days : Object.keys(v.heatmap).length;
   const titles = (total === 1 ? "título" : "títulos") + (scope ? "" : " no catálogo");
+  const before = [document.getElementById("heroTitle")?.textContent, document.getElementById("heroLead")?.textContent];
   mount("heroTitle", year ? `Painel de ${year}` : scope ? "Painel do recorte" : "Painel do histórico");
   mount("heroLead", html`
     <strong>${plural(entries, one, many)}</strong>
     <span><span id="heroTotal">${total == null ? HIDDEN : fmtNum(total)}</span> ${titles}</span>
     <span>${plural(days, "dia", "dias")} com ${one}</span>
   `);
+  // os numeros ja estao certos neste quadro; o fade so marca que mudaram
+  ["heroTitle", "heroLead"].forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (el && el.textContent !== before[i]) settle(el);
+  });
   const reel = document.getElementById("yearReel");
   if (reel instanceof HTMLAnchorElement) {
     reel.href = `wrapped_generator.html?ano=${encodeURIComponent(year || "all")}`;
