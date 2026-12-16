@@ -5,8 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { barList, describeSeries, heatmapClasses, heatmapYear, lineChart, OMITTED, visibleRuns } from "../../src/letterboxd/static/js/lib/charts.js";
-import { billboard } from "../../src/letterboxd/static/js/lib/billboard.js";
+import { barList, columns, describeSeries, heatmapClasses, heatmapYear, lineChart, OMITTED, visibleRuns } from "../../src/letterboxd/static/js/lib/charts.js";
 import { publicView, scopeOfAgg, seriesItems } from "../../src/letterboxd/static/js/lib/public.js";
 import { continuousMonths, monthRange, timeUnit } from "../../src/letterboxd/static/js/lib/stats.js";
 import { buildSlides } from "../../src/letterboxd/static/js/wrapped/slides.js";
@@ -228,7 +227,7 @@ test("barras: valor protegido sem barra, fora da escala e do destaque; zero divu
     [
       ["is-peak", false, 100, "4"],
       ["", true, 0, "—"],
-      ["", false, 1, "0"],
+      ["", false, 0, "0"],
     ],
   );
   // so omitidos: nenhum destaque, nenhuma barra
@@ -237,6 +236,14 @@ test("barras: valor protegido sem barra, fora da escala e do destaque; zero divu
   assert.equal((none.match(/--w:0%/g) || []).length, 2);
   // como filtro, a linha omitida continua clicavel e marcada
   assert.match(String(barList(seriesItems([null, 2], ["seg", "ter"], ["1", "2"]), { filter: "weekday" })), /data-omitted="true" data-filter="weekday" data-value="1"/);
+});
+
+test("colunas: so valores positivos recebem altura, mesmo quando todos os meses estao vazios", () => {
+  const bars = String(columns(seriesItems([300, 1, null, 0], ["a", "b", "c", "d"])));
+  assert.deepEqual(bars.match(/--h:[0-9]+%/g), ["--h:82%", "--h:1%", "--h:0%", "--h:0%"]);
+  const empty = String(columns(seriesItems([null, 0], ["a", "b"])));
+  assert.deepEqual(empty.match(/--h:[0-9]+%/g), ["--h:0%", "--h:0%"]);
+  assert.doesNotMatch(empty, /is-peak/);
 });
 
 test("unidade das contagens no tempo: sessao com diario, registro so com watched.csv", () => {
@@ -278,38 +285,7 @@ test("contrato Summary x PublicAgg: no ano, Summary.films sao entradas; titulos 
   assert.equal(s.peak?.value, 8, "o pico ignora meses protegidos");
   assert.equal(summarize(source, "all").films, STATS.total, "no historico, Summary.films = titulos do catalogo");
 
-  const poster = billboard(source, s, []);
-  assert.ok(poster);
-  assert.equal(poster.first, "10 títulos.");
-  assert.equal(poster.second, "12 sessões.");
-  assert.equal(poster.caption, "Sessões por mês · 2023");
-  assert.deepEqual(
-    poster.bars.slice(0, 6).map((b) => [b.value, b.state]),
-    [
-      ["4", ""],
-      ["0", "zero"],
-      ["—", "protected"],
-      ["—", "protected"],
-      ["8", "peak"],
-      ["0", "zero"],
-    ],
-  );
-  assert.match(poster.key, /— valor protegido/);
-  assert.match(poster.key, /0 sem registros/);
-  assert.equal(poster.note?.title, "Maio liderou.");
-  assert.match(poster.note?.detail || "", /^8 sessões no mês\. Só entram na comparação os meses divulgados\.$/);
-
-  // titulos protegidos: o cartaz mostra so as sessoes, sem estimar titulos
-  const hiddenTitles = sourceFromStats(/** @type {any} */ ({ ...STATS, years: { ...STATS.years, 2023: { ...STATS.years["2023"], films: null } } }), "");
-  const masked = billboard(hiddenTitles, summarize(hiddenTitles, "2023"), []);
-  assert.equal(masked?.first, "12 sessões.");
-  assert.doesNotMatch(JSON.stringify(masked), /títulos/);
-
-  // so watched.csv: registros, sem separar titulos de sessoes
-  const watched = sourceFromStats(/** @type {any} */ ({ ...STATS, date_source: "watched" }), "");
-  const registered = billboard(watched, summarize(watched, "2023"), []);
-  assert.equal(registered?.first, "12 registros.");
-  assert.equal(registered?.caption, "Registros por mês · 2023");
+  assert.deepEqual(s.series.slice(0, 5).map((p) => p.value), [4, 0, null, null, 8]);
 });
 
 test("retrospectiva publica: revisitas so quando divulgadas, com o numero publicado", () => {
@@ -317,7 +293,7 @@ test("retrospectiva publica: revisitas so quando divulgadas, com o numero public
   const hidden = JSON.stringify(buildSlides(source, summarize(source, "2023"), "2023"));
   assert.doesNotMatch(hidden, /revisita/i, "revisita omitida nao aparece nem estimada");
   const shown = JSON.stringify(buildSlides(source, summarize(source, "2021"), "2021"));
-  const found = [...shown.matchAll(/(\d+) filmes? foram revisitas/g)].map((m) => Number(m[1]));
+  const found = [...shown.matchAll(/(\d+) filmes? (?:foi revisita|foram revisitas)/g)].map((m) => Number(m[1]));
   assert.deepEqual(found, [STATS.years["2021"].rewatches]);
   assert.notEqual(found[0], STATS.years["2021"].viewings - STATS.years["2021"].films);
 });

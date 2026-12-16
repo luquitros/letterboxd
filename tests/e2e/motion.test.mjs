@@ -1,4 +1,4 @@
-// Movimento da capa e do painel (tokens --dur-* em tokens.css, ajudantes em lib/motion.js).
+// Movimento da capa e do painel (ajudantes em lib/motion.js).
 // Regras: so transform, opacidade e recorte; nada passa de 700 ms nem fica em loop; a primeira
 // pintura nao se mexe (CLS) e o maior conteudo continua sendo o titulo; com "reduzir movimento"
 // nada anima. Os outros testes de navegador rodam com "reduzir movimento": este liga o movimento.
@@ -41,7 +41,7 @@ function running(page) {
       const timing = effect.getTiming();
       const props = new Set(effect.getKeyframes().flatMap((frame) => Object.keys(frame)));
       for (const key of ["offset", "computedOffset", "easing", "composite"]) props.delete(key);
-      const name = typeof target.className === "string" ? target.className : target.tagName;
+      const name = typeof target.className === "string" && target.className ? target.className : target.tagName;
       return { target: name, props: [...props], duration: Number(timing.duration), delay: Number(timing.delay ?? 0), iterations: Number(timing.iterations) };
     }),
   );
@@ -69,7 +69,7 @@ async function open(opts, path) {
     }).observe({ type: "layout-shift", buffered: true });
     new PerformanceObserver((list) => {
       // o titulo e trocado na montagem (o no original sai do DOM): o que importa e nao vir do que anima
-      for (const e of /** @type {any[]} */ (list.getEntries())) w.__lcp.push(e.element?.closest?.(".season, .annotation") ? "animado" : e.element?.id || "?");
+      for (const e of /** @type {any[]} */ (list.getEntries())) w.__lcp.push(e.element?.closest?.(".entry-card") ? "animado" : e.element?.id || "?");
     }).observe({ type: "largest-contentful-paint", buffered: true });
   });
   await opened.page.goto(`${server.url}/${path}`);
@@ -78,15 +78,15 @@ async function open(opts, path) {
 }
 
 describe("movimento", () => {
-  test("capa: faixa e nota entram uma vez, curtas, sem mexer no layout nem no LCP", async () => {
+  test("capa: os atalhos entram uma vez, sem mexer no layout nem no LCP", async () => {
     for (const viewport of [{ width: 1280, height: 900 }, { width: 412, height: 823 }]) {
       const { context, page, errors } = await open({ reducedMotion: "no-preference", viewport }, "index.html");
       try {
+        const card = page.locator(".entry-card--accent");
+        await card.hover();
         const list = await running(page);
-        const targets = list.map((a) => a.target);
-        assert.ok(targets.filter((t) => t === "mark").length >= 12, `barras da faixa: ${targets}`);
-        assert.ok(targets.includes("annotation"), "a nota entra");
-        assert.ok(!targets.some((t) => /display|billing/.test(t)), "o titulo (LCP) nao anima");
+        assert.ok(list.some(a => a.target === "I"), "as barras da prévia respondem ao ponteiro");
+        assert.ok(!list.some(a => /hero|display/.test(a.target)), "a entrada não anima o título");
         assertRules(list, `capa ${viewport.width}`);
         await page.waitForTimeout(1500);
         assert.deepEqual(await running(page), [], "nada continua animando");
@@ -110,13 +110,17 @@ describe("movimento", () => {
       const years = await page.$$eval("#filterYears .pills button[data-value]", (b) => b.map((x) => /** @type {HTMLElement} */ (x).dataset.value).filter(Boolean));
       const year = years[Math.floor(years.length / 2)];
       await page.locator(`#filterYears button[data-value="${year}"]`).click();
-      const now = await page.evaluate(() => ({ title: document.getElementById("heroTitle")?.textContent }));
-      assert.equal(now.title, `Painel de ${year}`, "o titulo troca no mesmo quadro");
+      const now = await page.evaluate(() => ({ title: document.getElementById("heroEyebrow")?.textContent }));
+      assert.equal(now.title, `programa pessoal · ${year}`, "o titulo troca no mesmo quadro");
       const list = await running(page);
       assertRules(list, "troca de ano");
       const targets = list.map((a) => a.target);
       assert.ok(targets.includes("pill-ghost"), `destaque deslizando: ${targets}`);
-      assert.ok(targets.some((t) => t.includes("col-bar") || t.includes("bar-fill")), "barras redesenhadas");
+      await page.locator("#annual").scrollIntoViewIfNeeded();
+      await page.waitForSelector("#annual.in-view");
+      const charts = await running(page);
+      assertRules(charts, "entrada dos gráficos");
+      assert.ok(charts.map(a => a.target).some((t) => t.includes("col-bar") || t.includes("bar-fill")), "barras redesenhadas");
 
       await page.waitForTimeout(1500);
       assert.deepEqual(await running(page), [], "nada continua animando");

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Retrospectiva &middot; luquitros no cinema</title>
+<title>Wrapped &middot; luquitros no cinema</title>
 <meta name="description" content="Gere um story do seu ano no cinema a partir do export do Letterboxd, direto no navegador.">
 {{OG_TAGS}}
 <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
@@ -21,37 +21,29 @@
     <a class="brand" href="index.html"><span id="brandLogo"></span>luquitros &middot; cinema</a>
     <nav class="nav" aria-label="Páginas">
       <a href="index.html">Início</a>
-      <a href="dashboard.html">Painel</a>
-      <a href="wrapped_generator.html" aria-current="page">Retrospectiva</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="wrapped_generator.html" aria-current="page">Wrapped</a>
     </nav>
+    <span class="meta">story 1080&times;1920</span>
   </div>
 </header>
 
 <main class="container page wrapped-page" id="main">
-  <p class="notice" id="fileWarning" hidden>Abra esta página por um servidor (<code>letterboxd-build-site --open</code>) ou pelo site publicado. Direto do disco, o navegador bloqueia os scripts.</p>
+  <p class="notice" id="fileWarning" hidden>Abra o site publicado para importar seu histórico no navegador.</p>
 
-  <noscript><p class="notice">Ative o JavaScript para montar a retrospectiva no navegador.</p></noscript>
+  <section class="wrapped-intro reveal" aria-labelledby="pageTitle">
+    <p class="eyebrow">wrapped</p>
+    <h1 class="display" id="pageTitle">Seu ano no cinema, rolo a rolo.</h1>
+    <p class="lead">Arraste os slides ou use as setas. Baixe seus favoritos e compartilhe. Tudo montado aqui no navegador.</p>
+  </section>
+
   <div class="wrapped-layout">
     <div class="wrapped-side">
-      <section class="wrapped-intro" aria-labelledby="pageTitle">
-        <p class="eyebrow">Retrospectiva · 1080 × 1920</p>
-        <h1 class="display" id="pageTitle">Um ano de cinema, <span>rolo a rolo.</span></h1>
-        <p class="lead">Explore o diário de luquitros ou use seu arquivo do Letterboxd para criar uma retrospectiva.</p>
-      </section>
-
       <p class="status" id="status" role="status" aria-live="polite">Carregando dados&hellip;</p>
+      <button type="button" class="btn" id="useSiteData" hidden>Remover meus dados</button>
       <p class="notice" id="missingNotice" hidden></p>
-      <div class="control" id="arquivo" tabindex="-1">
-        <label class="dropzone" id="dropzone">
-          <strong>Usar meu arquivo</strong>
-          <span>Escolha ou arraste o ZIP do Letterboxd ou os arquivos <code>watched.csv</code>, <code>diary.csv</code> e <code>ratings.csv</code>.</span>
-          <input id="exportInput" type="file" accept=".zip,.csv,application/zip,text/csv" multiple aria-describedby="privacyNote">
-        </label>
-        <p class="privacy" id="privacyNote">O arquivo fica neste navegador. No Letterboxd, acesse Settings › Data › Export your data.</p>
-        <button type="button" class="btn" id="useSiteData" hidden>Voltar aos dados deste site</button>
-      </div>
 
-      <div class="deck-bar">
+      <div class="deck-bar reveal">
         <div class="control" id="yearControl" hidden>
           <span class="control-label" id="yearLabel">Período</span>
           <div id="yearPills" aria-labelledby="yearLabel"></div>
@@ -62,27 +54,37 @@
         </fieldset>
       </div>
 
-      <details class="tweaks">
-        <summary>Nome no rodapé e importações em massa</summary>
-        <div class="tweaks-grid">
-          <div class="control">
-            <label class="control-label" for="cardName">Nome no rodapé</label>
-            <input class="input" id="cardName" type="text" maxlength="40" autocomplete="off">
-            <p class="privacy">Deixe em branco para retirar o nome e o endereço do perfil das imagens. Confira a prévia antes de compartilhar.</p>
-          </div>
-          <div class="control" id="bulkControl" hidden>
-            <label class="check">
-              <input type="checkbox" id="includeBulk">
-              <span>Incluir registros em massa</span>
-            </label>
-            <p class="privacy" id="bulkHint"></p>
-          </div>
+  <details class="tweaks reveal">
+    <summary>Outro export, nome no rodapé e importações em massa</summary>
+    <div class="tweaks-grid">
+      <div class="control">
+        <span class="control-label" id="sourceLabel">Usar outro export</span>
+        <label class="dropzone" id="dropzone">
+          <strong>Arraste o .zip do Letterboxd</strong>
+          <span>ou clique para escolher. Também aceita <code>watched.csv</code>, <code>diary.csv</code> e <code>ratings.csv</code> soltos.</span>
+          <input id="exportInput" type="file" accept=".zip,.csv,application/zip,text/csv" multiple aria-describedby="privacyNote">
+        </label>
+        <p class="privacy" id="privacyNote">O arquivo é lido no navegador. Seu histórico fica nesta aba e também aparece no Início e no Dashboard. <a href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener noreferrer">Obter meu ZIP</a></p>
+      </div>
+
+      <div class="control">
+        <label class="control-label" for="cardName">Nome no rodapé</label>
+        <input class="input" id="cardName" type="text" maxlength="40" autocomplete="off">
+
+        <div class="control" id="bulkControl" hidden>
+          <label class="check">
+            <input type="checkbox" id="includeBulk">
+            <span>Incluir registros em massa</span>
+          </label>
+          <p class="privacy" id="bulkHint"></p>
         </div>
-      </details>
+      </div>
+    </div>
+  </details>
     </div>
 
-    <div class="projector">
-      <section class="stage" aria-roledescription="carrossel" aria-label="Slides da retrospectiva">
+    <div class="projector reveal">
+      <section class="stage" aria-roledescription="carrossel" aria-label="Slides do wrapped">
         <button type="button" class="reel-arrow" id="prev" aria-label="Slide anterior" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>

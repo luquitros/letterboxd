@@ -2,15 +2,16 @@
 // Pagina do Wrapped: um projetor de slides sobre os dados do site ou sobre o export
 // que a pessoa enviar. Nada sai do navegador.
 
-import { logo } from "./lib/charts.js";
 import { renderPeriod } from "./lib/period.js";
+import { logo } from "./lib/charts.js";
 import { fmtDate, fmtNum, plural } from "./lib/format.js";
+import { connectImport } from "./lib/session.js";
 import { html, mount, setVisible } from "./lib/html.js";
-import { prefersReducedMotion } from "./lib/motion.js";
+import { revealAll } from "./lib/motion.js";
 import { loadStats } from "./lib/stats.js";
 import { ACCENTS, describeSlide } from "./wrapped/card.js";
-import { readExportFiles } from "./wrapped/export.js";
-import { availableYears, defaultYear, filmsIn, sourceFromExport, sourceFromStats, summarize } from "./wrapped/model.js";
+import { availableYears, defaultYear, filmsIn, sourceFromStats, summarize } from "./wrapped/model.js";
+import { createReel } from "./wrapped/reel.js";
 import { renderDeck, renderDots } from "./wrapped/render.js";
 import { canShareFiles, saveBlob, shareFile, slidePng, slidesZip } from "./wrapped/share.js";
 import { buildSlides, missingNotice } from "./wrapped/slides.js";
@@ -22,7 +23,6 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 
 const deck = $("deck");
 const nameInput = /** @type {HTMLInputElement} */ ($("cardName"));
-const fileInput = /** @type {HTMLInputElement} */ ($("exportInput"));
 const bulkInput = /** @type {HTMLInputElement} */ ($("includeBulk"));
 const prevButton = /** @type {HTMLButtonElement} */ ($("prev"));
 const nextButton = /** @type {HTMLButtonElement} */ ($("next"));
@@ -34,7 +34,6 @@ const YEAR_PARAM = "ano";
 const SLIDE_HASH = /^#rolo-(\d+)$/;
 
 const state = {
-  /** @type {Source | null} */ site: null,
   /** @type {Source | null} */ source: null,
   year: "all",
   accent: ACCENTS[0],
@@ -70,30 +69,26 @@ function cardOpts() {
 
 /* ------------------------------------------------------------- navegacao */
 
-/** @param {number} index @param {"next" | "prev" | null} [direction] */
-function goTo(index, direction = null) {
+const reel = createReel(deck, (step, offset) => goTo(state.current + step, offset));
+
+/** @param {number} index @param {number} [offset] */
+function goTo(index, offset = 0) {
   const total = state.slides.length;
   if (!total) return;
   const next = Math.max(0, Math.min(total - 1, index));
-  const way = direction || (next > state.current ? "next" : next < state.current ? "prev" : null);
+  const previous = state.current;
+  if (next === previous) return;
+  reel.reset();
   state.current = next;
-  showCurrent(way);
+  showCurrent();
   writeUrl();
+  reel.settle(previous, next, offset, true);
 }
 
-/** Mostra o slide atual e esconde os outros. @param {"next" | "prev" | null} direction */
-function showCurrent(direction) {
-  const slides = [...deck.querySelectorAll(".slide")];
-  slides.forEach((el, i) => {
-    const on = i === state.current;
-    el.toggleAttribute("hidden", !on);
-    el.toggleAttribute("inert", !on);
-    el.removeAttribute("data-enter");
-    if (on && direction && !prefersReducedMotion()) {
-      // reinicia a animacao de entrada
-      void /** @type {HTMLElement} */ (el).offsetWidth;
-      el.setAttribute("data-enter", direction);
-    }
+function showCurrent() {
+  [...deck.children].forEach((el, i) => {
+    el.toggleAttribute("hidden", i !== state.current);
+    el.toggleAttribute("inert", i !== state.current);
   });
   // os pontos sao redesenhados: se o foco estava neles (teclado), volta para o ponto do slide atual
   const dotsEl = $("dots");
@@ -110,7 +105,7 @@ function showCurrent(direction) {
 
 function writeUrl() {
   const params = new URLSearchParams(location.search);
-  if (state.year && state.source?.origin === "site") params.set(YEAR_PARAM, state.year);
+  if (state.year && state.year !== "all") params.set(YEAR_PARAM, state.year);
   else params.delete(YEAR_PARAM);
   const search = params.toString();
   const url = `${location.pathname}${search ? `?${search}` : ""}#rolo-${state.current + 1}`;
@@ -136,7 +131,7 @@ function renderYearPills() {
   if (!source) return;
   const options = availableYears(source).map((y) => ({ value: y, label: y }));
   options.push({ value: "all", label: "Tudo" });
-  renderPeriod("yearPills", options, state.year, "Período da retrospectiva");
+  renderPeriod("yearPills", options, state.year, "Período do wrapped");
 }
 
 function renderSwatches() {
@@ -145,7 +140,7 @@ function renderSwatches() {
     ACCENTS.map(
       (a) => html`<div class="swatch" style="--swatch: ${a.color}">
         <input type="radio" name="accent" id="accent-${a.id}" value="${a.id}" ${a.id === state.accent.id ? "checked" : ""}>
-        <label for="accent-${a.id}" title="${a.label}"><span>${a.label}</span></label>
+        <label for="accent-${a.id}">${a.label}</label>
       </div>`,
     ),
   );
@@ -161,12 +156,13 @@ function rebuild(keepIndex = 0) {
   state.current = Math.max(0, Math.min(state.slides.length - 1, keepIndex));
 
   deck.style.setProperty("--accent", state.accent.color);
+  reel.reset();
   mount(deck, renderDeck(state.slides, state.current, { user: source.user, name: nameInput.value }));
   for (const el of deck.querySelectorAll(".slide")) {
     const slide = state.slides.find((s) => s.id === el.getAttribute("data-id"));
     if (slide) el.setAttribute("aria-description", describeSlide(slide));
   }
-  showCurrent(null);
+  showCurrent();
   writeUrl();
 
   const origin = source.public ? "public" : source.origin;
@@ -198,7 +194,6 @@ function useSource(source, fromUrl = false) {
   const url = fromUrl ? readUrl(source) : { year: null, slide: 0 };
   state.year = url.year || defaultYear(source);
   nameInput.value = source.user;
-  setVisible("useSiteData", source.origin === "export" && Boolean(state.site));
   renderYearPills();
   rebuild(url.slide);
 }
@@ -261,30 +256,9 @@ async function shareCurrent() {
 
 /* ------------------------------------------------------------- eventos */
 
-/** @param {File[]} files */
-async function handleFiles(files) {
-  if (!files.length) return;
-  setStatus("Lendo o export…");
-  try {
-    const data = await readExportFiles(files);
-    if (!data.files.length) {
-      throw new Error("Não reconheci os arquivos. Envie o .zip do export ou o watched.csv/diary.csv.");
-    }
-    const source = sourceFromExport(data, "");
-    useSource(source);
-    const who = source.user ? `de ${source.user}` : "enviado";
-    setStatus(`Export ${who} lido: ${describeSource(source)}. Nada saiu do seu navegador.`);
-  } catch (error) {
-    console.error(error);
-    setStatus(`Não consegui ler: ${error instanceof Error ? error.message : String(error)}`, true);
-  } finally {
-    fileInput.value = "";
-  }
-}
-
 function bindNavigation() {
-  prevButton.addEventListener("click", () => goTo(state.current - 1, "prev"));
-  nextButton.addEventListener("click", () => goTo(state.current + 1, "next"));
+  prevButton.addEventListener("click", () => goTo(state.current - 1));
+  nextButton.addEventListener("click", () => goTo(state.current + 1));
 
   $("dots").addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("button[data-go]");
@@ -294,42 +268,13 @@ function bindNavigation() {
   document.addEventListener("keydown", (event) => {
     const target = /** @type {HTMLElement | null} */ (event.target);
     if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-    if (event.key === "ArrowRight") goTo(state.current + 1, "next");
-    else if (event.key === "ArrowLeft") goTo(state.current - 1, "prev");
-    else if (event.key === "Home") goTo(0, "prev");
-    else if (event.key === "End") goTo(state.slides.length - 1, "next");
+    if (event.key === "ArrowRight") goTo(state.current + 1);
+    else if (event.key === "ArrowLeft") goTo(state.current - 1);
+    else if (event.key === "Home") goTo(0);
+    else if (event.key === "End") goTo(state.slides.length - 1);
     else return;
     event.preventDefault();
   });
-
-  // arrastar para o lado no celular
-  let startX = 0;
-  let startY = 0;
-  let tracking = false;
-  deck.addEventListener(
-    "touchstart",
-    (event) => {
-      if (event.touches.length !== 1) return;
-      startX = event.touches[0].clientX;
-      startY = event.touches[0].clientY;
-      tracking = true;
-    },
-    { passive: true },
-  );
-  deck.addEventListener(
-    "touchend",
-    (event) => {
-      if (!tracking) return;
-      tracking = false;
-      const touch = event.changedTouches[0];
-      const dx = touch.clientX - startX;
-      const dy = touch.clientY - startY;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        goTo(state.current + (dx < 0 ? 1 : -1), dx < 0 ? "next" : "prev");
-      }
-    },
-    { passive: true },
-  );
 }
 
 function bindControls() {
@@ -339,7 +284,6 @@ function bindControls() {
     renderYearPills();
     rebuild(0);
   });
-
   $("yearPills").addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
     if (!(button instanceof HTMLElement) || !button.dataset.value) return;
@@ -356,52 +300,30 @@ function bindControls() {
 
   nameInput.addEventListener("input", () => rebuild(state.current));
   bulkInput.addEventListener("change", () => rebuild(0));
-  fileInput.addEventListener("change", () => handleFiles([...(fileInput.files || [])]));
-
-  const dropzone = $("dropzone");
-  for (const type of ["dragenter", "dragover"]) {
-    dropzone.addEventListener(type, (event) => {
-      event.preventDefault();
-      dropzone.classList.add("is-dragging");
-    });
-  }
-  for (const type of ["dragleave", "drop"]) {
-    dropzone.addEventListener(type, () => dropzone.classList.remove("is-dragging"));
-  }
-  dropzone.addEventListener("drop", (event) => {
-    event.preventDefault();
-    handleFiles([.../** @type {DragEvent} */ (event).dataTransfer?.files || []]);
-  });
-
-  $("useSiteData").addEventListener("click", () => {
-    if (!state.site) return;
-    useSource(state.site);
-    setStatus(`De volta aos dados deste site: ${describeSource(state.site)}.`);
-  });
-
   downloadButton.addEventListener("click", () => void downloadCurrent());
   downloadAllButton.addEventListener("click", () => void downloadAll());
   shareButton.addEventListener("click", () => void shareCurrent());
 }
 
 async function main() {
-  const selectFile = location.hash === "#arquivo";
   mount("brandLogo", logo());
   renderSwatches();
   bindNavigation();
   bindControls();
   setVisible("share", canShareFiles());
 
-  const stats = await loadStats();
+  const personal = connectImport();
+  const stats = personal || await loadStats();
   if (stats && stats.total) {
-    state.site = sourceFromStats(stats, document.body.dataset.user || "");
-    useSource(state.site, true);
-    setStatus(`Dados de luquitros · ${describeSource(state.site)}.`);
+    const source = sourceFromStats(stats, personal ? "" : document.body.dataset.user || "");
+    if (personal) source.origin = "export";
+    useSource(source, true);
+    setStatus(personal ? "Seu histórico nesta aba · " + describeSource(source) : "Dados de luquitros · " + describeSource(source) + ". Você pode importar seu arquivo abaixo.");
   } else {
     renderYearPills();
     setStatus("Envie o export do Letterboxd para montar os slides.");
   }
-  if (selectFile) $("arquivo").focus();
+  revealAll();
 }
 
 main().catch((error) => {

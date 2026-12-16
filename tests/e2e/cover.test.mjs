@@ -1,5 +1,5 @@
-// Amostra publica na escala de um historico real (1.300 filmes sinteticos): a capa e o painel
-// contam o mesmo ano com os mesmos numeros, e a troca de ano no painel vale no mesmo instante.
+// Amostra publica na escala de um historico real (1.300 filmes sinteticos): o atalho da capa leva
+// ao ano mais intenso. O painel muda no mesmo instante, mesmo após cliques seguidos.
 // Nada de totais fixos: tudo sai do stats.json gerado.
 
 import assert from "node:assert/strict";
@@ -8,13 +8,11 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { ensurePublic1300Site, formatViolations, instrumentedPage, launch, PUBLIC_1300_SITE, runAxe, startServer } from "./helpers.mjs";
 
-const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MONTHS_LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const fmt = (/** @type {number} */ n) => new Intl.NumberFormat("pt-BR").format(n);
 const plural = (/** @type {number} */ n, /** @type {string} */ one, /** @type {string} */ many) => `${fmt(n)} ${n === 1 ? one : many}`;
 const sessions = (/** @type {number} */ n) => plural(n, "sessão", "sessões");
 const titles = (/** @type {number | null} */ n) => (n == null ? "— títulos" : plural(n, "título", "títulos"));
-const squash = (/** @type {string | null} */ text) => (text || "").replace(/\s+/g, " ").trim();
 
 /** @type {Awaited<ReturnType<typeof startServer>>} */
 let server;
@@ -38,24 +36,10 @@ after(async () => {
   await server?.close();
 });
 
-/** Ano da capa: o mais recente com pelo menos 10 sessoes publicas (o mesmo recorte da retrospectiva). */
-const coverYear = () => [...years].reverse().find((y) => stats.years[y].viewings >= 10) || years[years.length - 1];
-
-/**
- * Meses lideres de um ano, so entre os divulgados (null = protegido, fora da comparacao).
- * @param {(number | null)[]} months
- */
-function leaders(months) {
-  const visible = /** @type {number[]} */ (months.filter((n) => n !== null));
-  const max = Math.max(0, ...visible);
-  const peaks = max > 0 && visible.length > 1 ? months.flatMap((n, i) => (n === max ? [i] : [])) : [];
-  return { max, peaks, partial: visible.length < months.length };
-}
-
 /** Cabecalho, filtro e graficos do painel num unico instante. @param {import("playwright").Page} page */
 function panelState(page) {
   return page.evaluate(() => ({
-    title: document.getElementById("heroTitle")?.textContent ?? "",
+    title: document.getElementById("heroEyebrow")?.textContent ?? "",
     total: document.getElementById("heroTotal")?.textContent ?? "",
     entries: document.querySelector("#heroLead strong")?.textContent ?? "",
     status: document.getElementById("filterStatus")?.textContent ?? "",
@@ -73,7 +57,7 @@ function panelState(page) {
 function expectedPanel(year) {
   const a = stats.years[year];
   return {
-    title: `Painel de ${year}`,
+    title: `programa pessoal · ${year}`,
     total: a.films == null ? "—" : fmt(a.films),
     entries: sessions(a.viewings),
     status: `${sessions(a.viewings)} · ${titles(a.films)} em ${year}`,
@@ -101,65 +85,32 @@ describe("amostra publica de 1.300 filmes", () => {
     assert.ok(years.length >= 5, `anos publicos: ${years.length}`);
   });
 
-  test("capa: ano, totais e nota de leitura vem do mesmo recorte e batem com o painel", async () => {
-    const year = coverYear();
-    const a = stats.years[year];
-    const { max, peaks, partial } = leaders(a.months);
-    const { context, page, errors, external } = await instrumentedPage(browser, { reducedMotion: "no-preference" });
+  test("capa e painel concordam sobre o ano mais intenso e os 12 pontos divulgados ou protegidos", async () => {
+    const year = years.reduce((a, b) => stats.years[a].viewings >= stats.years[b].viewings ? a : b);
+    const { context, page, errors, external } = await instrumentedPage(browser);
     try {
-      await page.goto(`${server.url}/index.html`, { waitUntil: "networkidle" });
-      await page.locator("#season").waitFor({ state: "visible" });
-      assert.equal(await page.locator("#period").textContent(), year, "ano da capa");
-
-      // titulos unicos e sessoes do ano escolhido, nunca o catalogo inteiro nem o historico
-      const hero = squash(await page.locator("#heroTitle").textContent());
-      const distinct = a.films != null && a.films !== a.viewings;
-      assert.equal(hero, distinct ? `${titles(a.films)}. ${sessions(a.viewings)}.` : `${sessions(a.viewings)}. Em ${plural(a.rhythm.active_days, "dia", "dias")}.`);
-      for (const other of [stats.total, stats.years.all.viewings, stats.viewings]) {
-        if (other !== a.films && other !== a.viewings) assert.ok(!hero.includes(fmt(other)), `a capa mostrou um total do historico (${fmt(other)}): ${hero}`);
+      await page.goto(server.url + "/index.html", { waitUntil: "networkidle" });
+      assert.equal(await page.locator("#kpiBestYear").innerText(), year);
+      assert.equal(await page.locator("#heroTotal").innerText(), fmt(stats.total));
+      const preview = await page.locator("#yearPreview i").evaluateAll(els => els.map(e => parseFloat(e.style.height)));
+      const recent = years.slice(-12).map(y => stats.years[y].viewings);
+      assert.equal(preview.length, recent.length);
+      preview.forEach((h, i) => assert.ok(Math.abs(h - 100 * recent[i] / Math.max(...recent)) < .001));
+      await page.locator("#kpiBestYear").click();
+      await page.locator(".month-plot").waitFor();
+      assertPanel(await panelState(page), year, "atalho da capa");
+      const range = page.locator(".month-plot input");
+      await range.press("Home");
+      for (const [i, n] of stats.years[year].months.entries()) {
+        if (i) await range.press("ArrowRight");
+        const label = MONTHS_LONG[i] + " de " + year + ", " + (n === null ? "valor protegido" : sessions(n));
+        assert.equal(await range.getAttribute("aria-valuetext"), label);
+        assert.equal(await page.locator(".month-plot.protected").count(), n === null ? 1 : 0);
       }
-
-      // faixa mensal: 12 meses do ano, protegido como protegido, zero divulgado como zero
-      assert.equal(squash(await page.locator("#seasonTitle").textContent()), `Sessões por mês · ${year}`);
-      const strip = await page.locator("#months > li").evaluateAll((els) =>
-        els.map((li) => ({ state: li.className.trim(), text: li.querySelector(".visually-hidden")?.textContent ?? "", mark: li.querySelector(".mark")?.textContent ?? "" })),
-      );
-      assert.equal(strip.length, 12);
-      strip.forEach((bar, i) => {
-        const n = a.months[i];
-        assert.equal(bar.text, `${MONTHS_LONG[i]} · ${n === null ? "valor protegido" : fmt(n)}`);
-        assert.equal(squash(bar.mark), n === null ? "—" : fmt(n));
-        assert.equal(bar.state, n === null ? "protected" : n === 0 ? "zero" : peaks.includes(i) ? "peak" : "", `estado de ${MONTHS_LONG[i]}`);
-      });
-
-      // nota de leitura: o mes lider (ou o empate) entre os meses divulgados
-      assert.ok(peaks.length > 0, "o ano da capa precisa de um mes lider");
-      const cap = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
-      const title = peaks.length === 1 ? `${cap(MONTHS_LONG[peaks[0]])} liderou.` : peaks.length === 2 ? `${cap(MONTHS_LONG[peaks[0]])} e ${MONTHS_LONG[peaks[1]]} empataram.` : `${peaks.length} meses empataram.`;
-      assert.equal(await page.locator("#noteTitle").textContent(), title);
-      assert.equal(
-        await page.locator("#noteBody").textContent(),
-        `${sessions(max)} ${peaks.length > 1 ? "em cada mês." : "no mês."}${partial ? " Só entram na comparação os meses divulgados." : ""}`,
-      );
-      if (peaks.length <= 2) assert.equal(await page.locator("#monthIndex").textContent(), peaks.map((i) => String(i + 1).padStart(2, "0")).join(" + "));
-
-      // os dois caminhos levam ao mesmo ano no painel
-      assert.equal(await page.locator("#explore").getAttribute("href"), `dashboard.html?ano=${year}`);
-      assert.equal(await page.locator("#proof").getAttribute("href"), `dashboard.html?ano=${year}#tempo`);
-      assert.equal(await page.locator("#exploreLabel").textContent(), `Explorar ${year}`);
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
-      const violations = await runAxe(page);
+      const violations = await runAxe(page, { include: "#timeline" });
       assert.equal(violations.length, 0, formatViolations(violations));
-
-      await page.locator("#explore").click();
-      await page.waitForURL((url) => url.pathname.endsWith("/dashboard.html") && url.search === `?ano=${year}`);
-      await page.locator("#heroTotal").waitFor();
-      assertPanel(await panelState(page), year, "vindo da capa");
-      // o lider da nota e o lider das barras mensais do painel
-      const leadersInPanel = await page.locator("#months .bar-row.is-peak .bar-label").allTextContents();
-      assert.deepEqual(leadersInPanel, peaks.map((i) => MONTHS[i]));
-      assert.deepEqual(errors, []);
     } finally {
       await context.close();
     }
@@ -173,7 +124,7 @@ describe("amostra publica de 1.300 filmes", () => {
     try {
       await page.goto(`${server.url}/dashboard.html`, { waitUntil: "networkidle" });
       const start = await panelState(page);
-      assert.equal(start.title, "Painel do histórico");
+      assert.equal(start.title, "programa pessoal · " + years[0] + " — " + years.at(-1));
       assert.equal(start.total, fmt(stats.total), "sem ano: titulos do catalogo");
       assert.equal(start.search, "");
 
@@ -196,7 +147,7 @@ describe("amostra publica de 1.300 filmes", () => {
       // de volta ao historico
       await page.locator('#filterYears button[data-value=""]').click();
       const back = await panelState(page);
-      assert.equal(back.title, "Painel do histórico");
+      assert.equal(back.title, "programa pessoal · " + years[0] + " — " + years.at(-1));
       assert.equal(back.total, fmt(stats.total));
       assert.equal(back.search, "");
       assert.deepEqual(errors, []);

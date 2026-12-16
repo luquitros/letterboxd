@@ -8,8 +8,8 @@
 // nem idioma: esses slides simplesmente nao aparecem, nada e estimado.
 
 import { fmtDate, fmtDuration, fmtNum, fmtStars, plural } from "../lib/format.js";
-import { billboard } from "../lib/billboard.js";
 import { uniqueFilms } from "../lib/filters.js";
+import { timeUnit } from "../lib/stats.js";
 import { dayNumber } from "../lib/timeline.js";
 import { archetypes, chosen } from "./archetype.js";
 import { filmsIn, yearTotals } from "./model.js";
@@ -26,8 +26,7 @@ import { filmsIn, yearTotals } from "./model.js";
  * @typedef {{ type: "items", items: { label: string, value: string, meta?: string }[] }} ItemsBlock
  * @typedef {{ type: "bars", items: { label: string, value: string, share: number, on?: boolean }[] }} BarsBlock
  * @typedef {{ type: "grid", items: { label: string, value: string }[] }} GridBlock
- * @typedef {{ type: "poster", poster: import("../lib/billboard.js").Billboard }} PosterBlock
- * @typedef {PosterBlock | BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | GridBlock} Block
+ * @typedef {BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | GridBlock} Block
  *
  * @typedef {{ id: string, kicker: string, title: string, blocks: Block[] }} Slide
  */
@@ -66,12 +65,14 @@ const pct = (share) => `${Math.round(share * 100)}%`;
 
 /* ---------------------------------------------------------------- slides */
 
-/** @param {Summary} s @param {ReturnType<typeof billboard>} poster */
-function abertura(s, poster) {
+/** @param {Summary} s */
+function abertura(s) {
+  const unit = timeUnit(s.dateSource);
+  const count = s.kind === "all" ? films_(s.films) : plural(s.films, unit.one, unit.many);
   /** @type {Block[]} */
-  const blocks = poster ? [{ type: "poster", poster }] : [
+  const blocks = [
     { type: "big", value: s.title },
-    { type: "lead", text: s.kind === "all" ? `${plural(s.films, "título", "títulos")} no catálogo.` : "Sem registros neste recorte." },
+    { type: "lead", text: `${count} em ${plural(s.activeDays, "dia", "dias")} de ${unit.one}.` },
   ];
   if (s.dateSource === "watched") {
     blocks.push({ type: "note", text: "Datas do watched.csv: é o dia em que o filme entrou na sua lista." });
@@ -85,28 +86,31 @@ function abertura(s, poster) {
         : `${plural(d, "dia", "dias")} de importação em massa ${d === 1 ? "ficou" : "ficaram"} de fora das contas de tempo.`,
     });
   }
-  return { id: "abertura", kicker: "ABERTURA", title: poster ? `${poster.source} · ${s.title}` : "Cinema em escala pessoal", blocks };
+  return { id: "abertura", kicker: "ABERTURA", title: s.kind === "all" ? "Seu tempo no cinema" : "Seu ano no cinema", blocks };
 }
 
 /** @param {Summary} s */
 function total(s) {
+  const unit = timeUnit(s.dateSource);
+  const label = s.kind === "all" ? (s.films === 1 ? "filme" : "filmes") : (s.films === 1 ? unit.one : unit.many);
   /** @type {Block[]} */
-  const blocks = [];
-  const units = s.kind === "all" ? ["título", "títulos"] : s.dateSource === "diary" ? ["sessão", "sessões"] : ["registro", "registros"];
-  blocks.push({ type: "big", value: fmtNum(s.films), unit: units[s.films === 1 ? 0 : 1] });
+  const blocks = [{ type: "big", value: fmtNum(s.films), unit: label }];
   if (s.share !== null) {
     blocks.push({ type: "lead", text: `${pct(s.share)} de tudo que você já registrou aconteceu aqui.` });
   } else if (s.activeYears > 1) {
     blocks.push({ type: "lead", text: `Ao longo de ${plural(s.activeYears, "ano", "anos")} de registros.` });
   }
-  if (s.peak && s.kind === "all") {
+  if (s.peak) {
     blocks.push({
       type: "lead",
-      text: `${s.peak.long} foi o seu ano mais cheio, com ${plural(s.peak.value, "registro", "registros")}.`,
+      text:
+        s.kind === "all"
+          ? `${s.peak.long} foi o seu ano mais cheio, com ${plural(s.peak.value, unit.one, unit.many)}.`
+          : `${s.peak.long} foi o mês mais cheio, com ${plural(s.peak.value, unit.one, unit.many)}.`,
     });
   }
-  if (s.rewatches) blocks.push({ type: "note", text: `${films_(s.rewatches)} foram revisitas.` });
-  return { id: "total", kicker: "CONTAGEM", title: s.kind === "all" ? "Catálogo" : "Registros do ano", blocks };
+  if (s.rewatches) blocks.push({ type: "note", text: s.rewatches === 1 ? "1 filme foi revisita." : `${films_(s.rewatches)} foram revisitas.` });
+  return { id: "total", kicker: "CONTAGEM", title: s.kind === "all" ? "Filmes assistidos" : unit.Many + " no ano", blocks };
 }
 
 /** @param {Film[]} films */
@@ -303,6 +307,7 @@ function descobertas(source, films, year, includeBulk) {
 function comparacao(source, s, year, includeBulk) {
   if (year === "all") return null;
   const perYear = yearTotals(source, includeBulk);
+  const unit = timeUnit(s.dateSource);
   const years = Object.keys(perYear).sort();
   if (years.length < 2) return null;
 
@@ -324,14 +329,14 @@ function comparacao(source, s, year, includeBulk) {
     blocks.push({
       type: "lead",
       text: delta
-        ? `São ${films_(Math.abs(delta))} ${delta > 0 ? "a mais" : "a menos"} que em ${previous}.`
+        ? `${Math.abs(delta) === 1 ? "É" : "São"} ${plural(Math.abs(delta), unit.one, unit.many)} ${delta > 0 ? "a mais" : "a menos"} que em ${previous}.`
         : `Exatamente o mesmo número de ${previous}.`,
     });
   }
   const best = years.reduce((b, y) => (perYear[y] > perYear[b] ? y : b));
   blocks.push({
     type: "lead",
-    text: best === year ? "É o seu ano mais cheio até agora." : `Seu recorde continua sendo ${best}, com ${films_(perYear[best])}.`,
+    text: best === year ? "É o seu ano mais cheio até agora." : `Seu recorde continua sendo ${best}, com ${plural(perYear[best], unit.one, unit.many)}.`,
   });
   if (!s.bulk.included && s.bulk.days) {
     blocks.push({ type: "note", text: "Dias de importação em massa estão fora de todos os anos." });
@@ -359,7 +364,7 @@ function pontas(s, films) {
   if (!first.iso || !last.iso) return { id: "pontas", kicker: "ABERTURA E FIM", title: "Primeiro e último", blocks };
   const span = dayNumber(last.iso) - dayNumber(first.iso);
   if (span > 0) {
-    blocks.push({ type: "lead", text: `${plural(span, "dia", "dias")} separam a primeira sessão da última.` });
+    blocks.push({ type: "lead", text: `${plural(span, "dia", "dias")} entre o primeiro e o último registro.` });
   } else {
     blocks.push({ type: "lead", text: "Tudo aconteceu no mesmo dia." });
   }
@@ -373,7 +378,10 @@ function extras(s) {
   if (s.streak > 1) items.push({ label: "Dias seguidos", value: fmtNum(s.streak) });
   if (s.weekStreak > 1) items.push({ label: "Semanas seguidas", value: fmtNum(s.weekStreak) });
   if (s.multiFilmDays) items.push({ label: "Dias com 2+ filmes", value: fmtNum(s.multiFilmDays) });
-  if (s.topDay) items.push({ label: "Dia mais cheio", value: `${fmtNum(s.topDay.count)} filmes` });
+  if (s.topDay) {
+    const unit = timeUnit(s.dateSource);
+    items.push({ label: "Dia mais cheio", value: plural(s.topDay.count, unit.one, unit.many) });
+  }
   if (s.gap && s.gap.days > 1) items.push({ label: "Maior intervalo", value: `${fmtNum(s.gap.days)} dias` });
   if (s.rewatches) items.push({ label: "Revisitas", value: fmtNum(s.rewatches) });
   if (s.avgRating !== null) items.push({ label: "Nota média", value: fmtStars(s.avgRating) });
@@ -392,7 +400,7 @@ function extras(s) {
 function final(s, films, year) {
   const unique = uniqueFilms(films);
   /** @type {GridBlock["items"]} */
-  const items = [{ label: "Filmes", value: fmtNum(s.films) }];
+  const items = [{ label: s.kind === "all" ? "Filmes" : timeUnit(s.dateSource).Many, value: fmtNum(s.films) }];
   const timed = films.filter((f) => f.runtime !== null);
   if (films.length && timed.length / films.length >= MIN_RUNTIME_COVERAGE) {
     const hours = Math.round(timed.reduce((sum, f) => sum + /** @type {number} */ (f.runtime), 0) / 60);
@@ -434,7 +442,7 @@ export function buildSlides(source, summary, year, opts = {}) {
   const detailed = films.length > 0;
 
   const slides = [
-    abertura(summary, billboard(source, summary, films)),
+    abertura(summary),
     total(summary),
     detailed ? horas(films) : null,
     detailed ? destaque(films) : null,
@@ -461,7 +469,7 @@ export function buildSlides(source, summary, year, opts = {}) {
 export function missingNotice(slides, films, origin = "site") {
   if (!films.length) {
     return origin === "site"
-      ? "Estes dados vieram de uma versão antiga do painel, sem o registro por filme: vários slides ficam de fora. Rode `letterboxd-build-data` e publique o site de novo."
+      ? "Estes dados vieram de uma versão antiga do painel, sem o registro por filme: vários slides ficam de fora. Importe seu ZIP para ver os slides disponíveis."
       : "";
   }
   const ids = new Set(slides.map((s) => s.id));

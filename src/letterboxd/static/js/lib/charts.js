@@ -52,6 +52,11 @@ function maxOf(items) {
   return items.reduce((max, item) => (item.omitted ? max : Math.max(max, item.value)), 0);
 }
 
+/** A largura minima so vale para contagens positivas. @param {Datum} item @param {number} max @param {number} scale */
+function barPercent(item, max, scale) {
+  return !item.omitted && item.value > 0 && max > 0 ? Math.max(1, Math.round((item.value / max) * scale)) : 0;
+}
+
 /**
  * Barras horizontais. O maior valor fica em destaque.
  * @param {Datum[]} items
@@ -65,7 +70,7 @@ export function barList(items, opts = {}) {
   const style = `--label-w:${labelWidth}px;--value-w:${valueWidth}px${color ? `;--bar-color:${color}` : ""}`;
   return html`<ul class="bars${mono ? " bars--mono" : ""}${selected !== null ? " has-selection" : ""}" style="${style}">
     ${items.map((item, index) => {
-      const pct = item.omitted || !max ? 0 : Math.max(1, Math.round((item.value / max) * 100));
+      const pct = barPercent(item, max, 100);
       const peak = highlight && !item.omitted && max > 0 && item.value === max && selected === null;
       const omitted = item.omitted ? raw(' data-omitted="true"') : "";
       const cells = html`<span class="bar-label">${item.label}</span>
@@ -90,8 +95,8 @@ export function columns(items, opts = {}) {
   // filtravel: cada coluna e um botao de verdade (role="listitem" apagaria o papel de botao e o aria-pressed)
   return html`<div class="columns${selected !== null ? " has-selection" : ""}" style="--chart-h:${height}px;--col-gap:${gap}px" role="${filter ? "group" : "list"}">
     ${items.map((item, index) => {
-      const pct = max ? Math.max(1, Math.round((item.value / max) * 82)) : 1;
-      const peak = max > 0 && item.value === max && selected === null;
+      const pct = barPercent(item, max, 82);
+      const peak = !item.omitted && max > 0 && item.value === max && selected === null;
       const title = item.title ?? `${item.label}: ${fmtNum(item.value)}`;
       const inner = html`${showValues ? html`<span class="col-value">${item.display ?? fmtNum(item.value)}</span>` : ""}
         <span class="col-bar" style="--h:${pct}%"></span>
@@ -197,7 +202,8 @@ export function lineChart(points, opts) {
   const pad = 6;
   const step = points.length > 1 ? width / (points.length - 1) : 0;
   const x = (/** @type {number} */ i) => (points.length > 1 ? i * step : width / 2);
-  const xy = (/** @type {number} */ i) => `${x(i).toFixed(1)},${(pad + (1 - (Number(values[i]) - min) / span) * (height - pad * 2)).toFixed(1)}`;
+  const y = (/** @type {number} */ i) => (pad + (1 - (Number(values[i]) - min) / span) * (height - pad * 2)).toFixed(1);
+  const xy = (/** @type {number} */ i) => `${x(i).toFixed(1)},${y(i)}`;
   const runs = visibleRuns(values);
   const lines = runs.filter((run) => run.length > 1);
   const linePath = lines.map((run) => `M${run.map(xy).join(" L")}`).join(" ");
@@ -223,7 +229,7 @@ export function lineChart(points, opts) {
     ${dotPath ? html`<path class="chart-dot" d="${dotPath}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>` : ""}
     ${points.map(
       (p, i) =>
-        html`<rect x="${Math.max(0, x(i) - slot / 2)}" y="0" width="${slot}" height="${height}" fill="transparent"${p.value === null ? raw(' data-omitted="true"') : ""}><title>${p.title ?? `${p.label}: ${cell(p)}`}</title></rect>`,
+        html`<rect x="${Math.max(0, x(i) - slot / 2)}" y="0" width="${slot}" height="${height}" fill="transparent"${p.value === null ? raw(' data-omitted="true"') : html` data-y="${y(i)}"`}><title>${p.title ?? `${p.label}: ${cell(p)}`}</title></rect>`,
     )}
   </svg>
   <div class="chart-axis" aria-hidden="true">

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>luquitros no cinema &middot; Letterboxd</title>
-<meta name="description" content="O diário de cinema de luquitros em títulos, sessões e meses. Explore o painel ou crie uma retrospectiva com seu arquivo do Letterboxd.">
+<meta name="description" content="Painel pessoal de cinema a partir do export do Letterboxd: estatísticas, mapa e wrapped.">
 {{OG_TAGS}}
 <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,7 +13,6 @@
 <link rel="stylesheet" href="static/css/tokens.css">
 <link rel="stylesheet" href="static/css/base.css">
 <link rel="stylesheet" href="static/css/components.css">
-<link rel="stylesheet" href="static/css/landing.css">
 </head>
 <body data-user="luquitros">
 <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -22,63 +21,47 @@
     <a class="brand" href="index.html"><span id="brandLogo"></span>luquitros &middot; cinema</a>
     <nav class="nav" aria-label="Páginas">
       <a href="index.html" aria-current="page">Início</a>
-      <a href="dashboard.html">Painel</a>
-      <a href="wrapped_generator.html">Retrospectiva</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="wrapped_generator.html">Wrapped</a>
     </nav>
+    <span class="meta" id="updatedAt"></span>
   </div>
 </header>
 
 <main class="container page awaits-js" id="main">
-  <p class="notice" id="fileWarning" hidden>Abra esta página por um servidor (<code>letterboxd-build-site --open</code>) ou pelo site publicado. Direto do disco, o navegador bloqueia os scripts.</p>
+  <p class="notice" id="fileWarning" hidden>Abra o site publicado para importar seu histórico no navegador.</p>
 
-  <section class="billboard" aria-labelledby="heroTitle">
-    <div class="billing">
-      <p class="eyebrow"><span id="heroEyebrow">Cinema em escala pessoal</span><span id="period"></span></p>
-      <h1 class="display" id="heroTitle">Diário de cinema <span>de luquitros.</span></h1>
-      <p class="lead" id="coverStatus" hidden></p>
-      <div class="cover-actions">
-        <a class="btn btn--primary" id="explore" href="dashboard.html"><span id="exploreLabel">Explorar o painel</span><span aria-hidden="true">→</span></a>
-        <a class="text-link" href="wrapped_generator.html#arquivo">Criar minha retrospectiva</a>
-      </div>
+  <section class="hero" aria-labelledby="heroTitle">
+    <div class="hero-copy">
+      <p class="eyebrow" id="heroEyebrow">cinema em escala pessoal</p>
+      <h1 class="display" id="heroTitle"><span class="total-slot" data-total="{{CATALOG_TOTAL}}"><span id="heroTotal">&mdash;</span></span> <span id="heroUnit">filmes.</span></h1>
+      <p class="lead" id="coverLead">Um recorte vivo do Letterboxd: ritmo, gêneros, diretores, notas, mapa de produção e um wrapped pronto para compartilhar.</p>
     </div>
-
-    <figure class="season" id="season" hidden>
-      <figcaption id="seasonTitle"></figcaption>
-      <ol class="strip" id="months" aria-labelledby="seasonTitle"></ol>
-      <div class="imprint meta">
-        <span id="seriesKey"></span>
-        <span id="updatedAt"></span>
-      </div>
-    </figure>
-
-    <div class="annotation" id="annotation" hidden>
-      <p class="eyebrow">Nota de leitura<span id="monthIndex"></span></p>
-      <h2 id="noteTitle"></h2>
-      <p id="noteBody"></p>
-      <a class="text-link" id="proof" href="dashboard.html#tempo">Ver no painel <span aria-hidden="true">→</span></a>
-    </div>
+    <dl class="kpis">
+      <div class="kpi"><dt>anos com registros</dt><dd id="kpiYears">&mdash;</dd></div>
+      <div class="kpi"><dt>média por ano</dt><dd id="kpiAvg">&mdash;</dd></div>
+      <div class="kpi"><dt>ano mais intenso</dt><dd id="kpiBestYear">&mdash;</dd></div>
+      <div class="kpi"><dt id="kpiExtraLabel">nota média</dt><dd class="is-accent" id="kpiExtra">&mdash;</dd></div>
+    </dl>
   </section>
 
-  <section class="method" id="metodo" aria-labelledby="methodTitle">
-    <div>
-      <p class="eyebrow">Cinema em escala pessoal</p>
-      <h2 class="section-title" id="methodTitle">Como foi feito</h2>
-      <p>Um filme pode voltar ao diário. Cada vez que você o assiste, uma nova sessão entra na conta. O título continua sendo um só.</p>
-      <p>O projeto transforma o arquivo do Letterboxd em um site estático. O Python prepara os resumos e o navegador desenha os gráficos. Na versão pública, algumas contagens ficam protegidas para preservar o diário individual.</p>
-      <a class="text-link" href="https://github.com/luquitros/letterboxd" rel="noreferrer">Ver o projeto no GitHub <span class="external" aria-hidden="true">→</span></a>
-    </div>
-    <div class="example">
-      <span class="meta">Diário fictício</span>
-      <ol class="tickets" aria-label="Exemplo de três sessões">
-        <li>Alfa</li><li>Beta</li><li>Alfa</li>
-      </ol>
-      <p>2 títulos. <span>3 sessões.</span></p>
-      <details>
-        <summary>Como contar?</summary>
-        <p>Alfa aparece duas vezes e Beta, uma. Já a marca de revisita depende de quem fez o registro. Ela pode se referir a uma sessão de outro ano.</p>
-      </details>
-    </div>
+  <section class="entry-cards" aria-label="Escolha uma página">
+    <a class="entry-card entry-card--accent reveal" href="dashboard.html">
+      <span class="meta" style="color: inherit">análise completa</span>
+      <span id="yearPreview" aria-hidden="true"></span>
+      <h2>Dashboard</h2>
+      <p id="dashboardCopy">Ritmo por mês e por dia, gêneros, diretores, tempo de tela, notas comparadas ao público e o mapa de produção.</p>
+      <span class="entry-foot"><span>abrir</span><span aria-hidden="true">&rarr;</span></span>
+    </a>
+    <a class="entry-card reveal" href="wrapped_generator.html">
+      <span class="meta">para compartilhar</span>
+      <span class="film-preview" aria-hidden="true"></span>
+      <h2>Wrapped</h2>
+      <p id="wrappedCopy">Um story 1080&times;1920 do ano que você escolher, pronto para baixar. Também funciona com o export de qualquer pessoa, direto no navegador.</p>
+      <span class="entry-foot"><span>gerar</span><span aria-hidden="true">&rarr;</span></span>
+    </a>
   </section>
+  <div id="webImport"></div>
 </main>
 
 <footer class="site-footer">
@@ -90,7 +73,7 @@
   </section>
   <div class="container">
     <span>luquitros &middot; letterboxd.com/luquitros</span>
-    <span><a href="#main">Voltar ao início ↑</a></span>
+    <span>gerado a partir do export do Letterboxd e da TMDB</span>
   </div>
 </footer>
 

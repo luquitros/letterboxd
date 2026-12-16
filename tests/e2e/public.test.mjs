@@ -15,7 +15,7 @@ const plural = (/** @type {number} */ n, /** @type {string} */ one, /** @type {s
 /**
  * Serie mensal esperada na linha do tempo publica, direto do stats.json: um ano, ou todos os anos
  * publicos em sequencia. Meses protegidos (null) e meses de anos sem bloco publico ficam null;
- * zeros divulgados nas pontas saem, os de dentro ficam.
+ * so o historico corta zeros das pontas. O ano selecionado preserva os 12 meses da capa.
  * @param {any} stats @param {string | null} year
  */
 function expectedTimeline(stats, year) {
@@ -28,6 +28,7 @@ function expectedTimeline(stats, year) {
     const months = stats.years[String(y)]?.months ?? new Array(12).fill(null);
     months.forEach((/** @type {number | null} */ value, /** @type {number} */ i) => points.push({ label: `${MONTHS[i]} ${y}`, value }));
   }
+  if (year) return points;
   const start = points.findIndex((p) => p.value !== 0);
   const end = points.length - 1 - [...points].reverse().findIndex((p) => p.value !== 0);
   return start < 0 ? [] : points.slice(start, end + 1);

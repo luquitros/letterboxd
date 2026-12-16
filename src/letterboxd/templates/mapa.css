@@ -1,13 +1,13 @@
 /* Pagina do mapa (roda dentro de um iframe do dashboard). Cores iguais as de static/css/tokens.css. */
 :root {
   color-scheme: dark;
-  --bg: #101519;
-  --surface: #192126;
-  --land: #243039;
-  --line: #435159;
-  --text: #f4eedf;
-  --muted: #adb8c1;
-  --accent: #7fe3ae;
+  --bg: #0e1116;
+  --surface: #13171d;
+  --land: #1a1f27;
+  --line: #262c35;
+  --text: #f2eee6;
+  --muted: #9aa3ae;
+  --accent: #00e054;
 }
 
 *,
@@ -128,14 +128,14 @@ svg circle {
 }
 
 .tools button {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
-  font: 600 18px/1 system-ui, sans-serif;
+  font: 600 18px/1 inherit;
   cursor: pointer;
 }
 
@@ -146,7 +146,7 @@ svg circle {
 }
 
 .tools button:focus-visible {
-  outline: 3px solid #9ecbff;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -304,7 +304,7 @@ svg circle {
 
   /* os botoes saem de cima do mapa para uma faixa propria logo abaixo dele */
   .stage {
-    padding-bottom: 52px;
+    padding-bottom: 44px;
   }
 
   .tools {

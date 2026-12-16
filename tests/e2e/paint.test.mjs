@@ -82,7 +82,7 @@ async function loadWithLateScripts(path) {
 // Blocos do topo que a montagem atualiza no lugar: nem um pixel de deslocamento.
 const STEADY = {
   "index.html": [],
-  "dashboard.html": ["#heroTitle", "#heroLead", "div.hero-links", "#filters"],
+  "dashboard.html": ["#heroTitle", "#heroLead", ".kpis", "#filters"],
 };
 
 describe("primeira pintura (como o Lighthouse do CI)", () => {
@@ -114,7 +114,7 @@ describe("primeira pintura (como o Lighthouse do CI)", () => {
     const page = await noJs.newPage();
     await page.goto(`${server.url}/index.html`);
     assert.equal(await page.locator("html.js-pending").count(), 0);
-    assert.equal(await visibility(page, "#metodo"), "visible");
+    assert.equal(await visibility(page, ".entry-cards"), "visible");
     await page.goto(`${server.url}/dashboard.html`);
     assert.equal(await page.locator("html.js-pending").count(), 0);
     assert.equal(await visibility(page, "#tempo"), "visible");
@@ -122,7 +122,7 @@ describe("primeira pintura (como o Lighthouse do CI)", () => {
 
     const disk = await browser.newContext({ viewport: PHONE });
     const local = await disk.newPage();
-    for (const [file, section] of [["index.html", "#metodo"], ["dashboard.html", "#tempo"]]) {
+    for (const [file, section] of [["index.html", ".entry-cards"], ["dashboard.html", "#tempo"]]) {
       await local.goto(pathToFileURL(join(PUBLIC_1300_SITE, file)).href);
       assert.equal(await local.locator("html.js-pending").count(), 0, `${file} em file:// nao espera modulos`);
       assert.equal(await local.locator("#fileWarning").isVisible(), true, `${file}: aviso de file:// visivel`);

@@ -184,6 +184,11 @@ def render_docs_pages(stats_payload: str | None = None, *, config: AppConfig = C
         template_path = TEMPLATE_DIR / page_name
         output_path = config.docs_dir / page_name
         page = template_path.read_text(encoding="utf-8")
+        # A largura do título já nasce com o total formatado, antes da contagem animada.
+        if "{{CATALOG_TOTAL}}" in page:
+            total = stats.get("total")
+            label = f"{total:,}".replace(",", ".") if type(total) is int else "—"
+            page = page.replace("{{CATALOG_TOTAL}}", label)
         if STATS_PLACEHOLDER in page:
             page = page.replace(STATS_PLACEHOLDER, payload)
         if OG_PLACEHOLDER in page:

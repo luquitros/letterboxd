@@ -29,13 +29,13 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 # Mesmas cores do site (static/css/tokens.css).
 MAP_COLORS = {
-    "bg": "#101519",
-    "surface": "#192126",
-    "land": "#243039",
-    "line": "#435159",
-    "muted": "#adb8c1",
+    "bg": "#0e1116",
+    "surface": "#13171d",
+    "land": "#1a1f27",
+    "line": "#262c35",
+    "muted": "#9aa3ae",
 }
-MAP_COLOR_SCALE = ["#597886", "#66ae9d", "#7fe3ae"]
+MAP_COLOR_SCALE = ["#1c3b2a", "#00a03c", "#00e054"]
 MAX_TITLES = 8  # titulos listados no tooltip; o resto vira "… e mais N"
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 

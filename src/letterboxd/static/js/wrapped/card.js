@@ -13,7 +13,6 @@ export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
 
 export const ACCENTS = [
-  { id: "menta", label: "Menta", color: "#7FE3AE", ink: "#101519" },
   { id: "verde", label: "Verde", color: "#00E054", ink: "#08170D" },
   { id: "laranja", label: "Laranja", color: "#FF8A3D", ink: "#1E0F04" },
   { id: "azul", label: "Azul", color: "#40BCF4", ink: "#041722" },
@@ -21,16 +20,16 @@ export const ACCENTS = [
 ];
 
 const C = {
-  bg: "#101519",
-  surface: "#192126",
-  line: "#435159",
-  text: "#F4EEDF",
-  text2: "#E0E5E6",
-  text3: "#C3CDD4",
-  muted: "#ADB8C1",
-  dim: "#8EA5B7",
+  bg: "#0E1116",
+  surface: "#13171D",
+  line: "#262C35",
+  text: "#F2EEE6",
+  text2: "#D5DAE0",
+  text3: "#B8C0C9",
+  muted: "#9AA3AE",
+  dim: "#3A4452",
   warm: "#FF8A3D",
-  warn: "#FFBC78",
+  warn: "#FFB45E",
 };
 
 const FONT = {
@@ -146,68 +145,6 @@ function roundRect(ctx, x, y, w, h, r) {
 /* ---------------------------------------------------------------- blocos */
 
 /**
- * @param {CanvasRenderingContext2D} ctx
- * @param {import("../lib/billboard.js").Billboard} poster
- * @param {string} accent
- */
-function posterLayout(ctx, poster, accent) {
-  const { first, second, bars, note } = poster;
-  const size = Math.min(124, 1480 / Math.max(first.length, second.length));
-  return {
-    height: bars.length ? (note ? 900 : 680) : 280,
-    draw: (/** @type {number} */ y) => {
-      ctx.save();
-      ctx.font = `600 ${size}px ${FONT.display}`;
-      ctx.fillStyle = C.text;
-      ctx.fillText(first, PAD, y + size, INNER);
-      ctx.fillStyle = accent;
-      ctx.fillText(second, PAD, y + size * 2.05, INNER);
-      if (bars.length) {
-        ctx.font = `500 27px ${FONT.mono}`;
-        ctx.fillStyle = C.muted;
-        ctx.fillText(poster.caption.toUpperCase(), PAD, y + 332);
-        const baseline = y + 607;
-        const slot = INNER / bars.length;
-        ctx.textAlign = "center";
-        bars.forEach((bar, i) => {
-          const x = PAD + i * slot;
-          const w = slot - 8;
-          const h = bar.state === "zero" ? 3 : bar.share * 211;
-          const peak = bar.state === "peak";
-          ctx.fillStyle = peak ? accent : C.dim;
-          ctx.fillRect(x, baseline - h, w, h);
-          if (peak) {
-            ctx.fillStyle = C.warn;
-            ctx.fillRect(x, baseline - h - 10, w, 4);
-          }
-          if (bar.state === "protected") {
-            for (let dx = 0; dx < w - 6; dx += 10) ctx.fillRect(x + dx, baseline - 5, 5, 5);
-          }
-          ctx.fillStyle = peak ? accent : C.text2;
-          ctx.fillText(bar.value, x + w / 2, baseline - h - 22, w);
-          ctx.fillText(bar.label.toUpperCase(), x + w / 2, baseline + 38, w);
-        });
-        ctx.textAlign = "left";
-        ctx.font = `400 22px ${FONT.mono}`;
-        ctx.fillStyle = C.muted;
-        ctx.fillText(poster.key, PAD, y + 694, INNER);
-      }
-      if (note) {
-        ctx.fillStyle = C.warn;
-        ctx.fillRect(PAD, y + 748, 5, 144);
-        ctx.font = `600 42px ${FONT.display}`;
-        ctx.fillStyle = C.text;
-        ctx.fillText(note.title, PAD + 24, y + 792, INNER - 24);
-        ctx.font = `400 30px ${FONT.body}`;
-        ctx.fillStyle = C.text2;
-        wrapLines(ctx, note.detail, INNER - 24, 2).forEach((line, i) => ctx.fillText(line, PAD + 24, y + 840 + i * 39));
-      }
-      ctx.restore();
-    },
-  };
-}
-
-/**
  * Mede um bloco e devolve como desenha-lo. Medir e desenhar usam as mesmas linhas,
  * entao a pilha nunca "pula" entre o calculo e a tela.
  * @param {CanvasRenderingContext2D} ctx
@@ -217,7 +154,6 @@ function posterLayout(ctx, poster, accent) {
  */
 function layout(ctx, block, accent) {
   switch (block.type) {
-    case "poster": return posterLayout(ctx, block.poster, accent);
     case "big": {
       const unitWidth = block.unit ? 260 : 0;
       const fit = fitText(ctx, block.value, INNER - unitWidth, (z) => `700 ${z}px ${FONT.display}`, 230, 56, 3);
@@ -419,7 +355,7 @@ function drawFrame(ctx, accent) {
 export function footerText(opts) {
   const name = (opts.name || "").trim();
   const user = (opts.user || "").trim();
-  if (opts.name !== undefined && !name) return "";
+  if (opts.name !== undefined && !name) return "meu · cinema";
   if (user && (!name || name === user)) return `letterboxd.com/${user}`;
   return `${name || user || "meu"} · cinema`;
 }
@@ -493,12 +429,7 @@ export function drawSlide(ctx, slide, opts = {}) {
 export function describeSlide(slide) {
   const parts = [`${slide.title}.`];
   for (const block of slide.blocks) {
-    if (block.type === "poster") {
-      const { first, second, bars, caption, note } = block.poster;
-      parts.push(first, second);
-      if (bars.length) parts.push(caption, ...bars.map((bar) => `${bar.name}: ${bar.state === "protected" ? "valor protegido" : bar.value}.`));
-      if (note) parts.push(note.title, note.detail);
-    } else if (block.type === "big") parts.push(`${block.value}${block.unit ? ` ${block.unit}` : ""}.`);
+    if (block.type === "big") parts.push(`${block.value}${block.unit ? ` ${block.unit}` : ""}.`);
     else if (block.type === "lead" || block.type === "note") parts.push(block.text);
     else if (block.type === "film") parts.push(`${block.name} (${block.year})${block.meta ? `, ${block.meta}` : ""}.`);
     else if (block.type === "items") for (const i of block.items) parts.push(`${i.label}: ${i.value}${i.meta ? ` (${i.meta})` : ""}.`);

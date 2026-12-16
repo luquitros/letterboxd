@@ -15,9 +15,11 @@ import {
   parseIsoDate,
   plural,
 } from "./lib/format.js";
+import { connectImport } from "./lib/session.js";
 import { html, mount, setVisible } from "./lib/html.js";
+import { connectMonths } from "./lib/months.js";
 import { focusPeriod, renderPeriod } from "./lib/period.js";
-import { settle } from "./lib/motion.js";
+import { countUp, revealAll, settle } from "./lib/motion.js";
 import { describeReasons } from "./lib/bulk.js";
 import {
   activeFilters,
@@ -35,7 +37,6 @@ import {
   uniqueFilms,
 } from "./lib/filters.js";
 import { posterAt, posterSrcset } from "./lib/poster.js";
-import { dotPlot, ratingGroups, releaseChart, scatterChart, scatterData } from "./lib/plots.js";
 import { continuousMonths, loadStats, rewatchesOn, statsBulk, timeUnit, timelineView, viewFromHeatmap, yearEdges } from "./lib/stats.js";
 import { rhythm } from "./lib/timeline.js";
 import {
@@ -79,6 +80,9 @@ const state = {
   filters: emptyFilters(),
   /** @type {Map<string, { title: string, films: Film[] }>} */ drills: new Map(),
   lastWidth: 0,
+  firstPaint: true,
+  personal: false,
+  /** @type {typeof import("./lib/plots.js") | null} */ plots: null,
   // rankings: "count" (mais vistos, padrao) ou "rating" (melhor avaliados, media bayesiana)
   /** @type {Record<"directors" | "actors" | "decades", "count" | "rating">} */
   rankMode: { directors: "count", actors: "count", decades: "count" },
@@ -123,6 +127,8 @@ const agg = () => publicAgg(state.stats, state.pubYear);
 
 /** Lista de veredictos de uma secao (texto gerado no Python a partir das estatisticas). @param {Stats} s @param {string[]} sections */
 function verdictList(s, sections) {
+  // Os textos gerados na exportacao descrevem o historico inteiro.
+  if (state.pubYear || isFiltered(state.filters)) return "";
   const items = (s.verdicts || []).filter((v) => sections.includes(v.section));
   return items.length ? html`<ul class="verdicts">${items.map((v) => html`<li>${v.text}</li>`)}</ul>` : "";
 }
@@ -133,9 +139,17 @@ const panelWidth = (id) => Math.max(260, Math.floor(document.getElementById(id)?
 /** "2023-07" -> "jul 2023" @param {string} ym */
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
-/** Maior entrada de um objeto {chave: numero}. @param {Record<string, number>} obj */
+/** Maior valor divulgado. @param {Record<string, number | null>} obj @returns {[string, number]} */
 function topEntry(obj) {
-  return Object.entries(obj || {}).reduce((best, cur) => (cur[1] > best[1] ? cur : best), ["", 0]);
+  let label = "";
+  let max = 0;
+  for (const [key, n] of Object.entries(obj)) {
+    if (n != null && n > max) {
+      label = key;
+      max = n;
+    }
+  }
+  return [label, max];
 }
 
 /** Totais por dia da semana (0 = domingo). @param {Record<string, number>} heatmap */
@@ -147,32 +161,35 @@ function weekdayTotals(heatmap) {
 
 /** @param {Stats} s @param {View} v @param {Scope | null} scope */
 function renderHero(s, v, scope) {
-  // O título e o resumo mudam no mesmo quadro dos filtros.
-  const year = state.pub ? state.pubYear : state.filters.year;
-  const [one, many] = s.date_source === "diary" ? ["sessão", "sessões"] : ["registro", "registros"];
-  const total = scope ? scope.films : s.total;
+  const years = Object.keys(v.byYear);
+  const unit = timeUnit(s.date_source);
   const entries = state.pub ? agg().viewings : v.viewings;
-  const days = state.pub ? agg().rhythm.active_days : Object.keys(v.heatmap).length;
-  const titles = (total === 1 ? "título" : "títulos") + (scope ? "" : " no catálogo");
-  const before = [document.getElementById("heroTitle")?.textContent, document.getElementById("heroLead")?.textContent];
-  mount("heroTitle", year ? `Painel de ${year}` : scope ? "Painel do recorte" : "Painel do histórico");
-  mount("heroLead", html`
-    <strong>${plural(entries, one, many)}</strong>
-    <span><span id="heroTotal">${total == null ? HIDDEN : fmtNum(total)}</span> ${titles}</span>
-    <span>${plural(days, "dia", "dias")} com ${one}</span>
-  `);
-  // os numeros ja estao certos neste quadro; o fade so marca que mudaram
-  ["heroTitle", "heroLead"].forEach((id, i) => {
-    const el = document.getElementById(id);
-    if (el && el.textContent !== before[i]) settle(el);
-  });
-  const reel = document.getElementById("yearReel");
-  if (reel instanceof HTMLAnchorElement) {
-    reel.href = `wrapped_generator.html?ano=${encodeURIComponent(year || "all")}`;
-    reel.textContent = year ? `Retrospectiva de ${year} →` : "Retrospectiva completa →";
+  const total = scope ? scope.films : s.total;
+  const avg = scope ? scope.avgRating : s.ratings?.media_geral;
+  const [month, peak] = topEntry(v.monthly);
+  const selected = state.pubYear || state.filters.year;
+  document.querySelector('.nav a[href^="wrapped_generator.html"]')?.setAttribute("href", selected ? "wrapped_generator.html?ano=" + selected : "wrapped_generator.html");
+  const period = years.length > 1 ? years[0] + " — " + years.at(-1) : years[0];
+  mount("heroEyebrow", period ? "programa pessoal · " + period : "programa pessoal");
+  mount("heroUnit", total === 1 ? "filme." : "filmes.");
+  const opts = { duration: state.firstPaint ? 420 : 0 };
+  countUp(document.getElementById("heroTotal"), total, opts);
+  countUp(document.getElementById("kpiYears"), v.activeYears, opts);
+  countUp(document.getElementById("kpiAvg"), v.avgPerYear, opts);
+  countUp(document.getElementById("kpiRating"), avg ?? null, { ...opts, decimals: 1, prefix: "★ " });
+  mount("kpiMonthLabel", month ? "mês recorde · " + monthLabel(month) : "mês recorde");
+  countUp(document.getElementById("kpiMonth"), month ? peak : null, opts);
+  if (!state.firstPaint) {
+    settle(document.getElementById("heroTitle"));
+    settle(document.getElementById("heroLead"));
   }
-  mount("updatedAt", `Gerado em ${fmtDate(s.gerado_em)}`);
-  mount("footerDate", `gerado em ${fmtDate(s.gerado_em)} a partir do export do Letterboxd`);
+  state.firstPaint = false;
+  const lead = [plural(entries, unit.one, unit.many)];
+  const rated = scope ? scope.rated : s.ratings?.total_avaliados;
+  if (rated) lead.push(plural(rated, "nota dada", "notas dadas"));
+  mount("heroLead", html`<strong>${lead[0]}</strong>${lead.length > 1 ? " · " + lead[1] : ""}. Cada painel abaixo responde a uma pergunta sobre o seu jeito de ver filmes.`);
+  mount("updatedAt", state.personal ? "seu histórico · nesta aba" : "atualizado em " + fmtDate(s.gerado_em));
+  mount("footerDate", state.personal ? "Seu arquivo do Letterboxd · processado no navegador" : `gerado em ${fmtDate(s.gerado_em)} a partir do export do Letterboxd`);
 }
 
 /** Aviso sobre a origem das datas. @param {Stats} s */
@@ -181,7 +198,7 @@ function dateSourceNotice(s) {
     const rewatches = s.rewatches ? ` · ${plural(s.rewatches, "reassistido", "reassistidos")}` : "";
     return html`<p class="notice notice--ok">${checkIcon()}<span>Datas reais vindas do <code>diary.csv</code>: ${plural(s.viewings ?? s.total, "visualização registrada", "visualizações registradas")}${rewatches}.</span></p>`;
   }
-  return html`<p class="notice">${warnIcon()}<span>As datas vêm do <code>watched.csv</code>, que guarda o dia do <strong>registro</strong>, não o dia em que você viu o filme. Coloque o <code>diary.csv</code> do export em <code>data/</code> para usar as datas reais.</span></p>`;
+  return html`<p class="notice">${warnIcon()}<span>As datas vêm do <code>watched.csv</code>, que guarda o dia do <strong>registro</strong>, não o dia em que você viu o filme. Para ver as datas das sessões, importe também o <code>diary.csv</code>.</span></p>`;
 }
 
 /**
@@ -218,10 +235,6 @@ function bulkNotice(bulk, include) {
 
 /** @param {Stats} s @param {import("./lib/bulk.js").BulkInfo} bulk @param {boolean} include */
 function renderDateNotice(s, bulk, include) {
-  const origin = s.date_source === "diary" ? "Datas do diário" : "Datas de registro na lista";
-  const action = include ? "na análise" : "fora da análise";
-  const bulkInfo = bulk.records ? ` · ${plural(bulk.records, "registro em massa", "registros em massa")} ${action}` : "";
-  mount("originSummary", `${origin}${bulkInfo} · Ver critérios`);
   mount("dateNotice", html`${dateSourceNotice(s)}${bulkNotice(bulk, include)}`);
   setVisible("dateNotice", true);
 }
@@ -315,8 +328,12 @@ function renderTime(s, v) {
   const unit = timeUnit(s.date_source);
   const year = state.pub ? state.pubYear : state.filters.year;
   // mes protegido (null) mantem a posicao e abre uma lacuna: nao recebe 0 nem e estimado
-  const series = continuousMonths(v.monthly);
-  mount(
+  // No filtro anual público, as 12 posições incluem os zeros das pontas.
+  // O histórico e os recortes por filme usam o intervalo compacto.
+  const series = state.pub && year
+    ? agg().months.map((value, i) => ({ key: `${year}-${String(i + 1).padStart(2, "0")}`, value }))
+    : continuousMonths(v.monthly);
+  const chart = mount(
     "timeline",
     lineChart(
       series.map((p) =>
@@ -327,6 +344,11 @@ function renderTime(s, v) {
       { label: `${unit.Many} por mês ${year ? `em ${year}` : "ao longo do histórico"}`, height: 170, header: ["Mês", unit.Many] },
     ),
   );
+  if (chart instanceof HTMLElement) {
+    connectMonths(chart, series, unit, state.films
+      ? (key, title) => openDrill(title, scopeFilms().filter((film) => film.iso.slice(0, 7) === key))
+      : null);
+  }
   const gaps = series.some((p) => p.value === null) ? " Meses protegidos no site público aparecem como lacunas e não entram no máximo nem no mínimo." : "";
   mount("timelineSub", `${unit.Many} por mês, ${unit.basis}.${gaps}`);
 
@@ -341,7 +363,7 @@ function renderTime(s, v) {
   const viewings = byYear.reduce((sum, [, c]) => sum + c, 0);
   if (bestYear && viewings) {
     const share = Math.round((bestCount / viewings) * 100);
-    mount("yearsSub", share >= 50 ? `${bestYear} sozinho tem ${share}% do histórico.` : `${bestYear} foi o ano mais intenso, com ${plural(bestCount, unit.one, unit.many)}.`);
+    mount("yearsSub", share >= 50 ? `${bestYear} sozinho tem ${share}% do total dos anos exibidos.` : `${bestYear} foi o ano mais intenso, com ${plural(bestCount, unit.one, unit.many)}.`);
   } else {
     mount("yearsSub", "");
   }
@@ -492,7 +514,7 @@ function renderYearFacts(s, year, yearDays) {
   /** @param {Film} f */
   const sameDay = (f) => ({ name: f.name, iso: f.iso, same_day: (films || []).filter((o) => o.iso === f.iso).length - 1 });
   // sem filtro vale o primeiro/ultimo do Python (que desempata pela ordem de registro)
-  const edges = filtered && films ? (films.length ? { first: sameDay(films[0]), last: sameDay(films[films.length - 1]) } : null) : yearEdges(s, year, state.includeBulk);
+  const edges = (filtered || state.personal) && films ? (films.length ? { first: sameDay(films[0]), last: sameDay(films[films.length - 1]) } : null) : yearEdges(s, year, state.includeBulk);
   if (edges) {
     cards.push({ value: edges.first.name, label: `primeiro ${what} de ${year}, em ${when(edges.first)}` });
     cards.push({ value: edges.last.name, label: `último ${what} de ${year}, em ${when(edges.last)}` });
@@ -550,9 +572,9 @@ function renderPublicHeatmap(s) {
 /** Base de "Quando você assiste": quantas visualizacoes entram e o que fica fora. @param {Stats} s @param {View} v */
 function coverageTempo(s, v) {
   const unit = timeUnit(s.date_source);
-  const parts = [plural(v.viewings, unit.one, unit.many)];
+  const parts = [plural(state.pub ? agg().viewings : v.viewings, unit.one, unit.many)];
   const excluded = "excludedRecords" in v ? Number(v.excludedRecords || 0) : 0;
-  if (excluded) parts.push(`${plural(excluded, "registro", "registros")} de importação suspeita fora`);
+  if (excluded && !state.pubYear) parts.push(`${plural(excluded, "registro", "registros")} de importação suspeita fora`);
   parts.push(s.date_source === "diary" ? "datas reais do diário" : "datas de registro no Letterboxd, não da sessão");
   if (state.pub) parts.push(`anos com menos de 3 ${unit.many} ficam fora do filtro`);
   return html`<p class="coverage">Base: ${parts.join(" · ")}.</p>`;
@@ -709,7 +731,7 @@ function renderTmdb(s) {
   setVisible("tmdbEmpty", !t);
   setVisible("tmdbContent", Boolean(t));
   if (!t) {
-    mount("tmdbMeta", "dados da TMDB ainda não baixados");
+    mount("tmdbMeta", "sem dados da TMDB");
     return;
   }
   mount("tmdbMeta", `${fmtNum(t.coverage.matched)} de ${fmtNum(t.coverage.total)} filmes encontrados na TMDB`);
@@ -863,9 +885,9 @@ function renderRatings(s) {
 
   const favorites = r.nota_maxima || [];
   // no site publico a lista de 5 estrelas e opt-in: sem ela, o painel some
-  setVisible("favoritesPanel", !state.pub || favorites.length > 0);
+  setVisible("favoritesPanel", (!state.pub && !state.personal) || favorites.length > 0);
   const hasPosters = favorites.some((f) => f.poster);
-  if (!hasPosters) mount("favoritesSub", "Os pôsteres aparecem depois de rodar o letterboxd com a chave da TMDB.");
+  if (!hasPosters) mount("favoritesSub", "Filmes que receberam cinco estrelas.");
   const search = /** @type {HTMLInputElement | null} */ (document.getElementById("favoritesSearch"));
   const draw = () => {
     const q = (search?.value || "").trim().toLowerCase();
@@ -910,10 +932,10 @@ function renderDistribution(s) {
     );
     return;
   }
-  if (state.films?.some((f) => f.rating !== null)) {
-    const groups = ratingGroups(scopeFilms("rating"));
+  if (state.plots && state.films?.some((f) => f.rating !== null)) {
+    const groups = state.plots.ratingGroups(scopeFilms("rating"));
     const total = [...groups.values()].reduce((sum, g) => sum + g.length, 0);
-    mount("ratingDist", dotPlot(groups, { width: panelWidth("ratingDist"), selected: state.filters.rating }));
+    mount("ratingDist", state.plots.dotPlot(groups, { width: panelWidth("ratingDist"), selected: state.filters.rating }));
     const top = [...groups.entries()].reduce((best, cur) => (cur[1].length > best[1].length ? cur : best));
     const scope = isFiltered(state.filters, "rating") ? " neste recorte" : "";
     mount(
@@ -936,14 +958,14 @@ function renderDistribution(s) {
 function renderScatter() {
   const available = Boolean(state.films?.some((f) => f.rating !== null && f.tmdb !== null));
   setVisible("scatterPanel", available);
-  if (!available) return;
-  const { points, skipped } = scatterData(scopeFilms());
+  if (!available || !state.plots) return;
+  const { points, skipped } = state.plots.scatterData(scopeFilms());
   if (!points.length) {
     mount("scatterPlot", "");
     mount("scatterSub", "Nenhum filme com a sua nota e a da TMDB neste recorte.");
     return;
   }
-  mount("scatterPlot", scatterChart(points, { width: panelWidth("scatterPlot") }));
+  mount("scatterPlot", state.plots.scatterChart(points, { width: panelWidth("scatterPlot") }));
   const skippedText = skipped ? ` ${plural(skipped, "filme com menos de 50 votos na TMDB ficou", "filmes com menos de 50 votos na TMDB ficaram")} de fora.` : "";
   mount(
     "scatterSub",
@@ -954,9 +976,9 @@ function renderScatter() {
 /** Ano de lancamento x data em que cada filme foi assistido. */
 function renderRelease() {
   setVisible("releasePanel", Boolean(state.films));
-  if (!state.films) return;
+  if (!state.films || !state.plots) return;
   const films = scopeFilms();
-  const chart = releaseChart(films, { width: panelWidth("releasePlot") });
+  const chart = state.plots.releaseChart(films, { width: panelWidth("releasePlot") });
   if (!chart) {
     mount("releasePlot", "");
     mount("releaseSub", "Nenhuma visualização com ano de lançamento neste recorte.");
@@ -984,7 +1006,7 @@ function renderScopeNotes() {
   setVisible("tmdbScope", filtered);
   setVisible("ratingsScope", filtered);
   mount("tmdbScope", "Estes painéis resumem o histórico completo; os filtros não se aplicam a eles. Clicar em um gênero aqui filtra os demais gráficos.");
-  mount("ratingsScope", "A distribuição e a dispersão seguem os filtros; a média por ano, a comparação com o público e a nota máxima mostram o histórico completo.");
+  mount("ratingsScope", state.personal ? "A distribuição segue os filtros. As médias anuais e os destaques usam o histórico completo." : "A distribuição e a dispersão seguem os filtros; a média por ano, a comparação com o público e a nota máxima mostram o histórico completo.");
 }
 
 /** Barra de filtros: pilulas de ano, filtros ativos como chips e contagem do recorte. */
@@ -1100,7 +1122,7 @@ function openDrill(title, films) {
 function renderError() {
   mount(
     "main",
-    html`<div class="empty"><strong>Não foi possível carregar os dados.</strong>Rode <code>letterboxd</code> para gerar o <code>stats.json</code> e as páginas.</div>`,
+    html`<div class="empty"><strong>Não foi possível carregar os dados.</strong><a href="index.html">Importe seu histórico na página inicial.</a></div>`,
   );
 }
 
@@ -1211,7 +1233,14 @@ function bindEvents() {
 
 async function main() {
   mount("brandLogo", logo());
-  const stats = await loadStats();
+  const personal = connectImport();
+  state.personal = Boolean(personal);
+  if (personal) {
+    // O mapa e o enriquecimento do site pertencem à demonstração.
+    document.getElementById("mapa")?.remove();
+    document.getElementById("tmdb")?.remove();
+  }
+  const stats = personal || await loadStats();
   if (!stats) {
     renderError();
     return;
@@ -1222,6 +1251,8 @@ async function main() {
     state.pub = true;
     state.pubYear = yearFromSearch(location.search, publicYears(stats));
   } else if (stats.films?.length) {
+    // Os gráficos por filme só são necessários quando há linhas individuais.
+    state.plots = await import("./lib/plots.js");
     state.films = prepareFilms(stats.films, stats.film_meta);
     // filtros vindos da URL; o que nao existe nos dados e ignorado
     const parsed = parseFilters(location.search, state.films);
@@ -1232,7 +1263,11 @@ async function main() {
   renderTmdb(stats);
   renderRatings(stats);
   refresh();
+  // A importação assíncrona dos gráficos do diário pode terminar depois que
+  // o navegador já rolou até a âncora, ainda com os painéis vazios.
+  if (state.films && ["#annual", "#tempo", "#notas", "#runtime"].includes(location.hash)) {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }
 }
 
-// A pagina sai de js-pending (ver base.css) com a primeira montagem pronta, mesmo se ela falhar.
-main().finally(() => document.documentElement.classList.remove("js-pending"));
+main().finally(() => revealAll());

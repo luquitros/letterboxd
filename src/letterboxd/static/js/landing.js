@@ -1,51 +1,75 @@
 // @ts-check
-// O cartaz e a retrospectiva usam o mesmo recorte inicial.
-import { billboard, strip } from "./lib/billboard.js";
-import { fmtDate, plural } from "./lib/format.js";
-import { html, mount, setVisible } from "./lib/html.js";
-import { loadStats } from "./lib/stats.js";
-import { defaultYear, filmsIn, isPublicSource, sourceFromStats, summarize } from "./wrapped/model.js";
+// Landing: numeros principais.
+
+import { logo } from "./lib/charts.js";
+import { fmtDate } from "./lib/format.js";
+import { connectImport } from "./lib/session.js";
+import { isPublicStats, publicView } from "./lib/public.js";
+import { html, mount } from "./lib/html.js";
+import { countUp, revealAll } from "./lib/motion.js";
+import { loadStats, timelineView } from "./lib/stats.js";
+
+/** Cada indicador aponta para o gráfico que explica aquele número.
+ * @param {string} id @param {string} href @param {string} label */
+function linkMetric(id, href, label) {
+  const cell = document.getElementById(id);
+  if (!cell) return;
+  const link = document.createElement("a");
+  link.className = "metric-link";
+  link.href = "dashboard.html" + href;
+  const hint = document.createElement("span");
+  hint.className = "visually-hidden";
+  hint.textContent = label + " · ";
+  const value = document.createElement("span");
+  cell.removeAttribute("id");
+  value.id = id;
+  link.append(hint, value);
+  cell.replaceChildren(link);
+}
 
 async function main() {
-  const stats = await loadStats();
-  if (!stats) {
-    mount("coverStatus", "Não foi possível ler o diário. Você ainda pode criar uma retrospectiva com seu arquivo.");
-    setVisible("coverStatus", true);
-    return;
+  mount("brandLogo", logo());
+  const personal = connectImport();
+  const s = personal || await loadStats();
+  if (personal) {
+    mount("coverLead", "Seu histórico do Letterboxd, com os dias de cinema, as notas e os filmes que marcaram cada ano.");
+    mount("dashboardCopy", "Explore seu histórico por ano, mês, dia da semana, década e nota. Abra os gráficos para ver os filmes.");
+    mount("wrappedCopy", "Escolha um ano do seu histórico, personalize as cores e baixe seus slides em 1080×1920.");
   }
-  const source = sourceFromStats(stats, document.body.dataset.user || "");
-  const year = defaultYear(source);
-  const poster = year === "all" ? null : billboard(source, summarize(source, year), filmsIn(source, year));
-  if (!poster) {
-    if (stats.total) mount("heroTitle", html`${plural(stats.total, "título", "títulos")} <span>no catálogo.</span>`);
-    mount("coverStatus", "Sem dados anuais disponíveis para o cartaz.");
-    setVisible("coverStatus", true);
-    return;
-  }
-
-  mount("heroEyebrow", poster.source);
-  mount("period", year);
-  mount("heroTitle", html`${poster.first} <span>${poster.second}</span>`);
-  if (isPublicSource(source) || source.detailed) {
-    const url = `dashboard.html?ano=${encodeURIComponent(year)}`;
-    document.getElementById("explore")?.setAttribute("href", url);
-    document.getElementById("proof")?.setAttribute("href", `${url}#tempo`);
-    mount("exploreLabel", `Explorar ${year}`);
-  }
-  if (!poster.bars.length) return;
-  if (stats.gerado_em) mount("updatedAt", `Gerado em ${fmtDate(stats.gerado_em)}`);
-  mount("seasonTitle", poster.caption);
-  const months = mount("months", strip(poster.bars));
-  months?.classList.toggle("long-values", poster.bars.some((bar) => bar.value.length > 3));
-  mount("seriesKey", poster.key);
-  setVisible("season", true);
-  if (poster.note) {
-    mount("monthIndex", poster.note.index);
-    mount("noteTitle", poster.note.title);
-    mount("noteBody", poster.note.detail);
-    setVisible("annotation", true);
+  if (s) {
+    // indicadores de tempo sem os dias de importacao suspeita (como no dashboard)
+    const v = isPublicStats(s) ? publicView(s, null) : timelineView(s);
+    mount("heroUnit", s.total === 1 ? "filme." : "filmes.");
+    if (v.activeYears) {
+      // Miniatura do histórico real nos cartões da capa.
+      const recent = Object.values(v.byYear).slice(-12);
+      const max = Math.max(...recent, 1);
+      mount("yearPreview", recent.map((n, i) => html`<i style="height:${100 * n / max}%; --lag:${i * 24}ms"></i>`));
+      linkMetric("kpiYears", "#annual", "Ver registros por ano");
+      linkMetric("kpiAvg", "#tempo", "Explorar o ritmo mensal");
+    }
+    countUp(document.getElementById("heroTotal"), s.total);
+    countUp(document.getElementById("kpiYears"), v.activeYears);
+    countUp(document.getElementById("kpiAvg"), v.avgPerYear);
+    const [bestYear] = Object.entries(v.byYear).sort((a, b) => b[1] - a[1])[0] || ["—"];
+    if (v.activeYears) linkMetric("kpiBestYear", "?ano=" + bestYear + "#tempo", "Explorar " + bestYear + ", o ano mais intenso");
+    mount("kpiBestYear", bestYear);
+    if (s.ratings) {
+      linkMetric("kpiExtra", "#notas", "Ver a distribuição de notas");
+      countUp(document.getElementById("kpiExtra"), s.ratings.media_geral, { decimals: 1, prefix: "★ " });
+    } else if (s.tmdb?.runtime) {
+      linkMetric("kpiExtra", "#runtime", "Ver o tempo de tela");
+      mount("kpiExtraLabel", "horas de tela");
+      countUp(document.getElementById("kpiExtra"), s.tmdb.runtime.total_hours, { suffix: "h" });
+    }
+    const years = Object.keys(v.byYear);
+    if (years.length) mount("heroEyebrow", "cinema em escala pessoal · " + (years.length === 1 ? years[0] : years[0] + " — " + years.at(-1)));
+    mount("updatedAt", personal ? "seu histórico · nesta aba" : `atualizado em ${fmtDate(s.gerado_em)}`);
+  } else {
+    mount("heroTitle", "Seu cinema.");
+    mount("coverLead", "Importe o ZIP do Letterboxd para abrir seu Dashboard ou criar um Wrapped.");
+    document.querySelector(".kpis")?.remove();
   }
 }
 
-// A pagina sai de js-pending (ver base.css) com a primeira montagem pronta, mesmo se ela falhar.
-main().finally(() => document.documentElement.classList.remove("js-pending"));
+main().finally(() => revealAll());

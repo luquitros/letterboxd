@@ -2,20 +2,27 @@
    As medidas de dentro do slide estao em `cqw` (percentual da largura do palco), entao o
    que esta na tela tem exatamente as proporcoes do card de 1080x1920. */
 
-.wrapped-intro {
-  display: grid;
-  gap: 12px;
+.wrapped-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
-.wrapped-intro .display span {
-  display: block;
-  color: var(--accent);
+.wrapped-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 900px;
+}
+
+.wrapped-intro .display {
+  font-size: clamp(34px, 3.8vw, 52px);
 }
 
 /* duas colunas no desktop: controles de um lado, projetor do outro */
 .wrapped-layout {
   display: grid;
-  gap: 32px clamp(32px, 6vw, 96px);
+  gap: 24px 36px;
   align-items: start;
 }
 
@@ -35,7 +42,7 @@
 
 @media (min-width: 1000px) {
   .wrapped-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 48%);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
   }
 
   .projector {
@@ -95,7 +102,7 @@
 }
 
 .tweaks > summary:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -105,7 +112,7 @@
 
 .tweaks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 24px;
   padding: 20px 0 24px;
 }
@@ -116,11 +123,11 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 112px;
-  padding: 16px;
-  border: 1px dashed var(--data-base);
+  min-height: 140px;
+  padding: 22px;
+  border: 2px dashed var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-2);
   text-align: center;
   cursor: pointer;
   transition: border-color 0.2s ease, background 0.2s ease;
@@ -133,7 +140,7 @@
 }
 
 .dropzone:focus-within {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -156,15 +163,16 @@
 }
 
 .status {
-  padding: 4px 14px;
-  border-left: 2px solid var(--note);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
   font-size: 14px;
   color: var(--text-2);
 }
 
 .status.is-error {
   background: var(--warn-bg);
-  color: var(--error);
+  color: var(--warn-text);
   border: 1px solid var(--warn-line);
 }
 
@@ -211,8 +219,8 @@
   gap: 8px;
   min-height: 44px;
   padding: 6px 14px 6px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--data-base);
+  border-radius: 99px;
+  border: 1px solid var(--line);
   font-size: 13px;
   cursor: pointer;
 }
@@ -228,11 +236,10 @@
 .swatch input:checked + label {
   border-color: var(--text);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--text);
 }
 
 .swatch input:focus-visible + label {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -285,11 +292,11 @@
 .reel-arrow:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--text);
-  background: var(--surface-2);
+  transform: scale(1.06);
 }
 
 .reel-arrow:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -301,16 +308,28 @@
 .deck {
   container-type: size;
   position: relative;
-  /* Reservar o espaço das duas setas antes de limitar a prévia em 9:16. */
-  width: clamp(220px, 36vh, 400px);
-  max-width: calc(100% - 148px);
+  /* a altura manda: o palco cabe na tela, e a largura sai da proporcao 9:16 */
+  height: min(72vh, 840px);
+  width: auto;
+  max-width: 100%;
   aspect-ratio: 9 / 16;
   border-radius: 20px;
   overflow: hidden;
-  background: var(--bg);
+  background: #0e1116;
   border: 1px solid var(--line);
-  touch-action: pan-y;
-  /* perfuracoes de 35mm nas laterais */
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
+  user-select: none;
+}
+
+/* As perfurações ficam na frente do texto que entra e sai ao arrastar. */
+.deck::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: inset(5.3cqw 0 5cqw);
+  pointer-events: none;
+  z-index: 1;
   background-image:
     repeating-linear-gradient(to bottom, #171c23 0 2.8%, transparent 2.8% 5.6%),
     repeating-linear-gradient(to bottom, #171c23 0 2.8%, transparent 2.8% 5.6%),
@@ -344,7 +363,8 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--data-base);
+  background: var(--line);
+  transition: background 0.2s ease, transform 0.2s ease;
 }
 
 .dot:hover::before {
@@ -353,12 +373,11 @@
 
 .dot.is-on::before {
   background: var(--accent);
-  width: 18px;
-  border-radius: 4px;
+  transform: scale(1.35);
 }
 
 .dot:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 0;
   border-radius: 50%;
 }
@@ -371,7 +390,7 @@
   display: flex;
   flex-direction: column;
   padding: 5cqw 10.4cqw;
-  color: var(--text);
+  color: #f2eee6;
   font-family: var(--font-body);
   /* barras de letterbox em cima e embaixo */
   border-block: 5cqw solid #000;
@@ -405,7 +424,7 @@
 }
 
 .slide-mark {
-  color: var(--muted);
+  color: #9aa3ae;
   white-space: nowrap;
 }
 
@@ -417,7 +436,7 @@
   line-height: 1.1;
   letter-spacing: -0.015em;
   padding-bottom: 3cqw;
-  border-bottom: 0.19cqw solid var(--line);
+  border-bottom: 0.19cqw solid #262c35;
 }
 
 .slide-body {
@@ -437,41 +456,7 @@
   gap: 10px;
   font-family: var(--font-mono);
   font-size: 2.05cqw;
-  color: var(--muted);
-}
-
-/* Primeiro rolo. As proporções correspondem à composição de posterLayout no PNG. */
-.b-poster { color: var(--muted); font: 500 2.45cqw/1.3 var(--font-mono); }
-.b-heading {
-  margin-bottom: 6cqw;
-  color: var(--text);
-  font: 600 11cqw/1.06 var(--font-display);
-  letter-spacing: -.035em;
-  white-space: nowrap;
-}
-.b-heading span { color: var(--accent); }
-.b-heading + p { text-transform: uppercase; }
-.b-poster .strip { font-size: 2.5cqw; gap: .75cqw; margin-block: 6cqw 3cqw; }
-.b-poster .measure { height: 19.54cqw; }
-.b-poster .mark { border-radius: 0; }
-.b-poster .zero .mark { height: .32cqw; }
-.b-poster .protected .mark { height: .5cqw; }
-.b-poster .peak .mark::before { top: -.92cqw; height: .37cqw; }
-.b-poster .mark span { bottom: calc(100% + 1.6cqw); }
-.b-poster .month { margin-top: 1cqw; }
-.b-poster .strip + p { font-size: 2.04cqw; }
-.b-annotation {
-  border-left: .46cqw solid var(--note);
-  margin-top: 5cqw;
-  padding-left: 2cqw;
-  font: 400 2.78cqw/1.3 var(--font-body);
-  color: var(--text-2);
-}
-.b-annotation strong {
-  display: block;
-  color: var(--text);
-  font: 600 3.89cqw/1.3 var(--font-display);
-  margin-bottom: .8cqw;
+  color: #9aa3ae;
 }
 
 /* --------------------------------------------------------------- blocos */
@@ -508,14 +493,14 @@
 
 .b-big-unit {
   font-size: 3.7cqw;
-  color: var(--text-2);
+  color: #d5dae0;
 }
 
 .b-lead {
   margin: 0;
   font-size: 3.5cqw;
   line-height: 1.36;
-  color: var(--text-2);
+  color: #d5dae0;
 }
 
 .b-note {
@@ -523,7 +508,7 @@
   font-family: var(--font-mono);
   font-size: 2.13cqw;
   line-height: 1.5;
-  color: var(--muted);
+  color: #9aa3ae;
 }
 
 .b-film {
@@ -532,7 +517,7 @@
   gap: 1.6cqw;
   padding: 4.4cqw;
   border-radius: 2.6cqw;
-  background: var(--surface);
+  background: #13171d;
   border-inline-start: 0.74cqw solid var(--accent);
 }
 
@@ -548,7 +533,7 @@
 .b-film span {
   font-family: var(--font-mono);
   font-size: 2.6cqw;
-  color: var(--muted);
+  color: #9aa3ae;
 }
 
 .b-items {
@@ -566,7 +551,7 @@
   gap: 0.6cqw;
   padding: 2.8cqw 3cqw;
   border-radius: 1.9cqw;
-  background: var(--surface);
+  background: #13171d;
 }
 
 .b-label {
@@ -587,7 +572,7 @@
 
 .b-meta {
   font-size: 2.6cqw;
-  color: var(--text-3);
+  color: #b8c0c9;
 }
 
 .b-bars {
@@ -605,7 +590,7 @@
   align-items: baseline;
   gap: 2cqw;
   font-size: 2.8cqw;
-  color: var(--text-3);
+  color: #b8c0c9;
   margin-bottom: 1.1cqw;
 }
 
@@ -619,11 +604,11 @@
   font-family: var(--font-mono);
   font-weight: 500;
   font-size: 2.4cqw;
-  color: var(--muted);
+  color: #9aa3ae;
 }
 
 .b-bars .is-on .b-bar-head {
-  color: var(--text);
+  color: #f2eee6;
   font-weight: 600;
 }
 
@@ -635,7 +620,7 @@
   display: block;
   height: 1.3cqw;
   border-radius: 99px;
-  background: var(--line);
+  background: #262c35;
   overflow: hidden;
 }
 
@@ -643,7 +628,7 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: var(--data-base);
+  background: #3a4452;
   transform-origin: left center;
 }
 
@@ -668,8 +653,8 @@
   min-height: 15cqw;
   padding: 2.9cqw;
   border-radius: 2.2cqw;
-  background: var(--surface);
-  border: 0.19cqw solid var(--line);
+  background: #13171d;
+  border: 0.19cqw solid #262c35;
 }
 
 .b-grid li:last-child:nth-child(odd) {
@@ -689,41 +674,81 @@
   font-size: 2.04cqw;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--muted);
+  color: #9aa3ae;
 }
 
 /* ------------------------------------------------------------ animacao */
 
-@media (prefers-reduced-motion: no-preference) {
-  .slide[data-enter] {
-    --travel: 12px;
-    animation: change-reel 240ms var(--ease-slide);
-  }
-
-  .slide[data-enter="prev"] { --travel: -12px; }
-
-  @media (max-width: 760px) {
-    .slide[data-enter] { --travel: 8px; animation-duration: 200ms; }
-    .slide[data-enter="prev"] { --travel: -8px; }
-  }
+.deck.dragging { cursor: grabbing; }
+.deck .slide[hidden][data-preview] {
+  display: flex !important;
+  pointer-events: none;
 }
 
-@keyframes change-reel {
-  from { opacity: .88; transform: translateX(var(--travel)); }
+@media (prefers-reduced-motion: no-preference) {
+  .dot.is-on::before { animation: frame-mark 290ms ease-out; }
+  .swatch input:checked + label::before { animation: frame-mark 260ms ease-out; }
+  @keyframes frame-mark {
+    from { scale: .75; }
+    65% { scale: 1.13; }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reel-arrow, .dropzone { transition: none; }
+  .dot::before, .reel-arrow, .dropzone { transition: none; }
+  .reel-arrow:hover:not(:disabled) { transform: none; }
 }
 
-@media (max-width: 999px) {
-  .wrapped-layout { grid-template-columns: minmax(0, 1fr); }
-}
+/* ------------------------------------------------------------- telas pequenas */
 
 @media (max-width: 760px) {
-  .wrapped-intro { gap: 8px; }
-  .wrapped-side { gap: 16px; }
-  .deck-bar { gap: 16px; }
+  /* intro compacta no celular: o slide precisa do espaco */
+  .wrapped-intro {
+    gap: 8px;
+  }
+
+  .wrapped-intro .display {
+    font-size: 26px;
+  }
+
+  .wrapped-intro .lead {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* o tamanho do story ja esta escrito nos botoes de baixar: no celular so ocupa espaco */
+  body:has(.wrapped-page) .site-header .meta {
+    display: none;
+  }
+
+  /* no celular tudo vira uma coluna so, com o periodo logo acima do projetor */
+  .wrapped-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .wrapped-side {
+    display: contents;
+  }
+
+  .wrapped-layout .status,
+  .wrapped-layout .notice {
+    order: 1;
+  }
+
+  /* o projetor vem logo depois do aviso: e o que a pessoa veio ver */
+  .projector {
+    order: 2;
+  }
+
+  .deck-bar {
+    order: 3;
+  }
+
+  .tweaks {
+    order: 4;
+  }
 
   /* pontinhos menores, para 12 caberem numa linha so; numa tela bem estreita quebram */
   .dot {
@@ -732,6 +757,10 @@
 
   .dots {
     gap: 2px;
+  }
+
+  .stage {
+    gap: 0;
   }
 
   /* no celular as setas saem das laterais e vao para baixo do palco */
@@ -744,7 +773,6 @@
 
   .stage {
     position: relative;
-    gap: 0;
     padding-bottom: 72px;
   }
 
@@ -762,27 +790,7 @@
     max-width: 430px;
   }
 
-}
-
-@media (max-width: 639px) {
-  #yearControl { flex: 1 1 100%; flex-direction: row; align-items: center; }
-  #yearPills { flex: 1; }
-  .swatches { gap: 6px; }
-  .swatch label { justify-content: center; width: 44px; padding: 0; }
-  .swatch label span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .swatch input:checked + label::after {
-    position: absolute;
-    content: "";
-    width: 7px;
-    height: 12px;
-    border: solid var(--bg);
-    border-width: 0 2px 2px 0;
-    transform: translateY(-1px) rotate(45deg);
+  .control--accent {
+    margin-inline-start: 0;
   }
 }

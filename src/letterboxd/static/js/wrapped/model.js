@@ -1,12 +1,15 @@
 // @ts-check
 // Modelo do Wrapped: normaliza os dados (do site ou do export) e resume um ano.
 
-import { bulkInfo, detectBulkDays, withoutBulk } from "../lib/bulk.js";
+import { withoutBulk } from "../lib/bulk.js";
 import { prepareFilms, uniqueFilms } from "../lib/filters.js";
 import { MONTHS, MONTHS_LONG } from "../lib/format.js";
 import { rewatchesOn, statsBulk, yearEdges } from "../lib/stats.js";
 import { argmaxVisible, isPublicStats, publicAgg, publicYears } from "../lib/public.js";
 import { rhythm } from "../lib/timeline.js";
+
+import { statsFromExport } from "../lib/import-stats.js";
+export { normalizeDate, uniqueRows } from "../lib/import-stats.js";
 
 /**
  * @typedef {{ name: string, iso: string }} FilmDay
@@ -32,7 +35,7 @@ import { rhythm } from "../lib/timeline.js";
  * os agregados (`ratingByYear`, `year_edges`). `days` e `films` guardam os dados brutos;
  * a exclusao dos dias de importacao suspeita acontece so em `summarize`.
  *
- * @typedef {{ label: string, value: number }} Point
+ * @typedef {{ label: string, value: number | null }} Point
  * @typedef {{
  *   kind: "year" | "all",
  *   title: string,
@@ -56,18 +59,6 @@ import { rhythm } from "../lib/timeline.js";
  *   bulk: { days: number, records: number, first: { iso: string, count: number } | null, included: boolean },
  * }} Summary
  */
-
-/** Normaliza datas do export ("2023-07-23" ou "2023-07-23 12:00"). @param {string | undefined} value */
-export function normalizeDate(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec((value || "").trim());
-  return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
-}
-
-/** @param {string | undefined} year */
-function decadeOf(year) {
-  const y = Number(String(year || "").slice(0, 4));
-  return y >= 1870 && y <= 2100 ? `${Math.floor(y / 10) * 10}s` : null;
-}
 
 /** @param {Record<string, number>} target @param {string} key @param {number} [by] */
 function bump(target, key, by = 1) {
@@ -110,95 +101,8 @@ export function sourceFromStats(stats, user) {
  * @returns {Source}
  */
 export function sourceFromExport(data, fallbackUser) {
-  const diaryRows = uniqueRows(data.diary || []);
-  // com a coluna "Watched Date", so ela vale: o dia do registro nao vira data de visualizacao
-  const hasWatchedDate = diaryRows.some((row) => "Watched Date" in row);
-  const diary = diaryRows
-    .map((row) => ({ row, iso: normalizeDate(hasWatchedDate ? row["Watched Date"] : row.Date) }))
-    .filter((e) => e.iso);
-  const watched = uniqueRows(data.watched || [])
-    .map((row) => ({ row, iso: normalizeDate(row.Date) }))
-    .filter((e) => e.iso);
-  const useDiary = diary.length > 0;
-  const timeline = /** @type {{ row: Record<string, string>, iso: string }[]} */ (useDiary ? diary : watched);
-  if (!timeline.length) {
-    throw new Error("Não encontrei o watched.csv nem o diary.csv no que foi enviado.");
-  }
-
-  // mesmas linhas curtas do stats.json, para passar pelo mesmo `prepareFilms`.
-  // O export nao traz duracao, diretor nem idioma: esses campos ficam vazios.
-  /** @type {Record<string, number>} */
-  const days = {};
-  /** @type {import("../lib/filters.js").FilmRow[]} */
-  const rows = [];
-  for (const { row, iso } of timeline) {
-    bump(days, iso);
-    const rating = Number.parseFloat(row.Rating);
-    /** @type {import("../lib/filters.js").FilmRow} */
-    const record = { n: row.Name || "", d: iso, y: (row.Year || "").trim() };
-    // notas do diario contam no ano assistido; sem diario, vem do ratings.csv (abaixo)
-    if (useDiary && Number.isFinite(rating) && rating > 0) record.r = rating;
-    if (useDiary && (row.Rewatch || "").toLowerCase() === "yes") record.w = 1;
-    rows.push(record);
-  }
-  const films = prepareFilms(rows);
-
-  // decadas do catalogo inteiro (filmes unicos do watched.csv quando existir)
-  /** @type {Record<string, number>} */
-  const allDecades = {};
-  for (const { row } of watched.length ? watched : timeline) {
-    const decade = decadeOf(row.Year);
-    if (decade) bump(allDecades, decade);
-  }
-
-  // sem notas no diario: ratings.csv agrupado pela data da nota
-  /** @type {Record<string, number>} */
-  const ratingByYear = {};
-  const fromRatings = groupRatingsByYear(data.ratings || []);
-  for (const [year, values] of Object.entries(fromRatings)) ratingByYear[year] = mean(values);
-  const diaryRatings = films.flatMap((f) => (f.rating === null ? [] : [f.rating]));
-  const allRatings = diaryRatings.length ? diaryRatings : Object.values(fromRatings).flat();
-
-  const username = (data.profile?.[0]?.Username || "").trim();
-  return {
-    origin: "export",
-    public: false,
-    user: username || fallbackUser,
-    dateSource: useDiary ? "diary" : "watched",
-    days,
-    totalFilms: watched.length || timeline.length,
-    ratingByYear,
-    overallRating: allRatings.length ? mean(allRatings) : null,
-    films,
-    detailed: films.length > 0,
-    allDecades,
-    bulk: bulkInfo(detectBulkDays(days)),
-    stats: null,
-  };
-}
-
-/** Remove linhas identicas (export duplicado), mantendo a ordem. @param {Record<string, string>[]} rows */
-export function uniqueRows(rows) {
-  const seen = new Set();
-  return rows.filter((row) => {
-    const key = JSON.stringify(Object.entries(row));
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-/** @param {Record<string, string>[]} rows */
-function groupRatingsByYear(rows) {
-  /** @type {Record<string, number[]>} */
-  const out = {};
-  for (const row of rows) {
-    const iso = normalizeDate(row.Date);
-    const rating = Number.parseFloat(row.Rating);
-    if (!iso || !Number.isFinite(rating) || rating <= 0) continue;
-    (out[iso.slice(0, 4)] ||= []).push(rating);
-  }
-  return out;
+  const user = data.profile?.[0]?.Username?.trim() || fallbackUser;
+  return { ...sourceFromStats(statsFromExport(data), user), origin: "export" };
 }
 
 /** Anos com registros (dados brutos), do mais recente para o mais antigo. @param {Source} source */
@@ -269,7 +173,7 @@ function summarizePublic(source, year) {
     const best = series.reduce((b, p) => (p.value > b.value ? p : b), { label: "", value: 0 });
     if (best.value) peak = { label: best.label, long: best.label, value: best.value };
   } else {
-    series = a.months.map((value, i) => ({ label: MONTHS[i].charAt(0).toUpperCase(), value: value ?? 0 }));
+    series = a.months.map((value, i) => ({ label: MONTHS[i].charAt(0).toUpperCase(), value }));
     const i = argmaxVisible(a.months);
     if (i !== null) peak = { label: MONTHS[i], long: MONTHS_LONG[i], value: /** @type {number} */ (a.months[i]) };
   }

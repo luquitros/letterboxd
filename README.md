@@ -8,9 +8,26 @@
 [![Lint](https://img.shields.io/badge/lint-ruff-46a758.svg)](https://docs.astral.sh/ruff/)
 [![Type Checked](https://img.shields.io/badge/type%20checked-mypy-2a6db2.svg)](https://mypy-lang.org/)
 
-Gera um dashboard pessoal do Letterboxd com mapa de paises de producao e estatisticas em `docs/`.
+## Usar no navegador
 
-## Configuracao
+Abra o site e explore o histórico de demonstração ou use o seu. Para importar seus dados, baixe o ZIP em [Letterboxd → Settings → Data](https://letterboxd.com/settings/data/) e selecione **Importar meu histórico** na página inicial ou no Dashboard. Também é possível arrastar o arquivo sobre essa área ou importar pelo Wrapped.
+
+- Use um ZIP ou selecione os CSVs juntos, até quatro arquivos e 32 MB no total. `diary.csv` fornece as sessões, `watched.csv` fornece o catálogo e `ratings.csv` é opcional. Só com a lista, as datas indicam quando você registrou cada título.
+- O site lê o arquivo em um Web Worker e usa `sessionStorage` para que as três páginas compartilhem os dados na mesma aba. O navegador precisa permitir esse armazenamento e ter espaço para o resumo. Não há envio do ZIP ou dos filmes ao servidor. Os dados incluem títulos, datas, revisitas e notas. O ZIP e o perfil ficam fora do armazenamento.
+- **Remover meus dados** apaga o histórico importado desta aba e restaura a demonstração. Em dispositivos compartilhados, remova os dados antes de sair. Duplicar uma aba pode copiar a sessão, e o navegador pode restaurá-la. A remoção não apaga arquivos baixados ou cópias de outras abas.
+- O mapa, pôsteres, diretores, gêneros e durações dependem de dados da TMDB disponíveis na demonstração. Esses dados não acompanham o ZIP e não são misturados com o seu histórico.
+
+### Explorar o histórico
+
+- Na capa, selecione **ano mais intenso** para abrir o Dashboard já filtrado naquele ano. Os demais indicadores também levam aos gráficos correspondentes.
+- Em **Ritmo mensal**, percorra a linha com o mouse, toque ou setas. Com seu histórico importado, clique em um mês para fixá-lo e use **Ver filmes** ou Enter para consultar as sessões. No histórico público, a linha tracejada indica um valor protegido.
+- No Wrapped, arraste o slide para os lados ou navegue pelas setas. Os controles continuam funcionando com a preferência de movimento reduzido do sistema ativada.
+
+## Manutenção e geração do site
+
+As próximas seções documentam a geração da demonstração e o desenvolvimento. Quem importa o próprio histórico no site já publicado pode usar as três páginas sem instalar Python nem configurar uma chave da TMDB.
+
+### Configuracao
 
 1. Copie `.env.example` para `.env` na raiz do projeto.
 3. Preencha sua chave da TMDB:
@@ -117,10 +134,10 @@ o tamanho e a ausencia de requisicao externa, no desktop e no celular.
 ### Wrapped
 
 `docs/wrapped_generator.html` e um projetor: de 8 a 12 slides sobre o ano escolhido (ou o
-historico todo), em 9:16, com setas, teclado, arrastar no celular e `#rolo-3` na URL.
+histórico todo), em 9:16, com setas, teclado, arraste por mouse ou toque e `#rolo-3` na URL.
 
-- Abre automaticamente com os dados deste site (o mesmo `stats.json` do dashboard).
-- Aceita o export oficial do Letterboxd de qualquer pessoa: arraste o `.zip` (Settings > Data > Export your data) ou os CSVs soltos (`watched.csv`, `diary.csv`, `ratings.csv`, `profile.csv`).
+- Abre com o histórico importado nesta aba ou, se não houver, com os dados de demonstração.
+- Aceita o export oficial do Letterboxd de qualquer pessoa: arraste o `.zip` (Settings > Data > Export your data) ou os CSVs soltos (`watched.csv`, `diary.csv`, `ratings.csv`).
 - O arquivo e lido so no navegador (com a [fflate](https://github.com/101arrowz/fflate), MIT, em `static/vendor/`): nada e enviado para servidor nenhum.
 - Exporta o slide atual em PNG 1080x1920, todos de uma vez num `.zip`, ou abre o
   compartilhamento do sistema (Web Share API) onde o navegador aceita.
@@ -192,11 +209,12 @@ CSS e JavaScript puros, sem etapa de build e sem bibliotecas de graficos (barras
 src/letterboxd/static/
   css/      tokens.css (cores e fontes), base.css, components.css, wrapped.css
   js/
-    lib/      html.js (template com escape), format.js, stats.js, charts.js, motion.js
+    lib/      html.js (template com escape), format.js, stats.js, charts.js, months.js, motion.js
+              session.js (importação na aba), import-worker.js, import-stats.js
     wrapped/  csv.js, export.js (le o .zip), model.js (fonte + resumo do ano),
               slides.js (monta os slides), archetype.js (as regras do arquetipo),
               render.js (slides em HTML), card.js (os mesmos slides em canvas),
-              share.js (PNG, zip e Web Share)
+              reel.js (gestos e transições), share.js (PNG, zip e Web Share)
     landing.js, dashboard.js, wrapped.js
   vendor/   fflate.js (+ licenca)
 ```

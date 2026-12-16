@@ -84,7 +84,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
-  font-size: 1rem;
+  font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -111,7 +111,7 @@ code {
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -129,12 +129,13 @@ code {
   width: 100%;
   max-width: var(--container);
   margin-inline: auto;
-  padding-inline: var(--edge);
+  padding-inline: 32px;
 }
 
+/* cabecalho */
 .skip-link {
   position: absolute;
-  left: var(--edge);
+  left: 16px;
   top: 8px;
   z-index: 11;
   padding: 12px;
@@ -147,102 +148,74 @@ code {
 }
 
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   border-bottom: 1px solid var(--line);
-  background: var(--bg);
-}
-
-.site-header .container,
-.brand,
-.nav,
-.nav a {
-  display: flex;
-  align-items: center;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(14px);
 }
 
 .site-header .container {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  padding-block: 12px;
+  gap: 16px;
+  padding-block: 14px;
 }
 
 .brand {
-  gap: 10px;
-  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   text-decoration: none;
-  font: 600 1.25rem var(--font-display);
-  letter-spacing: -0.035em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.02em;
 }
 
+/* o logo e montado por JS: o espaco fica reservado para o cabecalho nao
+   mudar de altura (e empurrar a pagina) quando ele aparece */
 #brandLogo {
-  --accent: var(--brand-source);
   display: flex;
+  flex: none;
   width: 28px;
   height: 28px;
-  background: url(../favicon.svg) center / contain no-repeat;
 }
 
-#brandLogo:not(:empty) { background: none; }
+#brandLogo .logo {
+  display: block;
+}
 
 .nav {
+  display: flex;
   flex-wrap: wrap;
-  gap: clamp(18px, 3vw, 40px);
-  font-size: .9375rem;
+  gap: 4px;
+  font-size: 14px;
 }
 
 .nav a {
-  position: relative;
-  min-height: 44px;
-  color: var(--muted);
+  padding: 10px 14px;
+  border-radius: 8px;
   text-decoration: none;
-  border-bottom: 2px solid transparent;
-}
-
-/* sublinhado desenhado por cima da borda transparente, para poder crescer da esquerda */
-.nav a::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 -2px;
-  height: 2px;
-  background: var(--muted);
-  transform: scaleX(0);
-  transform-origin: left;
+  color: var(--text-2);
 }
 
 .nav a:hover {
   color: var(--text);
+  background: var(--surface-2);
 }
-
-.nav a:hover::after { transform: none; }
 
 .nav a[aria-current="page"] {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.nav a[aria-current="page"]::after {
-  background: currentColor;
-  transform: none;
-}
-
-@media (min-width: 640px) and (min-height: 560px) {
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-  }
-
-  html { scroll-padding-top: 90px; }
-}
-
-@media (max-width: 639px) {
-  .site-header .container { padding-block: 6px 0; }
-  .brand { font-size: 1.125rem; min-height: 38px; }
-  .nav { width: 100%; justify-content: space-between; font-size: .875rem; gap: 4px 12px; }
+  color: var(--text);
+  background: var(--surface-2);
 }
 
 .meta {
   font-family: var(--font-mono);
-  font-size: .8125rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -250,41 +223,29 @@ code {
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--chapter);
-  padding-block: clamp(28px, 4vw, 56px) var(--chapter);
-}
-
-/* Capa e painel completam a pagina por JS. Ate a primeira montagem (js-pending, posta no <head>
-   e retirada pelo modulo), o que o script empurraria para baixo fica invisivel, mas ocupa lugar:
-   a primeira pintura nao mostra blocos que depois saltam (CLS). O topo e, no painel, os filtros e
-   a origem das datas aparecem desde o inicio e sao atualizados no lugar. Sem animacao; sem JS ou
-   em file:// nada e escondido. */
-.js-pending .awaits-js > :not(.hero, .billboard, .filters, .provenance),
-.js-pending .awaits-js .hero-links,
-.js-pending .awaits-js ~ .site-footer {
-  visibility: hidden;
+  gap: 56px;
+  padding-block: 48px 80px;
 }
 
 .eyebrow {
   font-family: var(--font-mono);
-  font-size: .8125rem;
-  letter-spacing: .09em;
+  font-size: 12px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--accent);
 }
 
 .display {
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(2rem, 5vw, 3.75rem);
-  line-height: 1.08;
-  letter-spacing: -.035em;
-  overflow-wrap: anywhere;
+  font-weight: 700;
+  font-size: clamp(56px, 9vw, 128px);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
 }
 
 .lead {
   max-width: 60ch;
-  font-size: clamp(1rem, 1.4vw, 1.0625rem);
+  font-size: 18px;
   line-height: 1.6;
   color: var(--text-3);
 }
@@ -293,6 +254,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+  scroll-margin-top: 90px;
 }
 
 .section-head {
@@ -305,9 +267,7 @@ code {
 
 .section-title {
   font-family: var(--font-display);
-  font-size: clamp(1.625rem, 3vw, 2.375rem);
-  line-height: 1.15;
-  font-weight: 600;
+  font-size: 28px;
   letter-spacing: -0.03em;
 }
 
@@ -338,15 +298,15 @@ code {
   /* mesmo alinhamento do .container do rodape */
   max-width: var(--container);
   margin-inline: auto;
-  padding: 24px var(--edge) 0;
+  padding: 24px 32px 0;
   font-family: var(--font-mono);
-  font-size: .8125rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
 .site-footer .tmdb-credit h2 {
   margin: 0;
-  font-size: .8125rem;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -375,58 +335,47 @@ code {
   gap: 12px;
   padding-block: 24px 32px;
   font-family: var(--font-mono);
-  font-size: .8125rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
+/* paginas montadas por JS (dashboard): o que vem depois do topo so aparece
+   com o conteudo pronto. Sem isso, a primeira pintura (antes dos modulos)
+   mostra secoes vazias que depois sao empurradas para baixo (CLS). */
+.js-pending .awaits-js > :not(.hero),
+.js-pending .awaits-js ~ .site-footer {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .nav a, .btn, .text-link, .pill, .chapters a, summary {
-    transition: color 120ms var(--ease-out), border-color 120ms var(--ease-out),
-      background-color 120ms var(--ease-out);
+  .reveal.in-view {
+    animation: rise 420ms cubic-bezier(.22,.75,.24,1) var(--delay, 0ms) backwards;
   }
 
-  .pill { transition-duration: 160ms; }
-  .btn:active { transition-duration: 80ms; }
-
-  .nav a::after { transition: transform var(--dur-state) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
-
-  /* a seta acompanha o ponteiro: translate soma com o rotate da seta externa */
-  .btn > span[aria-hidden="true"],
-  .text-link > span[aria-hidden="true"] {
-    transition: translate var(--dur-fast) var(--ease-out);
+  .brand .logo {
+    transition: transform 460ms cubic-bezier(.2,.8,.28,1);
   }
 
-  .btn:hover > span[aria-hidden="true"],
-  .text-link:hover > span[aria-hidden="true"] { translate: 3px 0; }
-  .text-link:hover > .external { translate: 2px -2px; }
+  .brand:is(:hover, :focus-visible) .logo {
+    transform: rotate(180deg);
+  }
+
+  @keyframes rise {
+    from { opacity: .18; translate: 0 14px; }
+  }
 }
 
-/* Entradas e dados. As regras que usam estes quadros ficam em landing.css e components.css, sempre
-   dentro de prefers-reduced-motion: no-preference e com preenchimento so para tras (backwards):
-   terminada a animacao, nada continua aplicado. */
-@keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
-}
+@media (max-width: 720px) {
+  .container {
+    padding-inline: 16px;
+  }
 
-@keyframes fade-in {
-  from { opacity: 0; }
-}
+  .page {
+    gap: 40px;
+    padding-block: 32px 56px;
+  }
 
-@keyframes grow-y {
-  from { transform: scaleY(0); }
-}
-
-@keyframes grow-x {
-  from { transform: scaleX(0); }
-}
-
-@keyframes wipe-x {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0 0 0 0); }
-}
-
-/* revela a barra de baixo para cima e, no fim, o numero que fica acima dela */
-@keyframes reveal-up {
-  from { clip-path: inset(100% -2em 0 -2em); }
-  to { clip-path: inset(-4em -2em 0 -2em); }
+  .lead {
+    font-size: 16px;
+  }
 }
