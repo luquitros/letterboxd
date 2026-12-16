@@ -75,10 +75,12 @@ test("reconhece o stats publico e lista os anos com filtro", () => {
   assert.equal(yearFromSearch("?ano=2019", ["2023", "2024"]), null);
 });
 
-test("view publica: meses omitidos entram como 0 e ficam marcados; serie aparada nas pontas", () => {
+test("view publica: meses omitidos ficam null e marcados, nunca 0; serie aparada nas pontas", () => {
   const v = publicView(PUBLIC, "2023");
   assert.deepEqual(Object.keys(v.byYear), ["2023"]);
-  assert.equal(v.monthly["2023-02"], 0);
+  assert.equal(v.monthly["2023-02"], null, "mes protegido nao vira zero");
+  assert.equal(v.monthly["2023-03"], null);
+  assert.equal(v.monthly["2023-01"], 5);
   assert.ok(v.hidden.has("2023-02") && v.hidden.has("2023-03"));
   assert.ok(!("2023-05" in v.monthly), "meses vazios depois do ultimo registro saem da serie");
   const all = publicView(PUBLIC, null);

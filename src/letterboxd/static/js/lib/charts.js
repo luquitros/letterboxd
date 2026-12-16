@@ -10,8 +10,13 @@ export function logo(size = 28) {
 }
 
 /**
- * @typedef {{ label: string, value: number, display?: string, title?: string, key?: string }} Datum
+ * `omitted` marca um valor protegido no site publico (`value` 0 so para ordenar, `display` "—"):
+ * fica sem barra, fora da escala e do destaque, para nao parecer um zero.
+ * @typedef {{ label: string, value: number, display?: string, title?: string, key?: string, omitted?: boolean }} Datum
  */
+
+/** Unidade padrao das contagens por dia nos heatmaps (o dashboard passa sessao ou registro). */
+const FILM_UNIT = /** @type {[string, string]} */ (["filme", "filmes"]);
 
 let idCounter = 0;
 /** Id unico na pagina, para ligar <title>/<desc> ao SVG (aria-labelledby). @param {string} prefix */
@@ -44,7 +49,7 @@ export function dataTable(caption, headers, rows) {
 
 /** @param {Datum[]} items */
 function maxOf(items) {
-  return items.reduce((max, item) => Math.max(max, item.value), 0);
+  return items.reduce((max, item) => (item.omitted ? max : Math.max(max, item.value)), 0);
 }
 
 /**
@@ -60,14 +65,15 @@ export function barList(items, opts = {}) {
   const style = `--label-w:${labelWidth}px;--value-w:${valueWidth}px${color ? `;--bar-color:${color}` : ""}`;
   return html`<ul class="bars${mono ? " bars--mono" : ""}${selected !== null ? " has-selection" : ""}" style="${style}">
     ${items.map((item) => {
-      const pct = max ? Math.max(1, Math.round((item.value / max) * 100)) : 0;
-      const peak = highlight && max > 0 && item.value === max && selected === null;
+      const pct = item.omitted || !max ? 0 : Math.max(1, Math.round((item.value / max) * 100));
+      const peak = highlight && !item.omitted && max > 0 && item.value === max && selected === null;
+      const omitted = item.omitted ? raw(' data-omitted="true"') : "";
       const cells = html`<span class="bar-label">${item.label}</span>
         <span class="bar-track"><span class="bar-fill" style="--w:${pct}%"></span></span>
         <span class="bar-value">${item.display ?? fmtNum(item.value)}</span>`;
-      if (!filter) return html`<li class="bar-row${peak ? " is-peak" : ""}" title="${item.title ?? ""}">${cells}</li>`;
+      if (!filter) return html`<li class="bar-row${peak ? " is-peak" : ""}"${omitted} title="${item.title ?? ""}">${cells}</li>`;
       const on = selected !== null && String(selected) === item.key;
-      return html`<li><button type="button" class="bar-row bar-row--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}" data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${item.title ?? ""}">${cells}</button></li>`;
+      return html`<li><button type="button" class="bar-row bar-row--filter${peak ? " is-peak" : ""}${on ? " is-selected" : ""}"${omitted} data-filter="${filter}" data-value="${item.key ?? item.label}" aria-pressed="${String(on)}" title="${item.title ?? ""}">${cells}</button></li>`;
     })}
   </ul>`;
 }
@@ -98,10 +104,84 @@ export function columns(items, opts = {}) {
 }
 
 /**
+ * Ponto de uma linha no tempo. `value: null` e um valor protegido (omitido no site publico):
+ * ocupa a sua posicao no eixo, interrompe a linha e a area e nunca vira coordenada, extremo
+ * nem zero. Um zero divulgado (`value: 0`) e um valor como outro qualquer. `display` formata
+ * so valores divulgados.
+ * @typedef {{ label: string, value: number | null, display?: string, title?: string }} LinePoint
+ */
+
+/** Como um valor protegido aparece na tabela e na descricao dos graficos. */
+export const OMITTED = "omitido";
+
+/**
+ * Trechos continuos de valores divulgados (indices dos pontos), quebrados em cada valor protegido.
+ * @param {(number | null)[]} values
+ * @returns {number[][]}
+ */
+export function visibleRuns(values) {
+  /** @type {number[][]} */
+  const runs = [];
+  /** @type {number[]} */
+  let run = [];
+  values.forEach((value, i) => {
+    if (value !== null) {
+      run.push(i);
+      return;
+    }
+    if (run.length) runs.push(run);
+    run = [];
+  });
+  if (run.length) runs.push(run);
+  return runs;
+}
+
+/** "a", "a e b", "a, b e c", "a, b, c e mais 2". @param {string[]} labels */
+function listLabels(labels, limit = 3) {
+  if (labels.length <= 1) return labels.join("");
+  if (labels.length > limit) return `${labels.slice(0, limit).join(", ")} e mais ${fmtNum(labels.length - limit)}`;
+  return `${labels.slice(0, -1).join(", ")} e ${labels[labels.length - 1]}`;
+}
+
+/**
+ * Descricao em texto de uma serie no tempo (o <desc> do grafico): periodo, extremos e omitidos.
+ * Os extremos saem so dos valores divulgados e citam todos os pontos empatados; um valor
+ * protegido nunca entra como zero nem e estimado (nem por diferenca de totais).
+ * @param {LinePoint[]} points
+ */
+export function describeSeries(points) {
+  if (!points.length) return "";
+  const shown = (/** @type {LinePoint} */ p) => (p.value === null ? OMITTED : (p.display ?? fmtNum(p.value)));
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (points.length === 1) return `${first.label}: ${shown(first)}.`;
+  const visible = points.filter((p) => p.value !== null);
+  const omitted = points.length - visible.length;
+  if (!visible.length) return `${fmtNum(points.length)} pontos, de ${first.label} a ${last.label}, todos ${OMITTED}s.`;
+  const parts = [`${fmtNum(points.length)} pontos, de ${first.label} (${shown(first)}) a ${last.label} (${shown(last)}).`];
+  const values = visible.map((p) => /** @type {number} */ (p.value));
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  /** @param {number} value */
+  const at = (value) => {
+    const tied = visible.filter((p) => p.value === value);
+    return `${listLabels(tied.map((p) => p.label))} (${shown(tied[0])}${tied.length > 1 ? " cada" : ""})`;
+  };
+  if (visible.length === 1) parts.push(`Único valor divulgado: ${at(max)}.`);
+  else if (max === min) parts.push(`Todos os valores divulgados são iguais: ${at(max)}.`);
+  else parts.push(`Máximo em ${at(max)}, mínimo em ${at(min)}.`);
+  if (omitted) parts.push(`${omitted === 1 ? `1 ponto ${OMITTED}` : `${fmtNum(omitted)} pontos ${OMITTED}s`}.`);
+  return parts.join(" ");
+}
+
+/**
  * Linha (com area opcional) em SVG que se estica na largura do painel.
- * O SVG tem <title> (o rotulo) e <desc> (resumo: comeco, fim, minimo e maximo), ligados por
+ * O SVG tem <title> (o rotulo) e <desc> (resumo: periodo, maximo, minimo e omitidos), ligados por
  * aria-labelledby/aria-describedby, e vem seguido da tabela com todos os pontos.
- * @param {Datum[]} points
+ * Valores protegidos (`value: null`) mantem a posicao no eixo do tempo e abrem uma lacuna na
+ * linha e na area; um ponto divulgado entre lacunas vira um marcador (sozinho, nao ha linha).
+ * Na tabela eles aparecem como "omitido".
+ * @param {LinePoint[]} points
  * @param {{ height?: number, min?: number, max?: number, area?: boolean, label: string, color?: string, header?: [string, string] }} opts
  */
 export function lineChart(points, opts) {
@@ -109,35 +189,41 @@ export function lineChart(points, opts) {
   if (!points.length) return "";
   const width = 1000;
   const values = points.map((p) => p.value);
-  const min = opts.min ?? Math.min(0, ...values);
-  const max = opts.max ?? Math.max(...values);
+  const known = /** @type {number[]} */ (values.filter((v) => v !== null));
+  // a escala vem so dos valores divulgados: um protegido nao puxa o eixo para o zero
+  const min = opts.min ?? Math.min(0, ...known);
+  const max = opts.max ?? (known.length ? Math.max(...known) : min + 1);
   const span = max - min || 1;
   const pad = 6;
   const step = points.length > 1 ? width / (points.length - 1) : 0;
-  const xy = points.map((p, i) => [i * step, pad + (1 - (p.value - min) / span) * (height - pad * 2)]);
-  const line = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const areaPath = `M0,${height} L${line.replaceAll(" ", " L")} L${width},${height} Z`;
+  const x = (/** @type {number} */ i) => (points.length > 1 ? i * step : width / 2);
+  const xy = (/** @type {number} */ i) => `${x(i).toFixed(1)},${(pad + (1 - (Number(values[i]) - min) / span) * (height - pad * 2)).toFixed(1)}`;
+  const runs = visibleRuns(values);
+  const lines = runs.filter((run) => run.length > 1);
+  const linePath = lines.map((run) => `M${run.map(xy).join(" L")}`).join(" ");
+  const areaPath = lines.map((run) => `M${x(run[0]).toFixed(1)},${height} L${run.map(xy).join(" L")} L${x(run[run.length - 1]).toFixed(1)},${height} Z`).join(" ");
+  // ponto isolado: segmento de comprimento zero com ponta redonda (um circulo nao sobreviveria ao
+  // preserveAspectRatio="none", que estica o SVG so na horizontal)
+  const dotPath = runs
+    .filter((run) => run.length === 1)
+    .map(([i]) => `M${xy(i)} L${xy(i)}`)
+    .join(" ");
   const slot = points.length > 1 ? step : width;
-  const shown = (/** @type {Datum} */ p) => p.display ?? fmtNum(p.value);
-  const peak = points.reduce((a, b) => (b.value > a.value ? b : a));
-  const low = points.reduce((a, b) => (b.value < a.value ? b : a));
+  const cell = (/** @type {LinePoint} */ p) => (p.value === null ? OMITTED : (p.display ?? fmtNum(p.value)));
   const first = points[0];
   const last = points[points.length - 1];
-  const summary =
-    points.length === 1
-      ? `${first.label}: ${shown(first)}.`
-      : `${points.length} pontos, de ${first.label} (${shown(first)}) a ${last.label} (${shown(last)}). Máximo em ${peak.label} (${shown(peak)}), mínimo em ${low.label} (${shown(low)}).`;
   const titleId = uid("chart-title");
   const descId = uid("chart-desc");
 
   return html`<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" style="height:${height}px" role="img" aria-labelledby="${titleId}" aria-describedby="${descId}">
     <title id="${titleId}">${label}</title>
-    <desc id="${descId}">${summary}</desc>
-    ${area ? html`<path d="${areaPath}" fill="${color}" fill-opacity="0.1"></path>` : ""}
-    <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+    <desc id="${descId}">${describeSeries(points)}</desc>
+    ${area && areaPath ? html`<path class="chart-area" d="${areaPath}" fill="${color}" fill-opacity="0.1"></path>` : ""}
+    ${linePath ? html`<path class="chart-line" d="${linePath}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>` : ""}
+    ${dotPath ? html`<path class="chart-dot" d="${dotPath}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>` : ""}
     ${points.map(
       (p, i) =>
-        html`<rect x="${Math.max(0, i * step - slot / 2)}" y="0" width="${slot}" height="${height}" fill="transparent"><title>${p.title ?? `${p.label}: ${shown(p)}`}</title></rect>`,
+        html`<rect x="${Math.max(0, x(i) - slot / 2)}" y="0" width="${slot}" height="${height}" fill="transparent"${p.value === null ? raw(' data-omitted="true"') : ""}><title>${p.title ?? `${p.label}: ${cell(p)}`}</title></rect>`,
     )}
   </svg>
   <div class="chart-axis" aria-hidden="true">
@@ -145,7 +231,7 @@ export function lineChart(points, opts) {
     ${points.length > 2 ? html`<span>${points[Math.floor(points.length / 2)].label}</span>` : ""}
     <span>${last.label}</span>
   </div>
-  ${dataTable(label, header, points.map((p) => [p.label, shown(p)]))}`;
+  ${dataTable(label, header, points.map((p) => [p.label, cell(p)]))}`;
 }
 
 /**
@@ -179,11 +265,13 @@ export function quantileLevel(count, breaks) {
  * Heatmap de um ano (colunas = semanas, linhas = dias da semana, domingo no topo).
  * Dias de importacao suspeita aparecem hachurados em laranja; ficam fora da escala
  * (e da contagem) quando `includeBulk` e falso.
+ * `unit` nomeia a contagem do dia (["sessão", "sessões"] com diario, ["registro", "registros"] sem).
  * @param {Record<string, number>} heatmap dados brutos (todos os dias)
  * @param {number} year
- * @param {{ bulk?: Set<string>, includeBulk?: boolean, interactive?: boolean }} [opts]
+ * @param {{ bulk?: Set<string>, includeBulk?: boolean, interactive?: boolean, unit?: [string, string] }} [opts]
  */
 export function heatmapYear(heatmap, year, opts = {}) {
+  const [one, many] = opts.unit || FILM_UNIT;
   const bulk = opts.bulk || new Set();
   const include = Boolean(opts.includeBulk);
   const interactive = Boolean(opts.interactive);
@@ -228,15 +316,15 @@ export function heatmapYear(heatmap, year, opts = {}) {
       perMonth[d.getMonth()] += count;
       daysPerMonth[d.getMonth()] += 1;
     }
-    const title = count ? `${fmtDate(iso)}: ${fmtNum(count)} ${count === 1 ? "filme" : "filmes"}` : fmtDate(iso);
+    const title = count ? `${fmtDate(iso)}: ${fmtNum(count)} ${count === 1 ? one : many}` : fmtDate(iso);
     cells.push(html`<span class="heat" data-level="${quantileLevel(count, breaks)}" ${count ? dayAttrs(iso, title) : raw('aria-hidden="true"')} title="${title}"></span>`);
   }
 
-  const label = hasBulk ? `Dias com filmes em ${year}, com dias de importação suspeita destacados` : `Dias com filmes em ${year}`;
+  const label = hasBulk ? `Dias com ${many} em ${year}, com dias de importação suspeita destacados` : `Dias com ${many} em ${year}`;
   const role = interactive ? raw(`role="group" aria-label="${escapeHtml(`${label}. Use as setas para andar entre os dias e Enter para ver os filmes.`)}"`) : raw(`role="img" aria-label="${escapeHtml(label)}"`);
   const table = dataTable(
-    `Filmes por mês em ${year}`,
-    ["Mês", "Filmes", "Dias com filme"],
+    `${capitalize(many)} por mês em ${year}`,
+    ["Mês", capitalize(many), `Dias com ${one}`],
     MONTH_NAMES.map((name, i) => [name, fmtNum(perMonth[i]), fmtNum(daysPerMonth[i])]),
   );
   return html`<div class="heatmap" ${role}>${cells}</div>
@@ -249,18 +337,22 @@ export function heatmapYear(heatmap, year, opts = {}) {
 
 const MONTH_NAMES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
+/** "sessões" -> "Sessões". @param {string} word */
+const capitalize = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+
 /** Nivel visual (data-level 0..4) de cada classe publica: as tres classes ficam bem separadas. */
 const CLASS_LEVEL = [0, 1, 3, 4];
 
 /**
  * Heatmap do site publico: cada dia mostra so a classe ("1–2", "3–5", "6+"), nunca a contagem.
- * Nao e interativo (nao ha lista de filmes por dia no publico). A tabela traz os filmes por mes
- * (agregado, com "—" nos meses omitidos) e os dias com filme.
+ * Nao e interativo (nao ha lista de filmes por dia no publico). A tabela traz a contagem por mes
+ * (agregado, com "omitido" nos meses protegidos, nunca 0) e os dias com registro.
  * @param {Record<string, number>} classes {iso: indice da classe, 1..3}
  * @param {number} year
- * @param {{ labels: string[], months: (number | null)[], bulk?: Set<string>, hiddenText?: string }} opts
+ * @param {{ labels: string[], months: (number | null)[], bulk?: Set<string>, hiddenText?: string, unit?: [string, string] }} opts
  */
 export function heatmapClasses(classes, year, opts) {
+  const [one, many] = opts.unit || FILM_UNIT;
   const bulk = opts.bulk || new Set();
   const labels = opts.labels;
   const first = new Date(year, 0, 1);
@@ -280,17 +372,17 @@ export function heatmapClasses(classes, year, opts) {
       continue;
     }
     if (cls) daysPerMonth[d.getMonth()] += 1;
-    const title = cls ? `${fmtDate(iso)}: ${labels[cls - 1] ?? ""} filmes` : fmtDate(iso);
+    const title = cls ? `${fmtDate(iso)}: ${labels[cls - 1] ?? ""} ${many}` : fmtDate(iso);
     cells.push(html`<span class="heat" data-level="${CLASS_LEVEL[cls] ?? 0}" aria-hidden="true" title="${title}"></span>`);
   }
-  const label = `Dias com filmes em ${year}, por faixa de quantidade (${labels.join(", ")} filmes)`;
+  const label = `Dias com ${many} em ${year}, por faixa de quantidade (${labels.join(", ")} ${many})`;
   const table = dataTable(
-    `Filmes por mês em ${year}`,
-    ["Mês", "Filmes", "Dias com filme"],
-    MONTH_NAMES.map((name, i) => [name, opts.months[i] === null ? (opts.hiddenText ?? "—") : fmtNum(opts.months[i] ?? 0), fmtNum(daysPerMonth[i])]),
+    `${capitalize(many)} por mês em ${year}`,
+    ["Mês", capitalize(many), `Dias com ${one}`],
+    MONTH_NAMES.map((name, i) => [name, opts.months[i] === null ? (opts.hiddenText ?? OMITTED) : fmtNum(opts.months[i] ?? 0), fmtNum(daysPerMonth[i])]),
   );
   return html`<div class="heatmap" role="img" aria-label="${label}">${cells}</div>
-    <div class="heat-legend" aria-hidden="true">filmes no dia:
+    <div class="heat-legend" aria-hidden="true">${many} no dia:
       ${labels.map((l, i) => html`<span class="heat" data-level="${CLASS_LEVEL[i + 1]}"></span> ${l}`)}
       ${hasBulk ? html`<span class="heat-legend-gap"></span><span class="heat is-bulk"></span> importação suspeita` : ""}
     </div>

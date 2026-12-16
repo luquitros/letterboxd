@@ -16,7 +16,7 @@ import {
   plural,
 } from "./lib/format.js";
 import { html, mount, setVisible } from "./lib/html.js";
-import { countUp, revealAll } from "./lib/motion.js";
+import { focusPeriod, renderPeriod } from "./lib/period.js";
 import { describeReasons } from "./lib/bulk.js";
 import {
   activeFilters,
@@ -35,7 +35,7 @@ import {
 } from "./lib/filters.js";
 import { posterAt, posterSrcset } from "./lib/poster.js";
 import { dotPlot, ratingGroups, releaseChart, scatterChart, scatterData } from "./lib/plots.js";
-import { loadStats, rewatchesOn, statsBulk, timelineView, viewFromHeatmap, yearEdges } from "./lib/stats.js";
+import { continuousMonths, loadStats, rewatchesOn, statsBulk, timeUnit, timelineView, viewFromHeatmap, yearEdges } from "./lib/stats.js";
 import { rhythm } from "./lib/timeline.js";
 import {
   HIDDEN,
@@ -58,7 +58,8 @@ import {
 
 /** Largura que um poster ocupa na grade (components.css, .posters), medida de 320 a 1360px de tela. */
 const POSTER_SIZES = "(max-width: 520px) 40vw, (max-width: 700px) 200px, 160px";
-/** @typedef {ReturnType<typeof viewFromHeatmap>} View */
+/** Numeros de tempo do recorte; no publico, `monthly` tem `null` nos meses protegidos. @typedef {ReturnType<typeof viewFromHeatmap> | ReturnType<typeof publicView>} View */
+/** Resumo do recorte; no publico, `films` e `rewatches` omitidos ficam `null`. @typedef {ReturnType<typeof summarizeFilms> | ReturnType<typeof scopeOfAgg>} Scope */
 /** @typedef {import("./lib/filters.js").Film} Film */
 /** @typedef {import("./lib/filters.js").FilterKey} FilterKey */
 /** @typedef {{ value: string, label: string, drill?: { title: string, films: Film[] } | null }} Card */
@@ -143,60 +144,27 @@ function weekdayTotals(heatmap) {
   return totals;
 }
 
-/** Serie mensal continua (meses sem filme = 0). @param {Record<string, number>} monthly */
-function continuousMonths(monthly) {
-  const keys = Object.keys(monthly).sort();
-  if (!keys.length) return [];
-  const [startY, startM] = keys[0].split("-").map(Number);
-  const [endY, endM] = keys[keys.length - 1].split("-").map(Number);
-  const series = [];
-  let y = startY;
-  let m = startM;
-  while (y < endY || (y === endY && m <= endM)) {
-    const key = `${y}-${String(m).padStart(2, "0")}`;
-    series.push({ key, value: monthly[key] || 0 });
-    m += 1;
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
+/** @param {Stats} s @param {View} v @param {Scope | null} scope */
+function renderHero(s, v, scope) {
+  // O título e o resumo mudam no mesmo quadro dos filtros.
+  const year = state.pub ? state.pubYear : state.filters.year;
+  const [one, many] = s.date_source === "diary" ? ["sessão", "sessões"] : ["registro", "registros"];
+  const total = scope ? scope.films : s.total;
+  const entries = state.pub ? agg().viewings : v.viewings;
+  const days = state.pub ? agg().rhythm.active_days : Object.keys(v.heatmap).length;
+  const titles = (total === 1 ? "título" : "títulos") + (scope ? "" : " no catálogo");
+  mount("heroTitle", year ? `Painel de ${year}` : scope ? "Painel do recorte" : "Painel do histórico");
+  mount("heroLead", html`
+    <strong>${plural(entries, one, many)}</strong>
+    <span><span id="heroTotal">${total == null ? HIDDEN : fmtNum(total)}</span> ${titles}</span>
+    <span>${plural(days, "dia", "dias")} com ${one}</span>
+  `);
+  const reel = document.getElementById("yearReel");
+  if (reel instanceof HTMLAnchorElement) {
+    reel.href = `wrapped_generator.html?ano=${encodeURIComponent(year || "all")}`;
+    reel.textContent = year ? `Retrospectiva de ${year} →` : "Retrospectiva completa →";
   }
-  return series;
-}
-
-/** @param {Stats} s @param {View} v @param {boolean} animate @param {ReturnType<typeof summarizeFilms> | null} scope resumo do recorte (null sem filtro) */
-function renderHero(s, v, animate, scope) {
-  const years = Object.keys(v.byYear);
-  const [topMonth, topMonthCount] = topEntry(v.monthly);
-  const motion = animate ? {} : { duration: 1 };
-  if (years.length) {
-    mount("heroEyebrow", `programa pessoal · ${years[0]} — ${years[years.length - 1]}`);
-  }
-  const heroTotal = scope ? scope.films : s.total;
-  if (heroTotal == null) mount("heroTotal", HIDDEN);
-  else countUp(document.getElementById("heroTotal"), heroTotal, motion);
-  countUp(document.getElementById("kpiYears"), v.activeYears, motion);
-  countUp(document.getElementById("kpiAvg"), v.avgPerYear, motion);
-  const avg = scope ? scope.avgRating : (s.ratings?.media_geral ?? null);
-  if (avg !== null) countUp(document.getElementById("kpiRating"), avg, { decimals: 1, prefix: "★ ", ...motion });
-  else mount("kpiRating", "—");
-  if (topMonth) {
-    mount("kpiMonthLabel", `mês recorde · ${monthLabel(topMonth)}`);
-    countUp(document.getElementById("kpiMonth"), topMonthCount, motion);
-  } else {
-    mount("kpiMonthLabel", "mês recorde");
-    mount("kpiMonth", "—");
-  }
-
-  const parts = [plural(v.activeYears, "ano de sessões", "anos de sessões")];
-  const ratedCount = scope ? scope.rated : (s.ratings?.total_avaliados ?? 0);
-  if (scope ? scope.rated : s.ratings) parts.push(countText(ratedCount, "nota dada", "notas dadas"));
-  let lead = parts.join(", ");
-  if (topMonth) {
-    lead += ` e um recorde de ${plural(topMonthCount, "filme", "filmes")} em ${MONTHS_LONG[Number(topMonth.slice(5, 7)) - 1]} de ${topMonth.slice(0, 4)}`;
-  }
-  mount("heroLead", `${lead[0].toUpperCase()}${lead.slice(1)}. Cada painel abaixo responde a uma pergunta sobre o seu jeito de ver filmes.`);
-  mount("updatedAt", `atualizado em ${fmtDate(s.gerado_em)}`);
+  mount("updatedAt", `Gerado em ${fmtDate(s.gerado_em)}`);
   mount("footerDate", `gerado em ${fmtDate(s.gerado_em)} a partir do export do Letterboxd`);
 }
 
@@ -243,6 +211,10 @@ function bulkNotice(bulk, include) {
 
 /** @param {Stats} s @param {import("./lib/bulk.js").BulkInfo} bulk @param {boolean} include */
 function renderDateNotice(s, bulk, include) {
+  const origin = s.date_source === "diary" ? "Datas do diário" : "Datas de registro na lista";
+  const action = include ? "na análise" : "fora da análise";
+  const bulkInfo = bulk.records ? ` · ${plural(bulk.records, "registro em massa", "registros em massa")} ${action}` : "";
+  mount("originSummary", `${origin}${bulkInfo} · Ver critérios`);
   mount("dateNotice", html`${dateSourceNotice(s)}${bulkNotice(bulk, include)}`);
   setVisible("dateNotice", true);
 }
@@ -284,7 +256,7 @@ function rhythmCards(r, drills) {
   return cards;
 }
 
-/** @param {Stats} s @param {View} v @param {ReturnType<typeof summarizeFilms> | null} scope */
+/** @param {Stats} s @param {View} v @param {Scope | null} scope */
 function renderInsights(s, v, scope) {
   /** @type {Card[]} */
   const cards = [];
@@ -332,30 +304,37 @@ function renderInsights(s, v, scope) {
 
 /** @param {Stats} s @param {View} v */
 function renderTime(s, v) {
+  // com diario, cada linha e uma sessao; sem diario, um registro por titulo (data do registro)
+  const unit = timeUnit(s.date_source);
+  const year = state.pub ? state.pubYear : state.filters.year;
+  // mes protegido (null) mantem a posicao e abre uma lacuna: nao recebe 0 nem e estimado
   const series = continuousMonths(v.monthly);
   mount(
     "timeline",
     lineChart(
       series.map((p) =>
-        "hidden" in v && v.hidden.has(p.key)
-          ? { label: monthLabel(p.key), value: p.value, display: HIDDEN, title: `${monthLabel(p.key)}: ${HIDDEN_TITLE}` }
-          : { label: monthLabel(p.key), value: p.value, title: `${monthLabel(p.key)}: ${plural(p.value, "filme", "filmes")}` },
+        p.value === null
+          ? { label: monthLabel(p.key), value: null, title: `${monthLabel(p.key)}: ${HIDDEN_TITLE}` }
+          : { label: monthLabel(p.key), value: p.value, title: `${monthLabel(p.key)}: ${plural(p.value, unit.one, unit.many)}` },
       ),
-      { label: "Filmes por mês ao longo do histórico", height: 170, header: ["Mês", "Filmes"] },
+      { label: `${unit.Many} por mês ${year ? `em ${year}` : "ao longo do histórico"}`, height: 170, header: ["Mês", unit.Many] },
     ),
   );
+  const gaps = series.some((p) => p.value === null) ? " Meses protegidos no site público aparecem como lacunas e não entram no máximo nem no mínimo." : "";
+  mount("timelineSub", `${unit.Many} por mês, ${unit.basis}.${gaps}`);
 
   renderHeatmap(s, v);
 
   // cada grafico ignora o proprio filtro: mostra as alternativas e destaca a escolhida
   const yv = viewFor("year");
   const byYear = Object.entries(yv.byYear);
-  mount("years", columns(byYear.map(([label, value]) => ({ label, value })), filterOpts("year")));
+  mount("yearsTitle", `${unit.Many} por ano`);
+  mount("years", columns(byYear.map(([label, value]) => ({ label, value, title: `${label}: ${plural(value, unit.one, unit.many)}` })), filterOpts("year")));
   const [bestYear, bestCount] = topEntry(yv.byYear);
   const viewings = byYear.reduce((sum, [, c]) => sum + c, 0);
   if (bestYear && viewings) {
     const share = Math.round((bestCount / viewings) * 100);
-    mount("yearsSub", share >= 50 ? `${bestYear} sozinho tem ${share}% do histórico.` : `${bestYear} foi o ano mais intenso, com ${plural(bestCount, "filme", "filmes")}.`);
+    mount("yearsSub", share >= 50 ? `${bestYear} sozinho tem ${share}% do histórico.` : `${bestYear} foi o ano mais intenso, com ${plural(bestCount, unit.one, unit.many)}.`);
   } else {
     mount("yearsSub", "");
   }
@@ -380,7 +359,7 @@ function renderTime(s, v) {
   /** @type {(number | null)[]} */
   let months = new Array(12).fill(0);
   if (state.pub) months = agg().months;
-  else for (const [ym, count] of Object.entries(viewFor("month").monthly)) months[Number(ym.slice(5, 7)) - 1] = (months[Number(ym.slice(5, 7)) - 1] ?? 0) + count;
+  else for (const [ym, count] of Object.entries(viewFor("month").monthly)) if (count !== null) months[Number(ym.slice(5, 7)) - 1] = (months[Number(ym.slice(5, 7)) - 1] ?? 0) + count;
   mount(
     "months",
     barList(
@@ -392,7 +371,7 @@ function renderTime(s, v) {
       { mono: true, ...filterOpts("month") },
     ),
   );
-  mount("monthsSub", state.pubYear ? `Mês a mês em ${state.pubYear}.` : "Todos os anos somados, mês a mês.");
+  mount("monthsSub", year ? `${unit.Many} em ${year}, mês a mês.` : `${unit.Many} de todos os anos somados, mês a mês.`);
   mount("tempoInfo", html`${coverageTempo(s, v)}${verdictList(s, ["tempo"])}`);
 
   renderDecades(s);
@@ -473,13 +452,14 @@ function renderHeatmap(s, v) {
   const selected = state.heatYear;
   const suspected = state.bulk?.suspected || new Set();
   mount("heatYears", pills(heatYears.map((y) => ({ value: y, label: y })), selected, "Ano do heatmap"));
-  mount("heatmap", heatmapYear(raw, Number(selected), { bulk: suspected, includeBulk: state.includeBulk, interactive: Boolean(state.films) }));
+  const unit = timeUnit(s.date_source);
+  mount("heatmap", heatmapYear(raw, Number(selected), { bulk: suspected, includeBulk: state.includeBulk, interactive: Boolean(state.films), unit: [unit.one, unit.many] }));
 
   const days = Object.entries(v.heatmap).filter(([d]) => d.startsWith(selected));
-  const films = days.reduce((sum, [, c]) => sum + c, 0);
+  const entries = days.reduce((sum, [, c]) => sum + c, 0);
   const bulkDays = Object.entries(raw).filter(([d]) => d.startsWith(selected) && suspected.has(d));
   const bulkRecords = bulkDays.reduce((sum, [, c]) => sum + c, 0);
-  let sub = `${selected}: ${plural(films, "filme", "filmes")} em ${plural(days.length, "dia", "dias")}.`;
+  let sub = `${selected}: ${plural(entries, unit.one, unit.many)} em ${plural(days.length, "dia", "dias")}.`;
   if (bulkDays.length) {
     sub += state.includeBulk
       ? ` Inclui ${plural(bulkRecords, "registro", "registros")} de importação suspeita.`
@@ -538,11 +518,12 @@ function renderPublicHeatmap(s) {
   const year = state.heatYear;
   const a = s.years[year];
   const labels = heatLabels(s);
+  const unit = timeUnit(s.date_source);
   mount("heatYears", pills(years.map((y) => ({ value: y, label: y })), year, "Ano do heatmap"));
-  mount("heatmap", heatmapClasses(heatClassesOf(s, year), Number(year), { labels, months: a.months, bulk: state.bulk?.suspected }));
+  mount("heatmap", heatmapClasses(heatClassesOf(s, year), Number(year), { labels, months: a.months, bulk: state.bulk?.suspected, unit: [unit.one, unit.many] }));
   mount(
     "heatSub",
-    `${year}: ${plural(a.viewings, "filme", "filmes")} em ${plural(a.rhythm.active_days, "dia", "dias")}. Cada dia mostra a faixa (${labels.join(", ")} filmes), não o número exato.`,
+    `${year}: ${plural(a.viewings, unit.one, unit.many)} em ${plural(a.rhythm.active_days, "dia", "dias")}. Cada dia mostra a faixa (${labels.join(", ")} ${unit.many}), não o número exato.`,
   );
   /** @type {Card[]} */
   const cards = [];
@@ -553,7 +534,7 @@ function renderPublicHeatmap(s) {
     cards.push({ value: edges.last.name, label: `último ${what} de ${year}` });
   }
   cards.push(...rhythmCards(rhythmOfAgg(a), null));
-  if (a.top_day) cards.push({ value: plural(a.top_day.count, "filme", "filmes"), label: `dia mais cheio de ${year}, ${fmtDate(a.top_day.iso)}` });
+  if (a.top_day) cards.push({ value: plural(a.top_day.count, unit.one, unit.many), label: `dia mais cheio de ${year}, ${fmtDate(a.top_day.iso)}` });
   if (s.date_source === "diary" && a.rewatches != null) cards.push({ value: fmtNum(a.rewatches), label: `reassistidos em ${year}` });
   mount("heatFacts", insightCards(cards));
   setVisible("heatFacts", cards.length > 0);
@@ -561,11 +542,12 @@ function renderPublicHeatmap(s) {
 
 /** Base de "Quando você assiste": quantas visualizacoes entram e o que fica fora. @param {Stats} s @param {View} v */
 function coverageTempo(s, v) {
-  const parts = [plural(v.viewings, "visualização", "visualizações")];
+  const unit = timeUnit(s.date_source);
+  const parts = [plural(v.viewings, unit.one, unit.many)];
   const excluded = "excludedRecords" in v ? Number(v.excludedRecords || 0) : 0;
   if (excluded) parts.push(`${plural(excluded, "registro", "registros")} de importação suspeita fora`);
-  parts.push(s.date_source === "diary" ? "datas reais do diário" : "datas de registro no Letterboxd");
-  if (state.pub) parts.push("anos com menos de 3 filmes ficam fora do filtro");
+  parts.push(s.date_source === "diary" ? "datas reais do diário" : "datas de registro no Letterboxd, não da sessão");
+  if (state.pub) parts.push(`anos com menos de 3 ${unit.many} ficam fora do filtro`);
   return html`<p class="coverage">Base: ${parts.join(" · ")}.</p>`;
 }
 
@@ -684,13 +666,13 @@ function renderPatterns(s) {
   mount("padroesInfo", verdictList(s, ["padroes"]));
 }
 
-/** Redesenha tudo o que depende das datas. @param {boolean} animate */
-function renderTimeDependent(animate) {
+/** Redesenha tudo o que depende das datas. */
+function renderTimeDependent() {
   const s = state.stats;
   if (!s || !state.bulk) return;
   const v = viewFor();
   const scope = state.pub ? (state.pubYear ? scopeOfAgg(agg()) : null) : state.films && isFiltered(state.filters) ? summarizeFilms(scopeFilms()) : null;
-  renderHero(s, v, animate, scope);
+  renderHero(s, v, scope);
   renderDateNotice(s, state.bulk, state.includeBulk);
   renderInsights(s, v, scope);
   renderTime(s, v);
@@ -1003,25 +985,24 @@ function renderFilterBar() {
   if (state.pub && state.stats) {
     const years = publicYears(state.stats);
     setVisible("filters", years.length > 0);
-    mount("filterYears", pills([{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.pubYear ?? "", "Filtrar por ano", "year"));
+    renderPeriod("filterYears", [{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.pubYear ?? "", "Ano do painel", "year");
     mount("filterChips", "");
     const a = agg();
-    mount("filterStatus", `${plural(a.viewings, "visualização", "visualizações")} · ${countText(a.films, "filme", "filmes")}${state.pubYear ? ` em ${state.pubYear}` : ""}`);
+    const unit = timeUnit(state.stats.date_source);
+    // entradas (sessoes ou registros) e titulos unicos sao contas diferentes; um titulo omitido fica "—"
+    mount("filterStatus", `${plural(a.viewings, unit.one, unit.many)} · ${countText(a.films, "título", "títulos")}${state.pubYear ? ` em ${state.pubYear}` : ""}`);
     setVisible("filterClear", Boolean(state.pubYear));
     setVisible("drillOpen", false);
     mount(
       "filtersHint",
-      "Escolha um ano aqui ou numa coluna de “Filmes por ano”. No site público os números vêm agregados por ano: contagens abaixo de 3 aparecem como “—” ou somadas em “Outros”.",
+      `Escolha um ano aqui ou numa coluna de “${unit.Many} por ano”. No site público os números vêm agregados por ano: contagens abaixo de 3 aparecem como “—” ou somadas em “Outros”.`,
     );
     return;
   }
   setVisible("filters", Boolean(state.films));
   if (!state.films) return;
   const years = [...new Set(state.films.map((f) => f.wy))].sort();
-  mount(
-    "filterYears",
-    pills([{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.filters.year ?? "", "Filtrar por ano", "year"),
-  );
+  renderPeriod("filterYears", [{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.filters.year ?? "", "Ano do painel", "year");
   const chips = activeFilters(state.filters).filter((f) => f.key !== "year");
   mount(
     "filterChips",
@@ -1033,10 +1014,11 @@ function renderFilterBar() {
   const films = scopeFilms();
   const unique = uniqueFilms(films).length;
   const filtered = isFiltered(state.filters);
+  const unit = timeUnit(state.stats?.date_source);
   mount(
     "filterStatus",
     films.length
-      ? `${plural(films.length, "visualização", "visualizações")} · ${plural(unique, "filme", "filmes")}${filtered ? " no recorte" : ""}`
+      ? `${plural(films.length, unit.one, unit.many)} · ${plural(unique, "título", "títulos")}${filtered ? " no recorte" : ""}`
       : "Nenhum filme neste recorte",
   );
   setVisible("filterClear", filtered);
@@ -1062,14 +1044,14 @@ function syncUrl() {
   }
 }
 
-/** Redesenha tudo o que depende de filtros ou da escolha sobre importacao. @param {boolean} [animate] */
-function refresh(animate = false) {
+/** Redesenha tudo o que depende de filtros ou da escolha sobre importacao. */
+function refresh() {
   const s = state.stats;
   if (!s || !state.bulk) return;
   state.drills.clear();
   syncUrl();
   renderFilterBar();
-  renderTimeDependent(animate);
+  renderTimeDependent();
   if (s.tmdb) {
     const t = tmdbView(s);
     renderGenres(t);
@@ -1109,7 +1091,6 @@ function openDrill(title, films) {
 }
 
 function renderError() {
-  mount("updatedAt", "dados não encontrados");
   mount(
     "main",
     html`<div class="empty"><strong>Não foi possível carregar os dados.</strong>Rode <code>letterboxd</code> para gerar o <code>stats.json</code> e as páginas.</div>`,
@@ -1117,6 +1098,13 @@ function renderError() {
 }
 
 function bindEvents() {
+  document.getElementById("filterYears")?.addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    const year = event.target.value || null;
+    if (state.pub) state.pubYear = year;
+    else state.filters.year = year;
+    refresh();
+  });
   document.getElementById("heatYears")?.addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
     if (!(button instanceof HTMLElement) || !button.dataset.value || !state.stats) return;
@@ -1137,7 +1125,7 @@ function bindEvents() {
     const button = /** @type {HTMLElement} */ (event.target).closest("#bulkToggle");
     if (!button) return;
     state.includeBulk = !state.includeBulk;
-    refresh(false);
+    refresh();
     document.getElementById("bulkToggle")?.focus();
   });
 
@@ -1145,25 +1133,26 @@ function bindEvents() {
   document.addEventListener("click", (event) => {
     const target = /** @type {HTMLElement} */ (event.target);
     const control = target.closest("[data-filter]");
+    const origin = control?.closest("#years") ? "#years " : "";
     if (control instanceof HTMLElement && state.pub && control.dataset.filter === "year") {
       const value = control.dataset.value || null;
       state.pubYear = value === state.pubYear ? null : value;
-      refresh(false);
-      /** @type {HTMLElement | null} */ (document.querySelector(`[data-filter="year"][data-value="${CSS.escape(control.dataset.value ?? "")}"]`))?.focus();
+      refresh();
+      /** @type {HTMLElement | null} */ (document.querySelector(`${origin}[data-filter="year"][data-value="${CSS.escape(control.dataset.value ?? "")}"]`))?.focus();
       return;
     }
     if (control instanceof HTMLElement && state.films) {
       const key = /** @type {FilterKey} */ (control.dataset.filter);
       const value = control.dataset.value ?? "";
       state.filters = toggleFilter(state.filters, key, value);
-      refresh(false);
-      /** @type {HTMLElement | null} */ (document.querySelector(`[data-filter="${key}"][data-value="${CSS.escape(value)}"]`))?.focus();
+      refresh();
+      /** @type {HTMLElement | null} */ (document.querySelector(`${origin}[data-filter="${key}"][data-value="${CSS.escape(value)}"]`))?.focus();
       return;
     }
     const chip = target.closest("[data-clear]");
     if (chip instanceof HTMLElement) {
       state.filters = { ...state.filters, [/** @type {FilterKey} */ (chip.dataset.clear)]: null };
-      refresh(false);
+      refresh();
       return;
     }
     const drill = target.closest("[data-drill]");
@@ -1184,7 +1173,8 @@ function bindEvents() {
   document.getElementById("filterClear")?.addEventListener("click", () => {
     state.pubYear = null;
     state.filters = emptyFilters();
-    refresh(false);
+    refresh();
+    focusPeriod("filterYears");
   });
   document.getElementById("drillOpen")?.addEventListener("click", () => {
     const labels = activeFilters(state.filters).map((f) => filterLabel(f.key, f.value));
@@ -1217,7 +1207,6 @@ async function main() {
   const stats = await loadStats();
   if (!stats) {
     renderError();
-    revealAll();
     return;
   }
   state.stats = stats;
@@ -1235,8 +1224,8 @@ async function main() {
   bindEvents();
   renderTmdb(stats);
   renderRatings(stats);
-  refresh(true);
-  revealAll();
+  refresh();
 }
 
-main();
+// A pagina sai de js-pending (ver base.css) com a primeira montagem pronta, mesmo se ela falhar.
+main().finally(() => document.documentElement.classList.remove("js-pending"));

@@ -49,6 +49,25 @@ export function ensurePublicSite() {
   return PUBLIC_SITE;
 }
 
+/**
+ * Amostra publica na escala de um historico real (1.300 filmes sinteticos, varios anos), a mesma
+ * que o Lighthouse do CI usa. Os testes leem os totais do stats.json gerado, nunca de constantes.
+ */
+export const PUBLIC_1300_SITE = resolve(ROOT, "build/e2e-public-1300");
+export function ensurePublic1300Site() {
+  const python = process.env.PYTHON || "python";
+  execFileSync(python, ["-m", "tests.e2e.fixture_site", PUBLIC_1300_SITE, "--no-posters", "--public", "--films", "1300"], { cwd: ROOT, stdio: "inherit" });
+  return PUBLIC_1300_SITE;
+}
+
+/** Site gerado so com o watched.csv (sem diary.csv): um registro por titulo, na data do registro. */
+export const WATCHED_SITE = resolve(ROOT, "build/e2e-watched");
+export function ensureWatchedSite() {
+  const python = process.env.PYTHON || "python";
+  execFileSync(python, ["-m", "tests.e2e.fixture_site", WATCHED_SITE, "--no-diary"], { cwd: ROOT, stdio: "inherit" });
+  return WATCHED_SITE;
+}
+
 /** Servidor HTTP estatico (como o GitHub Pages) na porta livre que o sistema der. */
 export async function startServer(root = SITE) {
   const server = createServer((req, res) => {
