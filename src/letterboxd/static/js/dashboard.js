@@ -16,7 +16,7 @@ import {
   plural,
 } from "./lib/format.js";
 import { html, mount, setVisible } from "./lib/html.js";
-import { countUp, revealAll } from "./lib/motion.js";
+import { focusPeriod, renderPeriod } from "./lib/period.js";
 import { describeReasons } from "./lib/bulk.js";
 import {
   activeFilters,
@@ -164,39 +164,27 @@ function continuousMonths(monthly) {
   return series;
 }
 
-/** @param {Stats} s @param {View} v @param {boolean} animate @param {ReturnType<typeof summarizeFilms> | null} scope resumo do recorte (null sem filtro) */
-function renderHero(s, v, animate, scope) {
-  const years = Object.keys(v.byYear);
-  const [topMonth, topMonthCount] = topEntry(v.monthly);
-  const motion = animate ? {} : { duration: 1 };
-  if (years.length) {
-    mount("heroEyebrow", `programa pessoal · ${years[0]} — ${years[years.length - 1]}`);
+/** @param {Stats} s @param {View} v @param {ReturnType<typeof summarizeFilms> | null} scope */
+function renderHero(s, v, scope) {
+  // O título e o resumo mudam no mesmo quadro dos filtros.
+  const year = state.pub ? state.pubYear : state.filters.year;
+  const [one, many] = s.date_source === "diary" ? ["sessão", "sessões"] : ["registro", "registros"];
+  const total = scope ? scope.films : s.total;
+  const entries = state.pub ? agg().viewings : v.viewings;
+  const days = state.pub ? agg().rhythm.active_days : Object.keys(v.heatmap).length;
+  const titles = (total === 1 ? "título" : "títulos") + (scope ? "" : " no catálogo");
+  mount("heroTitle", year ? `Painel de ${year}` : scope ? "Painel do recorte" : "Painel do histórico");
+  mount("heroLead", html`
+    <strong>${plural(entries, one, many)}</strong>
+    <span><span id="heroTotal">${total == null ? HIDDEN : fmtNum(total)}</span> ${titles}</span>
+    <span>${plural(days, "dia", "dias")} com ${one}</span>
+  `);
+  const reel = document.getElementById("yearReel");
+  if (reel instanceof HTMLAnchorElement) {
+    reel.href = `wrapped_generator.html?ano=${encodeURIComponent(year || "all")}`;
+    reel.textContent = year ? `Retrospectiva de ${year} →` : "Retrospectiva completa →";
   }
-  const heroTotal = scope ? scope.films : s.total;
-  if (heroTotal == null) mount("heroTotal", HIDDEN);
-  else countUp(document.getElementById("heroTotal"), heroTotal, motion);
-  countUp(document.getElementById("kpiYears"), v.activeYears, motion);
-  countUp(document.getElementById("kpiAvg"), v.avgPerYear, motion);
-  const avg = scope ? scope.avgRating : (s.ratings?.media_geral ?? null);
-  if (avg !== null) countUp(document.getElementById("kpiRating"), avg, { decimals: 1, prefix: "★ ", ...motion });
-  else mount("kpiRating", "—");
-  if (topMonth) {
-    mount("kpiMonthLabel", `mês recorde · ${monthLabel(topMonth)}`);
-    countUp(document.getElementById("kpiMonth"), topMonthCount, motion);
-  } else {
-    mount("kpiMonthLabel", "mês recorde");
-    mount("kpiMonth", "—");
-  }
-
-  const parts = [plural(v.activeYears, "ano de sessões", "anos de sessões")];
-  const ratedCount = scope ? scope.rated : (s.ratings?.total_avaliados ?? 0);
-  if (scope ? scope.rated : s.ratings) parts.push(countText(ratedCount, "nota dada", "notas dadas"));
-  let lead = parts.join(", ");
-  if (topMonth) {
-    lead += ` e um recorde de ${plural(topMonthCount, "filme", "filmes")} em ${MONTHS_LONG[Number(topMonth.slice(5, 7)) - 1]} de ${topMonth.slice(0, 4)}`;
-  }
-  mount("heroLead", `${lead[0].toUpperCase()}${lead.slice(1)}. Cada painel abaixo responde a uma pergunta sobre o seu jeito de ver filmes.`);
-  mount("updatedAt", `atualizado em ${fmtDate(s.gerado_em)}`);
+  mount("updatedAt", `Gerado em ${fmtDate(s.gerado_em)}`);
   mount("footerDate", `gerado em ${fmtDate(s.gerado_em)} a partir do export do Letterboxd`);
 }
 
@@ -243,6 +231,10 @@ function bulkNotice(bulk, include) {
 
 /** @param {Stats} s @param {import("./lib/bulk.js").BulkInfo} bulk @param {boolean} include */
 function renderDateNotice(s, bulk, include) {
+  const origin = s.date_source === "diary" ? "Datas do diário" : "Datas de registro na lista";
+  const action = include ? "na análise" : "fora da análise";
+  const bulkInfo = bulk.records ? ` · ${plural(bulk.records, "registro em massa", "registros em massa")} ${action}` : "";
+  mount("originSummary", `${origin}${bulkInfo} · Ver critérios`);
   mount("dateNotice", html`${dateSourceNotice(s)}${bulkNotice(bulk, include)}`);
   setVisible("dateNotice", true);
 }
@@ -684,13 +676,13 @@ function renderPatterns(s) {
   mount("padroesInfo", verdictList(s, ["padroes"]));
 }
 
-/** Redesenha tudo o que depende das datas. @param {boolean} animate */
-function renderTimeDependent(animate) {
+/** Redesenha tudo o que depende das datas. */
+function renderTimeDependent() {
   const s = state.stats;
   if (!s || !state.bulk) return;
   const v = viewFor();
   const scope = state.pub ? (state.pubYear ? scopeOfAgg(agg()) : null) : state.films && isFiltered(state.filters) ? summarizeFilms(scopeFilms()) : null;
-  renderHero(s, v, animate, scope);
+  renderHero(s, v, scope);
   renderDateNotice(s, state.bulk, state.includeBulk);
   renderInsights(s, v, scope);
   renderTime(s, v);
@@ -1003,7 +995,7 @@ function renderFilterBar() {
   if (state.pub && state.stats) {
     const years = publicYears(state.stats);
     setVisible("filters", years.length > 0);
-    mount("filterYears", pills([{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.pubYear ?? "", "Filtrar por ano", "year"));
+    renderPeriod("filterYears", [{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.pubYear ?? "", "Ano do painel", "year");
     mount("filterChips", "");
     const a = agg();
     mount("filterStatus", `${plural(a.viewings, "visualização", "visualizações")} · ${countText(a.films, "filme", "filmes")}${state.pubYear ? ` em ${state.pubYear}` : ""}`);
@@ -1018,10 +1010,7 @@ function renderFilterBar() {
   setVisible("filters", Boolean(state.films));
   if (!state.films) return;
   const years = [...new Set(state.films.map((f) => f.wy))].sort();
-  mount(
-    "filterYears",
-    pills([{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.filters.year ?? "", "Filtrar por ano", "year"),
-  );
+  renderPeriod("filterYears", [{ value: "", label: "Todos" }, ...years.map((y) => ({ value: y, label: y }))], state.filters.year ?? "", "Ano do painel", "year");
   const chips = activeFilters(state.filters).filter((f) => f.key !== "year");
   mount(
     "filterChips",
@@ -1062,14 +1051,14 @@ function syncUrl() {
   }
 }
 
-/** Redesenha tudo o que depende de filtros ou da escolha sobre importacao. @param {boolean} [animate] */
-function refresh(animate = false) {
+/** Redesenha tudo o que depende de filtros ou da escolha sobre importacao. */
+function refresh() {
   const s = state.stats;
   if (!s || !state.bulk) return;
   state.drills.clear();
   syncUrl();
   renderFilterBar();
-  renderTimeDependent(animate);
+  renderTimeDependent();
   if (s.tmdb) {
     const t = tmdbView(s);
     renderGenres(t);
@@ -1109,7 +1098,6 @@ function openDrill(title, films) {
 }
 
 function renderError() {
-  mount("updatedAt", "dados não encontrados");
   mount(
     "main",
     html`<div class="empty"><strong>Não foi possível carregar os dados.</strong>Rode <code>letterboxd</code> para gerar o <code>stats.json</code> e as páginas.</div>`,
@@ -1117,6 +1105,13 @@ function renderError() {
 }
 
 function bindEvents() {
+  document.getElementById("filterYears")?.addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    const year = event.target.value || null;
+    if (state.pub) state.pubYear = year;
+    else state.filters.year = year;
+    refresh();
+  });
   document.getElementById("heatYears")?.addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
     if (!(button instanceof HTMLElement) || !button.dataset.value || !state.stats) return;
@@ -1137,7 +1132,7 @@ function bindEvents() {
     const button = /** @type {HTMLElement} */ (event.target).closest("#bulkToggle");
     if (!button) return;
     state.includeBulk = !state.includeBulk;
-    refresh(false);
+    refresh();
     document.getElementById("bulkToggle")?.focus();
   });
 
@@ -1145,25 +1140,26 @@ function bindEvents() {
   document.addEventListener("click", (event) => {
     const target = /** @type {HTMLElement} */ (event.target);
     const control = target.closest("[data-filter]");
+    const origin = control?.closest("#years") ? "#years " : "";
     if (control instanceof HTMLElement && state.pub && control.dataset.filter === "year") {
       const value = control.dataset.value || null;
       state.pubYear = value === state.pubYear ? null : value;
-      refresh(false);
-      /** @type {HTMLElement | null} */ (document.querySelector(`[data-filter="year"][data-value="${CSS.escape(control.dataset.value ?? "")}"]`))?.focus();
+      refresh();
+      /** @type {HTMLElement | null} */ (document.querySelector(`${origin}[data-filter="year"][data-value="${CSS.escape(control.dataset.value ?? "")}"]`))?.focus();
       return;
     }
     if (control instanceof HTMLElement && state.films) {
       const key = /** @type {FilterKey} */ (control.dataset.filter);
       const value = control.dataset.value ?? "";
       state.filters = toggleFilter(state.filters, key, value);
-      refresh(false);
-      /** @type {HTMLElement | null} */ (document.querySelector(`[data-filter="${key}"][data-value="${CSS.escape(value)}"]`))?.focus();
+      refresh();
+      /** @type {HTMLElement | null} */ (document.querySelector(`${origin}[data-filter="${key}"][data-value="${CSS.escape(value)}"]`))?.focus();
       return;
     }
     const chip = target.closest("[data-clear]");
     if (chip instanceof HTMLElement) {
       state.filters = { ...state.filters, [/** @type {FilterKey} */ (chip.dataset.clear)]: null };
-      refresh(false);
+      refresh();
       return;
     }
     const drill = target.closest("[data-drill]");
@@ -1184,7 +1180,8 @@ function bindEvents() {
   document.getElementById("filterClear")?.addEventListener("click", () => {
     state.pubYear = null;
     state.filters = emptyFilters();
-    refresh(false);
+    refresh();
+    focusPeriod("filterYears");
   });
   document.getElementById("drillOpen")?.addEventListener("click", () => {
     const labels = activeFilters(state.filters).map((f) => filterLabel(f.key, f.value));
@@ -1217,7 +1214,6 @@ async function main() {
   const stats = await loadStats();
   if (!stats) {
     renderError();
-    revealAll();
     return;
   }
   state.stats = stats;
@@ -1235,8 +1231,7 @@ async function main() {
   bindEvents();
   renderTmdb(stats);
   renderRatings(stats);
-  refresh(true);
-  revealAll();
+  refresh();
 }
 
 main();

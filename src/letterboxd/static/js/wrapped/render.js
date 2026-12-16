@@ -2,6 +2,7 @@
 // Renderiza os slides em HTML. Mesmo vocabulario de blocos do canvas (card.js), entao
 // o que esta na tela e o que sai no PNG: o palco tem a mesma proporcao 9:16 do story.
 
+import { strip } from "../lib/billboard.js";
 import { html } from "../lib/html.js";
 import { footerText } from "./card.js";
 
@@ -14,6 +15,15 @@ const width = (share) => `${Math.max(2, Math.min(100, Math.round(share * 100)))}
 /** @param {Block} block */
 function renderBlock(block) {
   switch (block.type) {
+    case "poster": {
+      const { first, second, caption, bars, key, note } = block.poster;
+      const size = Math.min(11.5, 137 / Math.max(first.length, second.length));
+      return html`<div class="b-poster">
+        <p class="b-heading" style="font-size:${size}cqw">${first}<br><span>${second}</span></p>
+        ${bars.length ? html`<p>${caption}</p><ol class="strip">${strip(bars)}</ol><p>${key}</p>` : ""}
+        ${note ? html`<p class="b-annotation"><strong>${note.title}</strong>${note.detail}</p>` : ""}
+      </div>`;
+    }
     case "big": {
       // a maior palavra decide o corpo maximo, para "2021-24" nao quebrar no meio
       const longest = Math.max(...block.value.split(/\s+/).map((word) => word.length), 1);

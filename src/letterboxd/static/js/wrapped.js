@@ -2,10 +2,11 @@
 // Pagina do Wrapped: um projetor de slides sobre os dados do site ou sobre o export
 // que a pessoa enviar. Nada sai do navegador.
 
-import { logo, pills } from "./lib/charts.js";
+import { logo } from "./lib/charts.js";
+import { renderPeriod } from "./lib/period.js";
 import { fmtDate, fmtNum, plural } from "./lib/format.js";
 import { html, mount, setVisible } from "./lib/html.js";
-import { prefersReducedMotion, revealAll } from "./lib/motion.js";
+import { prefersReducedMotion } from "./lib/motion.js";
 import { loadStats } from "./lib/stats.js";
 import { ACCENTS, describeSlide } from "./wrapped/card.js";
 import { readExportFiles } from "./wrapped/export.js";
@@ -109,7 +110,7 @@ function showCurrent(direction) {
 
 function writeUrl() {
   const params = new URLSearchParams(location.search);
-  if (state.year && state.year !== "all") params.set(YEAR_PARAM, state.year);
+  if (state.year && state.source?.origin === "site") params.set(YEAR_PARAM, state.year);
   else params.delete(YEAR_PARAM);
   const search = params.toString();
   const url = `${location.pathname}${search ? `?${search}` : ""}#rolo-${state.current + 1}`;
@@ -135,7 +136,7 @@ function renderYearPills() {
   if (!source) return;
   const options = availableYears(source).map((y) => ({ value: y, label: y }));
   options.push({ value: "all", label: "Tudo" });
-  mount("yearPills", pills(options, state.year, "Período do wrapped"));
+  renderPeriod("yearPills", options, state.year, "Período da retrospectiva");
 }
 
 function renderSwatches() {
@@ -144,7 +145,7 @@ function renderSwatches() {
     ACCENTS.map(
       (a) => html`<div class="swatch" style="--swatch: ${a.color}">
         <input type="radio" name="accent" id="accent-${a.id}" value="${a.id}" ${a.id === state.accent.id ? "checked" : ""}>
-        <label for="accent-${a.id}">${a.label}</label>
+        <label for="accent-${a.id}" title="${a.label}"><span>${a.label}</span></label>
       </div>`,
     ),
   );
@@ -332,6 +333,13 @@ function bindNavigation() {
 }
 
 function bindControls() {
+  $("yearPills").addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    state.year = event.target.value;
+    renderYearPills();
+    rebuild(0);
+  });
+
   $("yearPills").addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
     if (!(button instanceof HTMLElement) || !button.dataset.value) return;
@@ -377,6 +385,7 @@ function bindControls() {
 }
 
 async function main() {
+  const selectFile = location.hash === "#arquivo";
   mount("brandLogo", logo());
   renderSwatches();
   bindNavigation();
@@ -387,12 +396,12 @@ async function main() {
   if (stats && stats.total) {
     state.site = sourceFromStats(stats, document.body.dataset.user || "");
     useSource(state.site, true);
-    setStatus(`Usando os dados deste site: ${describeSource(state.site)}. Para outra pessoa, envie o export lá embaixo.`);
+    setStatus(`Dados de luquitros · ${describeSource(state.site)}.`);
   } else {
     renderYearPills();
     setStatus("Envie o export do Letterboxd para montar os slides.");
   }
-  revealAll();
+  if (selectFile) $("arquivo").focus();
 }
 
 main().catch((error) => {

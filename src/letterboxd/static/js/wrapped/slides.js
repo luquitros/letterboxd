@@ -8,6 +8,7 @@
 // nem idioma: esses slides simplesmente nao aparecem, nada e estimado.
 
 import { fmtDate, fmtDuration, fmtNum, fmtStars, plural } from "../lib/format.js";
+import { billboard } from "../lib/billboard.js";
 import { uniqueFilms } from "../lib/filters.js";
 import { dayNumber } from "../lib/timeline.js";
 import { archetypes, chosen } from "./archetype.js";
@@ -25,7 +26,8 @@ import { filmsIn, yearTotals } from "./model.js";
  * @typedef {{ type: "items", items: { label: string, value: string, meta?: string }[] }} ItemsBlock
  * @typedef {{ type: "bars", items: { label: string, value: string, share: number, on?: boolean }[] }} BarsBlock
  * @typedef {{ type: "grid", items: { label: string, value: string }[] }} GridBlock
- * @typedef {BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | GridBlock} Block
+ * @typedef {{ type: "poster", poster: import("../lib/billboard.js").Billboard }} PosterBlock
+ * @typedef {PosterBlock | BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | GridBlock} Block
  *
  * @typedef {{ id: string, kicker: string, title: string, blocks: Block[] }} Slide
  */
@@ -64,12 +66,12 @@ const pct = (share) => `${Math.round(share * 100)}%`;
 
 /* ---------------------------------------------------------------- slides */
 
-/** @param {Summary} s */
-function abertura(s) {
+/** @param {Summary} s @param {ReturnType<typeof billboard>} poster */
+function abertura(s, poster) {
   /** @type {Block[]} */
-  const blocks = [
+  const blocks = poster ? [{ type: "poster", poster }] : [
     { type: "big", value: s.title },
-    { type: "lead", text: `${films_(s.films)} em ${plural(s.activeDays, "dia", "dias")} de sessão.` },
+    { type: "lead", text: s.kind === "all" ? `${plural(s.films, "título", "títulos")} no catálogo.` : "Sem registros neste recorte." },
   ];
   if (s.dateSource === "watched") {
     blocks.push({ type: "note", text: "Datas do watched.csv: é o dia em que o filme entrou na sua lista." });
@@ -83,29 +85,28 @@ function abertura(s) {
         : `${plural(d, "dia", "dias")} de importação em massa ${d === 1 ? "ficou" : "ficaram"} de fora das contas de tempo.`,
     });
   }
-  return { id: "abertura", kicker: "ABERTURA", title: s.kind === "all" ? "Seu tempo no cinema" : "Seu ano no cinema", blocks };
+  return { id: "abertura", kicker: "ABERTURA", title: poster ? `${poster.source} · ${s.title}` : "Cinema em escala pessoal", blocks };
 }
 
 /** @param {Summary} s */
 function total(s) {
   /** @type {Block[]} */
-  const blocks = [{ type: "big", value: fmtNum(s.films), unit: s.films === 1 ? "filme" : "filmes" }];
+  const blocks = [];
+  const units = s.kind === "all" ? ["título", "títulos"] : s.dateSource === "diary" ? ["sessão", "sessões"] : ["registro", "registros"];
+  blocks.push({ type: "big", value: fmtNum(s.films), unit: units[s.films === 1 ? 0 : 1] });
   if (s.share !== null) {
     blocks.push({ type: "lead", text: `${pct(s.share)} de tudo que você já registrou aconteceu aqui.` });
   } else if (s.activeYears > 1) {
     blocks.push({ type: "lead", text: `Ao longo de ${plural(s.activeYears, "ano", "anos")} de registros.` });
   }
-  if (s.peak) {
+  if (s.peak && s.kind === "all") {
     blocks.push({
       type: "lead",
-      text:
-        s.kind === "all"
-          ? `${s.peak.long} foi o seu ano mais cheio, com ${films_(s.peak.value)}.`
-          : `${s.peak.long} foi o mês mais cheio, com ${films_(s.peak.value)}.`,
+      text: `${s.peak.long} foi o seu ano mais cheio, com ${plural(s.peak.value, "registro", "registros")}.`,
     });
   }
   if (s.rewatches) blocks.push({ type: "note", text: `${films_(s.rewatches)} foram revisitas.` });
-  return { id: "total", kicker: "CONTAGEM", title: "Filmes assistidos", blocks };
+  return { id: "total", kicker: "CONTAGEM", title: s.kind === "all" ? "Catálogo" : "Registros do ano", blocks };
 }
 
 /** @param {Film[]} films */
@@ -433,7 +434,7 @@ export function buildSlides(source, summary, year, opts = {}) {
   const detailed = films.length > 0;
 
   const slides = [
-    abertura(summary),
+    abertura(summary, billboard(source, summary, films)),
     total(summary),
     detailed ? horas(films) : null,
     detailed ? destaque(films) : null,
