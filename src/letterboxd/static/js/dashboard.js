@@ -1263,6 +1263,9 @@ async function main() {
   renderTmdb(stats);
   renderRatings(stats);
   refresh();
+  // A dica dos gráficos só serve a ponteiro, foco ou toque: chega depois do primeiro desenho.
+  const root = document.getElementById("main");
+  if (root) import("./lib/tip.js").then(({ connectTips }) => connectTips(root));
   // A importação assíncrona dos gráficos do diário pode terminar depois que
   // o navegador já rolou até a âncora, ainda com os painéis vazios.
   if (state.films && ["#annual", "#tempo", "#notas", "#runtime"].includes(location.hash)) {

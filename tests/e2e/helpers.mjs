@@ -98,13 +98,15 @@ export async function launch() {
 /**
  * Abre uma pagina registrando erros de console, excecoes e requisicoes para fora do site.
  * @param {import("playwright").Browser} browser
- * @param {{ viewport?: { width: number, height: number }, reducedMotion?: "reduce" | "no-preference" }} [opts]
+ * @param {{ viewport?: { width: number, height: number }, reducedMotion?: "reduce" | "no-preference", hasTouch?: boolean, isMobile?: boolean }} [opts]
  */
 export async function instrumentedPage(browser, opts = {}) {
   const context = await browser.newContext({
     viewport: opts.viewport || { width: 1280, height: 900 },
     reducedMotion: opts.reducedMotion || "reduce",
     locale: "pt-BR",
+    hasTouch: Boolean(opts.hasTouch),
+    isMobile: Boolean(opts.isMobile),
   });
   const page = await context.newPage();
   /** @type {string[]} */
