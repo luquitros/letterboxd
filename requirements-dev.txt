@@ -3,7 +3,7 @@
 mypy==2.4.1
 pytest==9.2.0
 pytest-cov==7.1.0
-pyyaml==6.0.4
-ruff==0.17.6
+pyyaml==6.0.5
+ruff==0.17.7
 types-requests==2.33.0.20261030
 zizmor==1.33.1
