@@ -233,9 +233,15 @@ function bulkNotice(bulk, include) {
     </div></div>`;
 }
 
+/** O histórico importado não tem a TMDB: diz o que fica de fora, para não parecer defeito. */
+function tmdbNotice() {
+  if (!state.personal) return "";
+  return html`<p class="notice" id="tmdbMissing">${warnIcon()}<span>O mapa de produção, os gêneros, os diretores, a duração e Padrões e vieses aparecem só na demonstração: esses dados vêm da TMDB, e o export do Letterboxd não os traz.</span></p>`;
+}
+
 /** @param {Stats} s @param {import("./lib/bulk.js").BulkInfo} bulk @param {boolean} include */
 function renderDateNotice(s, bulk, include) {
-  mount("dateNotice", html`${dateSourceNotice(s)}${bulkNotice(bulk, include)}`);
+  mount("dateNotice", html`${dateSourceNotice(s)}${bulkNotice(bulk, include)}${tmdbNotice()}`);
   setVisible("dateNotice", true);
 }
 

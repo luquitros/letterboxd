@@ -40,6 +40,12 @@
   <div class="wrapped-layout">
     <div class="wrapped-side">
       <p class="status" id="status" role="status" aria-live="polite">Carregando dados&hellip;</p>
+      <button type="button" class="btn" id="pickExport" aria-describedby="privacyNote" hidden>
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 13V2m-4 4 4-4 4 4M3 12v5h14v-5"/>
+        </svg>
+        Importar meu histórico
+      </button>
       <button type="button" class="btn" id="useSiteData" hidden>Remover meus dados</button>
       <p class="notice" id="missingNotice" hidden></p>
 
@@ -55,10 +61,10 @@
       </div>
 
   <details class="tweaks reveal">
-    <summary>Outro export, nome no rodapé e importações em massa</summary>
+    <summary>Arquivo do Letterboxd, nome no rodapé e importações em massa</summary>
     <div class="tweaks-grid">
       <div class="control">
-        <span class="control-label" id="sourceLabel">Usar outro export</span>
+        <span class="control-label" id="sourceLabel">Seu export do Letterboxd</span>
         <label class="dropzone" id="dropzone">
           <strong>Arraste o .zip do Letterboxd</strong>
           <span>ou clique para escolher. Também aceita <code>watched.csv</code>, <code>diary.csv</code> e <code>ratings.csv</code> soltos.</span>
