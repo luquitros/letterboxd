@@ -562,6 +562,13 @@
   color: var(--accent);
 }
 
+.slide[data-id="revisitas"] .b-items strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .b-items strong {
   font-family: var(--font-display);
   font-size: 4.3cqw;

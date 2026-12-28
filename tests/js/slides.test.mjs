@@ -112,12 +112,13 @@ function richSource() {
   const rows = [];
   for (let i = 0; i < 40; i += 1) {
     const dia = String((i % 28) + 1).padStart(2, "0");
-    const mes = String(Math.floor(i / 28) + 1).padStart(2, "0");
+    const mes = String(Math.floor(i / 14) + 1).padStart(2, "0");
     rows.push({
       n: `Filme ${i}`,
       d: `2024-${mes}-${dia}`,
       y: String(1990 + (i % 30)),
       r: 3 + (i % 5) * 0.5,
+      w: i < 2 ? 1 : 0,
       t: 3.2,
       v: 1000,
       g: [i % 2 ? "Drama" : "Terror"],
@@ -143,13 +144,13 @@ function richSource() {
   return sourceFromStats(stats, "eu");
 }
 
-test("com dados completos saem 12 slides, numerados em ordem", () => {
+test("com dados completos saem 14 slides, numerados em ordem", () => {
   const source = richSource();
   const slides = buildSlides(source, summarize(source, "2024"), "2024");
-  assert.equal(slides.length, 12);
+  assert.equal(slides.length, 14);
   assert.deepEqual(
     slides.map((s) => s.id),
-    ["abertura", "total", "horas", "destaque", "autoria", "idade", "arquetipo", "descobertas", "comparacao", "pontas", "extras", "final"],
+    ["abertura", "total", "horas", "semana", "meses", "extras", "regua", "destaque", "autoria", "idade", "arquetipo", "revisitas", "pontas", "final"],
   );
   slides.forEach((slide, i) => {
     assert.ok(slide.kicker.startsWith(`ROLO ${String(i + 1).padStart(2, "0")} ·`), slide.kicker);
@@ -209,6 +210,7 @@ test("site publicado (public: true) não mostra o aviso de versão antiga", () =
   assert.equal(source.public, true);
   assert.equal(source.detailed, false);
   const slides = buildSlides(source, summarize(source, "2024"), "2024");
+  assert.deepEqual(slides.map((s) => s.id), ["abertura", "total", "extras"]);
   assert.equal(missingNotice(slides, source.films, "public"), "");
   assert.equal(sourceFromStats({ ...stats, public: undefined }, "eu").public, false);
 });
@@ -248,4 +250,90 @@ test("colunas mantêm zeros, rótulos e destaque no HTML e na descrição", asyn
   const markup = String(renderSlide(slide, { index: 1, count: 1 }));
   assert.match(markup, /height: 0%/);
   assert.match(markup, /is-on[^]*fev[^]*1\.234/);
+});
+
+function deck(source, year = "2024", includeBulk = false) {
+  const opts = { includeBulk };
+  return Object.fromEntries(buildSlides(source, summarize(source, year, opts), year, opts).map((s) => [s.id, s.blocks]));
+}
+
+const diaryRows = (n) => Array.from({ length: n }, (_, i) => ({
+  Date: `2024-01-${String(i + 1).padStart(2, "0")}`, Name: "Filme " + i, Year: i < 2 ? "2023" : "1990",
+  Rating: String((i % 10 + 1) / 2),
+}));
+
+test("semana e régua começam em dez, meses em três meses ativos, idade em cinco títulos", () => {
+  const from = (n) => deck(sourceFromExport({ diary: diaryRows(n) }, ""));
+  assert.equal(from(4).idade, undefined);
+  assert.match(from(5).idade.at(-1).text, /40%/);
+  assert.equal(from(9).semana, undefined);
+  assert.equal(from(9).regua, undefined);
+  const ten = from(10);
+  assert.deepEqual(ten.semana[0].items.map((i) => i.value), ["2", "2", "2", "1", "1", "1", "1"]);
+  assert.match(ten.semana[1].text, /2 sessões em cada dia/);
+  assert.match(from(15).semana[1].text, /20% das suas sessões foram às segundas/);
+  assert.deepEqual(ten.regua[0].items.map((i) => i.value), Array(10).fill("1"));
+  assert.equal(ten.meses, undefined);
+  const watched = diaryRows(10);
+  watched[0].Date = "2024-02-05";
+  assert.equal(deck(sourceFromExport({ watched }, "")).meses, undefined);
+  watched[1].Date = "2024-03-04";
+  const source = sourceFromExport({ watched }, "");
+  const annual = deck(source);
+  assert.deepEqual(annual.meses[0].items.map((i) => i.value), ["8", "1", "1", ...Array(9).fill("0")]);
+  assert.match(annual.meses[1].text, /8 registros em janeiro e 0 em abril/);
+  assert.match(annual.semana[1].text, /dos seus registros/);
+  assert.ok(!JSON.stringify(annual.total).includes("janeiro"));
+  assert.equal(annual.revisitas, undefined);
+  assert.equal(deck(source, "all").meses, undefined);
+  assert.ok(deck(source, "all").semana);
+});
+
+test("régua usa a base avaliada, a moda e somente o ano civil anterior", () => {
+  const diary = diaryRows(11);
+  diary[0].Rating = "5";
+  diary[10].Rating = "";
+  const source = sourceFromExport({ diary }, "");
+  source.ratingByYear = { 2022: 1, 2023: 3 };
+  const { regua, extras } = deck(source);
+  assert.deepEqual(regua[0].items.filter((i) => i.on).map((i) => i.label), ["5"]);
+  assert.match(regua[1].text, /★3,2.*\+0,20.*2023/);
+  assert.match(regua[2].text, /10 dos 11 filmes/);
+  assert.ok(!JSON.stringify(extras).includes("Nota média"));
+  assert.doesNotMatch(deck(source, "all").regua[1].text, /2023/);
+  delete source.ratingByYear[2023];
+  assert.doesNotMatch(deck(source).regua[1].text, /2022|2023/);
+  diary[9].Rating = "";
+  assert.equal(deck(sourceFromExport({ diary }, "")).regua, undefined);
+});
+
+test("revisitas contam sessões por título e ano, inclusive marcações isoladas, até quatro", () => {
+  const diary = diaryRows(6);
+  diary.push({ ...diary[0], Date: "2024-02-01" });
+  const read = () => sourceFromExport({ diary }, "");
+  assert.equal(deck(read()).revisitas, undefined);
+  diary[1].Rewatch = "Yes";
+  assert.deepEqual(deck(read()).revisitas[0].items.map((i) => i.label), ["2 sessões", "1 sessão"]);
+  for (const row of diary) row.Rewatch = "Yes";
+  assert.equal(deck(read(), "all").revisitas[0].items.length, 4);
+  assert.equal(deck(sourceFromExport({ watched: diary }, "")).revisitas, undefined);
+});
+
+test("a opção de importação em massa vale para os quatro slides", () => {
+  const diary = diaryRows(12);
+  diary[1].Date = "2024-02-01";
+  for (const row of diary.slice(2)) Object.assign(row, { Date: "2024-03-01", Rewatch: "Yes" });
+  const source = sourceFromExport({ diary }, "");
+  for (const id of ["semana", "meses", "regua", "revisitas"]) {
+    assert.equal(deck(source)[id], undefined);
+    assert.ok(deck(source, "2024", true)[id], id);
+  }
+});
+
+test("há espaço para descobertas e comparação quando faltam dados da TMDB", () => {
+  const source = richSource();
+  for (const film of source.films) Object.assign(film, { runtime: null, directors: [], genres: [] });
+  const slides = deck(source);
+  assert.ok(slides.descobertas && slides.comparacao);
+  assert.equal(Object.keys(slides).length, 14);
 });

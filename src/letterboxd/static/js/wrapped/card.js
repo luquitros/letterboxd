@@ -7,8 +7,6 @@
 // Identidade: quadro de 35mm. Barras de letterbox em cima e embaixo, perfuracoes nas
 // laterais, numero do rolo em monoespacada. Nada de gradiente nem de confete.
 
-import { fmtNum } from "../lib/format.js";
-
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
 
@@ -242,7 +240,7 @@ function layout(ctx, block, accent) {
             ctx.font = `700 ${row.fit.size}px ${FONT.display}`;
             ctx.fillStyle = C.text;
             row.fit.lines.forEach((line, i) =>
-              ctx.fillText(line, PAD + 32, cursor + 44 + (i + 1) * row.fit.size * 1.16 - row.fit.size * 0.26),
+              ctx.fillText(line, PAD + 32, cursor + 44 + (i + 1) * row.fit.size * 1.16 - row.fit.size * 0.26, INNER - 64),
             );
             if (row.item.meta) {
               ctx.font = `400 28px ${FONT.body}`;
@@ -413,24 +411,22 @@ export function drawSlide(ctx, slide, opts = {}) {
   ctx.fillStyle = C.line;
   ctx.fillRect(PAD, 356 + (title.lines.length - 1) * title.size * 1.12, INNER, 2);
 
-  // pilha de blocos, centralizada no corpo; o que nao couber fica de fora
+  // Reduz a pilha inteira se necessário, sem perder o último bloco no PNG.
   const gap = 34;
   const top = BODY_TOP + (title.lines.length - 1) * title.size * 1.12;
   const available = BODY_BOTTOM - top;
   const all = slide.blocks.map((block) => layout(ctx, block, accent));
-  const kept = [];
-  let used = 0;
+  const used = all.reduce((sum, item) => sum + item.height + gap, -gap);
+  const scale = used > available ? available / used : 1;
+  ctx.save();
+  ctx.translate(CARD_WIDTH * (1 - scale) / 2, top + Math.max(0, (available - used) / 2));
+  ctx.scale(scale, scale);
+  let y = 0;
   for (const item of all) {
-    const next = used + (kept.length ? gap : 0) + item.height;
-    if (next > available && kept.length) break;
-    kept.push(item);
-    used = next;
-  }
-  let y = top + Math.max(0, (available - used) / 2);
-  for (const item of kept) {
     item.draw(y);
     y += item.height + gap;
   }
+  ctx.restore();
 
   // rodape, logo acima da barra de letterbox
   const footerY = CARD_HEIGHT - BAR - 46;
@@ -439,7 +435,7 @@ export function drawSlide(ctx, slide, opts = {}) {
   ctx.fillText(footerText(opts), PAD, footerY);
   if (opts.index && opts.count) {
     ctx.textAlign = "right";
-    ctx.fillText(`${fmtNum(opts.index)} / ${fmtNum(opts.count)}`, CARD_WIDTH - PAD, footerY);
+    ctx.fillText(`${String(opts.index).padStart(2, "0")} / ${String(opts.count).padStart(2, "0")}`, CARD_WIDTH - PAD, footerY);
     ctx.textAlign = "left";
   }
   ctx.restore();
