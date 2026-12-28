@@ -738,7 +738,7 @@
   }
 
   .wrapped-intro .display {
-    font-size: 26px;
+    font-size: clamp(28px, 8vw, 34px);
   }
 
   .wrapped-intro .lead {

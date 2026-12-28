@@ -241,3 +241,21 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     }
   });
 }
+
+test("Wrapped no celular: o título estático é o LCP antes da montagem dos slides", async () => {
+  const { context, page, errors } = await open(
+    { reducedMotion: "no-preference", viewport: { width: 390, height: 844 } },
+    "wrapped_generator.html", localServer,
+  );
+  try {
+    await page.locator("#slide-abertura").waitFor();
+    await page.waitForTimeout(1500);
+    const { shift, lcp } = await page.evaluate(() => ({ shift: window.__shift, lcp: window.__lcp }));
+    assert.ok(shift < 0.01, `CLS ${shift}`);
+    assert.equal(lcp.at(-1), "pageTitle");
+    assert.deepEqual(await running(page), []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

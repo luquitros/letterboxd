@@ -337,3 +337,19 @@ test("há espaço para descobertas e comparação quando faltam dados da TMDB", 
   assert.ok(slides.descobertas && slides.comparacao);
   assert.equal(Object.keys(slides).length, 14);
 });
+
+test("aviso fala só dos slides ausentes, inclusive com cobertura parcial da TMDB", () => {
+  const source = richSource();
+  function notice() {
+    return missingNotice(buildSlides(source, summarize(source, "2024"), "2024"), source.films);
+  }
+  for (const film of source.films) Object.assign(film, { directors: [], language: null });
+  assert.equal(notice(), "", "gênero mantém a assinatura, idioma não é um slide");
+  for (const film of source.films) film.genres = [];
+  assert.match(notice(), /direção e gênero/);
+  assert.doesNotMatch(notice(), /horas|idioma/);
+  for (const film of source.films) Object.assign(film, { directors: ["Alguém"], runtime: null });
+  assert.match(notice(), /horas de cinema/);
+  assert.doesNotMatch(notice(), /direção|gênero|idioma/);
+  assert.equal(missingNotice([], source.films, "public"), "");
+});

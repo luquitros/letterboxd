@@ -586,17 +586,19 @@ export function buildSlides(source, summary, year, opts = {}) {
  *   historico por filme de proposito; ai nao ha o que avisar.
  */
 export function missingNotice(slides, films, origin = "site") {
+  if (origin === "public") return "";
   if (!films.length) {
     return origin === "site"
-      ? "Estes dados vieram de uma versão antiga do painel, sem o registro por filme: vários slides ficam de fora. Importe seu ZIP para ver os slides disponíveis."
+      ? "Esta versão antiga do painel não traz o histórico por filme. Importe seu ZIP para ver mais slides."
       : "";
   }
   const ids = new Set(slides.map((s) => s.id));
   const missing = [];
   if (!ids.has("horas")) missing.push("as horas de cinema");
-  if (!films.some((f) => f.directors.length)) missing.push("os diretores");
-  if (!films.some((f) => f.language)) missing.push("os idiomas");
+  if (!ids.has("autoria")) missing.push("o destaque de direção e gênero");
   if (!missing.length) return "";
-  const list = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} e ${missing[missing.length - 1]}` : missing[0];
-  return `Alguns slides ficaram de fora: ${list} vêm do cache da TMDB, que o export do Letterboxd não traz.`;
+  const reason = origin === "export"
+    ? "O export do Letterboxd não inclui esses dados da TMDB."
+    : "Faltam dados da TMDB para este período.";
+  return `Você não verá ${missing.join(" nem ")}. ${reason}`;
 }
