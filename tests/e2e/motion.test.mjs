@@ -74,7 +74,7 @@ async function open(opts, path, base = server) {
     }).observe({ type: "layout-shift", buffered: true });
     new PerformanceObserver((list) => {
       // o titulo e trocado na montagem (o no original sai do DOM): o que importa e nao vir do que anima
-      for (const e of /** @type {any[]} */ (list.getEntries())) w.__lcp.push(e.element?.closest?.(".entry-card") ? "animado" : e.element?.id || "?");
+      for (const e of /** @type {any[]} */ (list.getEntries())) w.__lcp.push(e.element?.closest?.(".entry-card, .wrapped-page .reveal, .b-counter") ? "animado" : e.element?.id || "?");
     }).observe({ type: "largest-contentful-paint", buffered: true });
   });
   await opened.page.goto(`${base.url}/${path}`);
@@ -203,3 +203,41 @@ describe("movimento", () => {
     }
   });
 });
+
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  test(`Wrapped: entrada, contagem e gráficos com ${reducedMotion}`, async () => {
+    const { context, page, errors } = await open({ reducedMotion }, "wrapped_generator.html", localServer);
+    try {
+      const reduce = reducedMotion === "reduce";
+      await page.waitForTimeout(1500);
+      assert.deepEqual(await running(page), []);
+      const { shift, lcp } = await page.evaluate(() => ({ shift: window.__shift, lcp: window.__lcp }));
+      assert.ok(shift < 0.01, `CLS ${shift}`);
+      assert.ok(lcp.length && !lcp.includes("animado"), `LCP: ${lcp}`);
+      const total = page.locator("#slide-total .b-big-value:not(.b-counter)");
+      const final = await total.textContent();
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await total.textContent(), final);
+      assert.equal(await page.locator('.b-counter[aria-hidden="true"]').count(), reduce ? 0 : 1);
+      const entry = await running(page);
+      assertRules(entry, "entrada");
+      if (reduce) assert.deepEqual(entry, []);
+      else assert.ok(entry.some((a) => a.target === "b-lead" && a.delay > 0));
+      await page.waitForTimeout(1500);
+      assert.equal(await page.locator(".b-counter").count(), 0);
+      assert.deepEqual(await running(page), []);
+      for (const [id, target] of [["semana", "I"], ["arquetipo", "bar-fill"]]) {
+        await page.locator(`[aria-controls="slide-${id}"]`).click();
+        const list = await running(page);
+        assertRules(list, id);
+        if (reduce) assert.deepEqual(list, []);
+        else assert.ok(list.some((a) => a.target === target && a.props.includes("transform")), id);
+        await page.waitForTimeout(1500);
+        assert.deepEqual(await running(page), []);
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+}

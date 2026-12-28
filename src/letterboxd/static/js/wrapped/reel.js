@@ -1,5 +1,5 @@
 // @ts-check
-import { prefersReducedMotion } from "../lib/motion.js";
+import { countUp, prefersReducedMotion } from "../lib/motion.js";
 
 /** Apresentação apenas. O índice, a URL e a exportação usam sempre o slide ativo.
  * @param {HTMLElement} deck
@@ -26,7 +26,46 @@ export function createReel(deck, advance) {
     neighbor?.setAttribute("data-preview", "");
   }
 
+  /** @type {HTMLElement | null} */
+  let counter = null;
+
+  function clearCounter() {
+    if (!counter) return;
+    countUp(counter, null); // cancela o próximo frame, inclusive numa troca rápida
+    counter.remove();
+    counter = null;
+  }
+
+  /** Só ao navegar. A primeira pintura e o vizinho do arraste permanecem estáticos.
+   * @param {HTMLElement} active */
+  function enter(active) {
+    const easing = "cubic-bezier(.2,.75,.22,1)";
+    active.querySelectorAll(".slide-body > *").forEach((block, i) => {
+      const delay = Math.min(i * 55, 275);
+      animations.push(block.animate(
+        { transform: ["translateY(8px)", "translateY(0)"], opacity: [0, 1] },
+        { duration: block.classList.contains("b-big") ? 520 : 280, delay, easing, fill: "backwards" },
+      ));
+      block.querySelectorAll(".b-columns i, .bar-fill").forEach((bar, j) => {
+        const from = bar.classList.contains("bar-fill") ? "scaleX(0)" : "scaleY(0)";
+        animations.push(bar.animate({ transform: [from, "none"] },
+          { duration: 340, delay: delay + Math.min(j * 18, 200), easing, fill: "backwards" }));
+      });
+    });
+
+    // A cópia visual não ocupa espaço. O número real continua no fluxo e na árvore acessível.
+    const value = active.querySelector(".b-big-value");
+    const text = value?.textContent || "";
+    if (!(value instanceof HTMLElement) || !/^\d[\d.]*$/.test(text)) return;
+    counter = /** @type {HTMLElement} */ (value.cloneNode(false));
+    counter.setAttribute("aria-hidden", "true");
+    counter.classList.add("b-counter");
+    value.after(counter);
+    countUp(counter, Number(text.replaceAll(".", "")), { duration: 480 });
+  }
+
   function reset() {
+    clearCounter();
     for (const animation of animations) animation.cancel();
     animations = [];
     preview(null);
@@ -51,7 +90,20 @@ export function createReel(deck, advance) {
     animations.push(first.animate({ transform: [translate(offset), translate(end)] }, options));
     if (next) animations.push(next.animate({ transform: [translate(offset + direction), translate(end + direction)] }, options));
     const current = animations[0];
-    current.onfinish = () => { if (animations[0] === current) reset(); };
+    current.onfinish = () => {
+      if (animations[0] !== current) return;
+      preview(null);
+      current.cancel();
+      animations[1]?.cancel();
+    };
+    if (accepted && next && deck.hasAttribute("data-detailed")) {
+      enter(next);
+      // A saída do vizinho termina antes da cascata do slide atual.
+      const batch = animations;
+      Promise.allSettled(batch.slice(2).map((a) => a.finished)).then(() => {
+        if (animations === batch) clearCounter();
+      });
+    }
   }
 
   deck.addEventListener("pointerdown", (event) => {
