@@ -238,3 +238,14 @@ test("o slide de comparação sempre mostra o ano escolhido, mesmo com muitos an
   const bars = slides.find((s) => s.id === "comparacao").blocks.find((b) => b.type === "bars");
   assert.ok(bars.items.some((i) => i.label === "2016" && i.on), JSON.stringify(bars.items.map((i) => i.label)));
 });
+
+test("colunas mantêm zeros, rótulos e destaque no HTML e na descrição", async () => {
+  const { describeSlide } = await import("../../src/letterboxd/static/js/wrapped/card.js");
+  const { renderSlide } = await import("../../src/letterboxd/static/js/wrapped/render.js");
+  const items = [{ label: "jan", value: "0", share: 0 }, { label: "fev", value: "1.234", share: 1, on: true }];
+  const slide = { id: "teste", kicker: "TESTE", title: "Ano", blocks: [{ type: "columns", items }] };
+  assert.equal(describeSlide(slide), "Ano. jan: 0. fev: 1.234, destaque.");
+  const markup = String(renderSlide(slide, { index: 1, count: 1 }));
+  assert.match(markup, /height: 0%/);
+  assert.match(markup, /is-on[^]*fev[^]*1\.234/);
+});

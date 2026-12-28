@@ -162,3 +162,23 @@ test("pagina inicial e mapa: o iframe do mapa carrega dentro da CSP", async () =
     await context.close();
   }
 });
+
+test("PNG de doze colunas preserva o destaque e valores de quatro dígitos", async () => {
+  const { context, page } = await instrumentedPage(browser);
+  try {
+    await open(page);
+    const result = await page.evaluate(async () => {
+      const { slidePng } = await import("/static/js/wrapped/share.js");
+      const items = Array.from({ length: 12 }, (_, i) => ({ label: "dez", value: "9.999", share: 1, on: i === 11 }));
+      const slide = { title: "Ano", kicker: "TESTE", id: "teste", blocks: [{ type: "columns", items }] };
+      const { blob } = await slidePng(slide, 1, 1, { accent: "#FF8A3D" });
+      const image = await createImageBitmap(blob);
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      return [image.width, image.height, ...ctx.getImageData(932, 1000, 1, 1).data];
+    });
+    assert.deepEqual(result, [1080, 1920, 255, 138, 61, 255]);
+  } finally {
+    await context.close();
+  }
+});

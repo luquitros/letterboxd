@@ -254,6 +254,29 @@ function layout(ctx, block, accent) {
         },
       };
     }
+    case "columns": {
+      const step = INNER / block.items.length;
+      const height = 480;
+      return {
+        height,
+        draw: (y) => {
+          ctx.save();
+          ctx.textAlign = "center";
+          block.items.forEach((item, i) => {
+            const x = PAD + (i + 0.5) * step;
+            const base = y + height - 48;
+            const h = Math.min(1, Math.max(0, item.share)) * height * 0.8;
+            ctx.fillStyle = item.on ? accent : C.muted;
+            ctx.fillRect(x - step * 0.32, base - h, step * 0.64, h);
+            ctx.font = `500 28px ${FONT.mono}`;
+            ctx.fillStyle = item.on ? accent : C.text2;
+            ctx.fillText(item.value, x, base - h - 14, step - 6);
+            ctx.fillText(item.label, x, base + 38, step - 6);
+          });
+          ctx.restore();
+        },
+      };
+    }
     case "bars": {
       const rowH = 86;
       const height = block.items.length * rowH;
@@ -433,7 +456,7 @@ export function describeSlide(slide) {
     else if (block.type === "lead" || block.type === "note") parts.push(block.text);
     else if (block.type === "film") parts.push(`${block.name} (${block.year})${block.meta ? `, ${block.meta}` : ""}.`);
     else if (block.type === "items") for (const i of block.items) parts.push(`${i.label}: ${i.value}${i.meta ? ` (${i.meta})` : ""}.`);
-    else if (block.type === "bars") for (const i of block.items) parts.push(`${i.label}: ${i.value}.`);
+    else if (block.type === "columns") for (const i of block.items) parts.push(`${i.label}: ${i.value}${i.on ? ", destaque" : ""}.`);
     else for (const i of block.items) parts.push(`${i.label}: ${i.value}.`);
   }
   return parts.join(" ");

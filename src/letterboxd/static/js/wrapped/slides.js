@@ -25,8 +25,9 @@ import { filmsIn, yearTotals } from "./model.js";
  * @typedef {{ type: "film", name: string, year: string, meta?: string }} FilmBlock
  * @typedef {{ type: "items", items: { label: string, value: string, meta?: string }[] }} ItemsBlock
  * @typedef {{ type: "bars", items: { label: string, value: string, share: number, on?: boolean }[] }} BarsBlock
+ * @typedef {{ type: "columns", items: BarsBlock["items"] }} ColumnsBlock
  * @typedef {{ type: "grid", items: { label: string, value: string }[] }} GridBlock
- * @typedef {BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | GridBlock} Block
+ * @typedef {BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | ColumnsBlock | GridBlock} Block
  *
  * @typedef {{ id: string, kicker: string, title: string, blocks: Block[] }} Slide
  */
