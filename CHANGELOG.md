@@ -4,6 +4,11 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Fixed (importação no navegador)
+- Wrapped: sem histórico importado, o botão **Importar meu histórico** aparece no topo, antes do primeiro slide. Antes, no celular, o seletor ficava a quase duas telas de rolagem, num bloco recolhido chamado "Outro export". O bloco passa a se chamar "Arquivo do Letterboxd, nome no rodapé e importações em massa", e o status deixa de dizer "abaixo".
+- Dashboard: com o histórico importado, um aviso explica que o mapa, os gêneros, os diretores, a duração e Padrões e vieses aparecem só na demonstração, porque vêm da TMDB. Antes, esses painéis sumiam sem explicação.
+- Achados da avaliação heurística de 28/12 (`reports/Avaliação da importação no navegador.md`), com teste de navegador para os dois.
+
 ### Removed (fluxo antigo de publicacao)
 - `pages.yml` (publicava `docs/` da `main`) e `update_dashboard.yml` (commitava `docs/` toda segunda): o site sai so do `publish.yml`, a partir do repositorio privado, desde o primeiro deploy por artefato em 15/12/2026. Com eles sai tambem o falso positivo semanal do gitleaks.
 - `docs/` deixa de ser versionado (`.gitignore`): e so a saida da geracao local, com o historico individual. `tests/test_public_data.py` falha se algum arquivo de `docs/` voltar ao repositorio, e `tests/test_workflows.py` garante que nenhum outro workflow publica no Pages. O conteudo antigo continua no historico do git.

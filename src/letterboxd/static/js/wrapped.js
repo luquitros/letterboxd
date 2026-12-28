@@ -318,7 +318,7 @@ async function main() {
     const source = sourceFromStats(stats, personal ? "" : document.body.dataset.user || "");
     if (personal) source.origin = "export";
     useSource(source, true);
-    setStatus(personal ? "Seu histórico nesta aba · " + describeSource(source) : "Dados de luquitros · " + describeSource(source) + ". Você pode importar seu arquivo abaixo.");
+    setStatus(personal ? "Seu histórico nesta aba · " + describeSource(source) : "Dados de luquitros · " + describeSource(source) + ". Importe o seu para ver o seu ano.");
   } else {
     renderYearPills();
     setStatus("Envie o export do Letterboxd para montar os slides.");

@@ -69,6 +69,9 @@ export function connectImport() {
   const remove = /** @type {HTMLButtonElement | null} */ (document.getElementById("useSiteData"));
   const status = /** @type {HTMLElement} */ (document.getElementById(host ? "importStatus" : "status"));
   setVisible(remove, Boolean(current));
+  // No Wrapped o seletor fica num bloco recolhido no fim da página: sem histórico importado, o botão
+  // do topo é a porta de entrada (no celular, o bloco fica a quase duas telas de rolagem).
+  if (!host) setVisible(button, !current);
   // Voltar no navegador não deve restaurar o diário anterior depois de removê-lo.
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) location.reload();

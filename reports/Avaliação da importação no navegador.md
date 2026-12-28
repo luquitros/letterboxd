@@ -37,7 +37,9 @@ e só se testam com pessoas.
 
 Gravidade na escala do plano: 4 bloqueia · 3 atrasa muito ou confunde · 2 atrapalha · 1 cosmético.
 
-### 1. No celular, quem chega pelo Wrapped não acha onde importar (gravidade 3)
+### 1. No celular, quem chega pelo Wrapped não acha onde importar (gravidade 3, corrigido)
+
+**Corrigido em 28/12:** sem histórico importado, o botão "Importar meu histórico" fica antes do primeiro slide, o bloco recolhido passou a se chamar "Arquivo do Letterboxd, nome no rodapé e importações em massa", e o status deixou de dizer "abaixo". Teste: `tests/e2e/import.test.mjs`.
 
 Em janeiro, a porta de entrada mais provável é um slide compartilhado que leva ao Wrapped. No celular, a
 primeira tela diz "Dados de luquitros · 1.229 filmes… Você pode importar seu arquivo abaixo". O
@@ -48,7 +50,9 @@ controles, **dentro de um bloco fechado** chamado "Outro export, nome no rodapé
 *Sugestão:* sem histórico importado, mostrar o botão "Importar meu histórico" logo abaixo dessa frase
 (antes do primeiro slide), ou abrir o bloco e trocar o título para algo como "Seu histórico, nome no rodapé e importações em massa".
 
-### 2. O Dashboard esconde 10 painéis sem dizer por quê (gravidade 3)
+### 2. O Dashboard esconde 10 painéis sem dizer por quê (gravidade 3, corrigido)
+
+**Corrigido em 28/12:** com o histórico importado, o Dashboard mostra, junto dos avisos de datas, que o mapa, os gêneros, os diretores, a duração e Padrões e vieses aparecem só na demonstração, porque vêm da TMDB. Teste: `tests/e2e/import.test.mjs`.
 
 Depois de importar, somem: O que você assiste (gêneros, diretores, idiomas), Duração, Você × TMDB,
 Padrões e vieses (com os quatro painéis dele) e o Mapa de produção. A página termina em "Suas notas" e

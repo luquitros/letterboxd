@@ -130,6 +130,33 @@ test("ZIP no celular passa por Início, Dashboard e Wrapped. Remover limpa a ses
   }, { viewport: { width: 390, height: 860 } });
 });
 
+test("no celular, o Wrapped oferece a importação antes do primeiro slide e o Dashboard diz o que fica de fora", async () => {
+  await visit("dashboard.html", async (page) => {
+    assert.equal(await page.locator("#tmdbMissing").count(), 0);
+  }, { viewport: { width: 390, height: 844 } });
+  await visit("wrapped_generator.html", async (page) => {
+    const pick = page.locator("#pickExport");
+    assert.equal(await pick.isVisible(), true);
+    assert.equal(await page.locator("details.tweaks").evaluate((el) => el.open), false);
+    const pickTop = (await pick.boundingBox()).y;
+    const slideTop = (await page.locator("#deck .slide").first().boundingBox()).y;
+    assert.ok(pickTop < slideTop, `botão em ${pickTop}, primeiro slide em ${slideTop}`);
+    assert.ok(pickTop + 44 < 844, "o botão aparece na primeira tela");
+    assert.doesNotMatch(await page.locator("#status").innerText(), /abaixo/);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), pick.click()]);
+    await chooser.setFiles(archive);
+    await page.locator("#useSiteData").waitFor();
+    assert.equal(await pick.isVisible(), false);
+    assert.match(await page.locator("#status").innerText(), /Seu histórico nesta aba · 2 filmes/);
+    await page.locator(".nav a[href*=dashboard]").click();
+    await page.locator("#tmdbMissing").waitFor();
+    assert.match(await page.locator("#tmdbMissing").innerText(), /mapa de produção.*TMDB/s);
+    assert.equal(await page.locator("#mapa, #tmdb").count(), 0);
+    const violations = await runAxe(page);
+    assert.equal(violations.length, 0, formatViolations(violations));
+  }, { viewport: { width: 390, height: 844 } });
+});
+
 test("arrastar CSV, trocar por arquivo inválido e preservar os dados anteriores", async () => {
   await visit("dashboard.html", async (page) => {
     await page.locator("#dropzone").evaluate((zone) => {
