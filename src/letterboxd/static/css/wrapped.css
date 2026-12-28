@@ -133,7 +133,13 @@
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 
-.dropzone:hover,
+@media (hover: hover) {
+  .dropzone:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  }
+}
+
 .dropzone.is-dragging {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, var(--surface));
@@ -289,10 +295,12 @@
   height: 24px;
 }
 
-.reel-arrow:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--text);
-  transform: scale(1.06);
+@media (hover: hover) {
+  .reel-arrow:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--text);
+    transform: scale(1.06);
+  }
 }
 
 .reel-arrow:focus-visible {
@@ -367,8 +375,10 @@
   transition: background 0.2s ease, transform 0.2s ease;
 }
 
-.dot:hover::before {
-  background: var(--muted);
+@media (hover: hover) {
+  .dot:hover::before {
+    background: var(--muted);
+  }
 }
 
 .dot.is-on::before {
@@ -460,6 +470,19 @@
 }
 
 /* --------------------------------------------------------------- blocos */
+
+.b-big:has(.b-counter) {
+  position: relative;
+}
+
+.b-big-value:has(+ .b-counter) {
+  opacity: 0;
+}
+
+.b-counter {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
 
 .b-big {
   margin: 0;
@@ -560,6 +583,13 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--accent);
+}
+
+.slide[data-id="revisitas"] .b-items strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .b-items strong {
@@ -708,7 +738,7 @@
   }
 
   .wrapped-intro .display {
-    font-size: 26px;
+    font-size: clamp(28px, 8vw, 34px);
   }
 
   .wrapped-intro .lead {
@@ -792,5 +822,49 @@
 
   .control--accent {
     margin-inline-start: 0;
+  }
+}
+
+.b-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  height: 44cqw;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 2.6cqw/1.2 var(--font-mono);
+  color: var(--text-2);
+}
+
+.b-columns li {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 1cqw;
+}
+
+.b-columns b {
+  font-size: min(2.6cqw, calc(10cqw / var(--digits)));
+}
+
+.b-columns i {
+  width: 64%;
+  background: var(--muted);
+  transform-origin: bottom;
+}
+
+.b-columns .is-on {
+  color: var(--accent);
+}
+
+.b-columns .is-on i {
+  background: currentColor;
+}
+
+/* O seletor de período e o botão de importação alteram o espaço do projetor. */
+@media (scripting: enabled) {
+  .wrapped-page:has(#fileWarning[hidden]) .wrapped-layout:has(#deck:not([data-ready])) {
+    visibility: hidden;
   }
 }

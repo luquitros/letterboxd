@@ -157,6 +157,7 @@ function rebuild(keepIndex = 0) {
 
   deck.style.setProperty("--accent", state.accent.color);
   reel.reset();
+  deck.toggleAttribute("data-detailed", source.detailed);
   mount(deck, renderDeck(state.slides, state.current, { user: source.user, name: nameInput.value }));
   for (const el of deck.querySelectorAll(".slide")) {
     const slide = state.slides.find((s) => s.id === el.getAttribute("data-id"));
@@ -323,10 +324,12 @@ async function main() {
     renderYearPills();
     setStatus("Envie o export do Letterboxd para montar os slides.");
   }
+  deck.dataset.ready = "";
   revealAll();
 }
 
 main().catch((error) => {
+  deck.dataset.ready = "";
   console.error(error);
   setStatus("Algo deu errado ao montar a página. Veja o console do navegador.", true);
 });

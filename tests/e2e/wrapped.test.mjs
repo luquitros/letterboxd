@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { strToU8, zipSync } from "../../src/letterboxd/static/vendor/fflate.js";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { ensureSite, formatViolations, instrumentedPage, launch, runAxe, SITE, startServer } from "./helpers.mjs";
@@ -37,7 +38,7 @@ test("navegacao: setas, Home/End, botoes e pontos; o foco nao se perde", async (
   try {
     await open(page);
     const total = await page.locator(".slide").count();
-    assert.ok(total >= 8 && total <= 12, `entre 8 e 12 slides (veio ${total})`);
+    assert.ok(total >= 8 && total <= 14, `entre 8 e 14 slides (veio ${total})`);
     assert.equal(await currentSlide(page), "1");
 
     await page.keyboard.press("ArrowRight");
@@ -162,3 +163,86 @@ test("pagina inicial e mapa: o iframe do mapa carrega dentro da CSP", async () =
     await context.close();
   }
 });
+
+test("PNG de doze colunas preserva o destaque e valores de quatro dígitos", async () => {
+  const { context, page } = await instrumentedPage(browser);
+  try {
+    await open(page);
+    const result = await page.evaluate(async () => {
+      const { slidePng } = await import("/static/js/wrapped/share.js");
+      const items = Array.from({ length: 12 }, (_, i) => ({ label: "dez", value: "9.999", share: 1, on: i === 11 }));
+      const slide = { title: "Ano", kicker: "TESTE", id: "teste", blocks: [{ type: "columns", items }] };
+      const { blob } = await slidePng(slide, 1, 1, { accent: "#FF8A3D" });
+      const image = await createImageBitmap(blob);
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      return [image.width, image.height, ...ctx.getImageData(932, 1000, 1, 1).data];
+    });
+    assert.deepEqual(result, [1080, 1920, 255, 138, 61, 255]);
+  } finally {
+    await context.close();
+  }
+});
+
+// Somente dois CSVs, sem dados da TMDB ou histórico anterior.
+function yearZip() {
+  const diary = ["Date,Name,Year,Rating,Rewatch,Watched Date"];
+  const ratings = ["Date,Name,Year,Rating"];
+  const titles = ["O último bonde", "Dois sóis", "A ponte de papel", "Sábado no mar"];
+  const months = [6, 4, 11, 7, 8, 12, 9, 3, 6, 5, 9, 14];
+  for (const [m, count] of months.entries()) {
+    for (let i = 0; i < count; i++) {
+      const date = `2024-${String(m + 1).padStart(2, "0")}-${String(i * 2 + 1).padStart(2, "0")}`;
+      const repeat = i < titles.length && m > 0 && m <= 5 - i;
+      const name = repeat || (!m && i < titles.length) ? titles[i] : `Filme ${diary.length}`;
+      const year = titles.includes(name) ? 2023 : 1980 + (diary.length % 45);
+      diary.push(`${date},${name},${year},,${repeat ? "Yes" : ""},${date}`);
+      if (!repeat) ratings.push(`${date},${name},${year},${[4, 3.5, 2, 4, 2.5, 3.5, 4.5, 3, 4, 1.5, 5][diary.length % 11]}`);
+    }
+  }
+  return { name: "cinema.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+    "diary.csv": strToU8(diary.join("\n")), "ratings.csv": strToU8(ratings.join("\n")),
+  })) };
+}
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`ZIP do diário e notas em ${viewport.width}px: teclado, acessibilidade e PNG`, async () => {
+    const { context, page, errors, external } = await instrumentedPage(browser, { viewport });
+    try {
+      await open(page);
+      await page.locator("#exportInput").setInputFiles(yearZip());
+      await page.locator("#useSiteData").waitFor({ state: "attached" });
+      await page.waitForFunction(() => !document.getElementById("useSiteData").hidden);
+      const ids = await page.locator(".slide").evaluateAll((els) => els.map((el) => el.dataset.id));
+      assert.equal(ids.length, 12, ids.join(", "));
+      const charts = { semana: 7, meses: 12, regua: 10, revisitas: 0 };
+      for (const [id, length] of Object.entries(charts)) {
+        assert.ok(ids.includes(id), id);
+        await page.keyboard.press("Home");
+        for (let i = 0; i < ids.indexOf(id); i++) await page.keyboard.press("ArrowRight");
+        const slide = page.locator("#slide-" + id);
+        assert.ok(await slide.isVisible());
+        assert.equal(await slide.locator(".b-columns li").count(), length);
+        if (length) assert.ok(await slide.locator(".b-columns .is-on").count());
+        else assert.equal(await slide.locator(".b-items li").count(), 4);
+        assert.ok(await slide.locator(".slide-body").evaluate((body) => body.scrollHeight <= body.clientHeight + 1));
+        const violations = await runAxe(page);
+        assert.equal(violations.length, 0, formatViolations(violations));
+        const dir = process.env.WRAPPED_CAPTURES;
+        if (dir) {
+          await slide.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.screenshot({ path: join(dir, `${id}-${viewport.width}-tela.png`) });
+        }
+        const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#download").click()]);
+        assert.ok(download.suggestedFilename().endsWith(`-${id}.png`));
+        const png = readFileSync(await download.path());
+        assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1920]);
+        if (dir) await download.saveAs(join(dir, `${id}-${viewport.width}-story.png`));
+      }
+      assert.deepEqual(external, []);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+}

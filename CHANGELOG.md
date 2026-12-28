@@ -4,6 +4,10 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Added (Wrapped)
+- O Wrapped ganhou **Seu dia de cinema**, **Mês a mês**, **Sua régua** e **De volta**. As colunas mostram os valores na tela, na descrição acessível e no PNG. A idade cinéfila inclui a parcela de lançamentos recentes.
+- A sequência tem até 14 slides. O aviso identifica os slides que dependem de dados da TMDB. A animação ao navegar respeita a preferência por movimento reduzido e mantém o PNG estático.
+
 ### Changed (movimento no hover)
 - Hover mais fluido onde antes era instantâneo: rótulos das barras e colunas deslizam alguns pixels, o esmaecer da seleção desliza, os dias do heatmap crescem, os cartões "ver filmes" e os botões sobem 2–3 px, e navegação, chips e pílulas trocam de cor com transição. Só com ponteiro de verdade (`hover: hover`), sem pedido de movimento reduzido, e animando só deslocamento, escala, opacidade e cor. `tests/e2e/motion.test.mjs` confere as regras e que nada se mexe com "reduzir movimento".
 

@@ -42,6 +42,16 @@ function renderBlock(block) {
           </li>`,
         )}
       </ul>`;
+    case "columns":
+      return html`<ul class="b-columns" style="--digits: ${Math.max(3, ...block.items.map((item) => item.value.length))}">
+        ${block.items.map(
+          (item) => html`<li class="${item.on ? "is-on" : ""}">
+            <span>${item.label}</span>
+            <i aria-hidden="true" style="height: ${Math.min(1, Math.max(0, item.share)) * 80}%"></i>
+            <b>${item.value}</b>
+          </li>`,
+        )}
+      </ul>`;
     case "bars":
       return html`<ul class="b-bars">
         ${block.items.map(

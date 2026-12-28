@@ -7,8 +7,6 @@
 // Identidade: quadro de 35mm. Barras de letterbox em cima e embaixo, perfuracoes nas
 // laterais, numero do rolo em monoespacada. Nada de gradiente nem de confete.
 
-import { fmtNum } from "../lib/format.js";
-
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
 
@@ -242,7 +240,7 @@ function layout(ctx, block, accent) {
             ctx.font = `700 ${row.fit.size}px ${FONT.display}`;
             ctx.fillStyle = C.text;
             row.fit.lines.forEach((line, i) =>
-              ctx.fillText(line, PAD + 32, cursor + 44 + (i + 1) * row.fit.size * 1.16 - row.fit.size * 0.26),
+              ctx.fillText(line, PAD + 32, cursor + 44 + (i + 1) * row.fit.size * 1.16 - row.fit.size * 0.26, INNER - 64),
             );
             if (row.item.meta) {
               ctx.font = `400 28px ${FONT.body}`;
@@ -251,6 +249,29 @@ function layout(ctx, block, accent) {
             }
             cursor += row.height + 14;
           }
+        },
+      };
+    }
+    case "columns": {
+      const step = INNER / block.items.length;
+      const height = 480;
+      return {
+        height,
+        draw: (y) => {
+          ctx.save();
+          ctx.textAlign = "center";
+          block.items.forEach((item, i) => {
+            const x = PAD + (i + 0.5) * step;
+            const base = y + height - 48;
+            const h = Math.min(1, Math.max(0, item.share)) * height * 0.8;
+            ctx.fillStyle = item.on ? accent : C.muted;
+            ctx.fillRect(x - step * 0.32, base - h, step * 0.64, h);
+            ctx.font = `500 28px ${FONT.mono}`;
+            ctx.fillStyle = item.on ? accent : C.text2;
+            ctx.fillText(item.value, x, base - h - 14, step - 6);
+            ctx.fillText(item.label, x, base + 38, step - 6);
+          });
+          ctx.restore();
         },
       };
     }
@@ -390,24 +411,22 @@ export function drawSlide(ctx, slide, opts = {}) {
   ctx.fillStyle = C.line;
   ctx.fillRect(PAD, 356 + (title.lines.length - 1) * title.size * 1.12, INNER, 2);
 
-  // pilha de blocos, centralizada no corpo; o que nao couber fica de fora
+  // Reduz a pilha inteira se necessário, sem perder o último bloco no PNG.
   const gap = 34;
   const top = BODY_TOP + (title.lines.length - 1) * title.size * 1.12;
   const available = BODY_BOTTOM - top;
   const all = slide.blocks.map((block) => layout(ctx, block, accent));
-  const kept = [];
-  let used = 0;
+  const used = all.reduce((sum, item) => sum + item.height + gap, -gap);
+  const scale = used > available ? available / used : 1;
+  ctx.save();
+  ctx.translate(CARD_WIDTH * (1 - scale) / 2, top + Math.max(0, (available - used) / 2));
+  ctx.scale(scale, scale);
+  let y = 0;
   for (const item of all) {
-    const next = used + (kept.length ? gap : 0) + item.height;
-    if (next > available && kept.length) break;
-    kept.push(item);
-    used = next;
-  }
-  let y = top + Math.max(0, (available - used) / 2);
-  for (const item of kept) {
     item.draw(y);
     y += item.height + gap;
   }
+  ctx.restore();
 
   // rodape, logo acima da barra de letterbox
   const footerY = CARD_HEIGHT - BAR - 46;
@@ -416,7 +435,7 @@ export function drawSlide(ctx, slide, opts = {}) {
   ctx.fillText(footerText(opts), PAD, footerY);
   if (opts.index && opts.count) {
     ctx.textAlign = "right";
-    ctx.fillText(`${fmtNum(opts.index)} / ${fmtNum(opts.count)}`, CARD_WIDTH - PAD, footerY);
+    ctx.fillText(`${String(opts.index).padStart(2, "0")} / ${String(opts.count).padStart(2, "0")}`, CARD_WIDTH - PAD, footerY);
     ctx.textAlign = "left";
   }
   ctx.restore();
@@ -433,7 +452,7 @@ export function describeSlide(slide) {
     else if (block.type === "lead" || block.type === "note") parts.push(block.text);
     else if (block.type === "film") parts.push(`${block.name} (${block.year})${block.meta ? `, ${block.meta}` : ""}.`);
     else if (block.type === "items") for (const i of block.items) parts.push(`${i.label}: ${i.value}${i.meta ? ` (${i.meta})` : ""}.`);
-    else if (block.type === "bars") for (const i of block.items) parts.push(`${i.label}: ${i.value}.`);
+    else if (block.type === "columns") for (const i of block.items) parts.push(`${i.label}: ${i.value}${i.on ? ", destaque" : ""}.`);
     else for (const i of block.items) parts.push(`${i.label}: ${i.value}.`);
   }
   return parts.join(" ");

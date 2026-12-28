@@ -7,7 +7,7 @@
 // Um slide so entra quando o dado existe. Sem o cache da TMDB nao ha duracao, diretor
 // nem idioma: esses slides simplesmente nao aparecem, nada e estimado.
 
-import { fmtDate, fmtDuration, fmtNum, fmtStars, plural } from "../lib/format.js";
+import { fmtDate, fmtDuration, fmtNum, fmtSigned, fmtStars, MONTHS, MONTHS_LONG, plural, WEEKDAYS, WEEKDAYS_PLURAL } from "../lib/format.js";
 import { uniqueFilms } from "../lib/filters.js";
 import { timeUnit } from "../lib/stats.js";
 import { dayNumber } from "../lib/timeline.js";
@@ -25,8 +25,9 @@ import { filmsIn, yearTotals } from "./model.js";
  * @typedef {{ type: "film", name: string, year: string, meta?: string }} FilmBlock
  * @typedef {{ type: "items", items: { label: string, value: string, meta?: string }[] }} ItemsBlock
  * @typedef {{ type: "bars", items: { label: string, value: string, share: number, on?: boolean }[] }} BarsBlock
+ * @typedef {{ type: "columns", items: BarsBlock["items"] }} ColumnsBlock
  * @typedef {{ type: "grid", items: { label: string, value: string }[] }} GridBlock
- * @typedef {BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | GridBlock} Block
+ * @typedef {BigBlock | LeadBlock | NoteBlock | FilmBlock | ItemsBlock | BarsBlock | ColumnsBlock | GridBlock} Block
  *
  * @typedef {{ id: string, kicker: string, title: string, blocks: Block[] }} Slide
  */
@@ -140,6 +141,103 @@ function horas(films) {
   return { id: "horas", kicker: "DURAÇÃO", title: "Horas dedicadas", blocks };
 }
 
+/** A altura é relativa ao máximo. Empates recebem o mesmo destaque.
+ * @param {string[]} labels @param {number[]} values @returns {ColumnsBlock} */
+function columns(labels, values) {
+  const max = Math.max(...values);
+  return {
+    type: "columns",
+    items: labels.map((label, i) => ({ label, value: fmtNum(values[i]), share: values[i] / max, on: values[i] === max })),
+  };
+}
+
+/** Dez visualizações datadas no diário ou no watched, no ano ou no histórico. filmsIn já aplica
+ * includeBulk e exclui a demonstração pública, como nos demais slides abaixo.
+ * @param {Film[]} films @param {Summary} s @returns {Slide | null} */
+function semana(films, s) {
+  if (films.length < 10) return null;
+  const days = [1, 2, 3, 4, 5, 6, 0];
+  const counts = countBy(films, (f) => [String(f.weekday)]);
+  const values = days.map((day) => counts[day] || 0);
+  const max = Math.max(...values);
+  const winners = days.filter((d) => counts[d] === max);
+  const day = winners[0];
+  const unit = timeUnit(s.dateSource);
+  const base = s.dateSource === "diary" ? "das suas" : "dos seus";
+  const when = day === 0 || day === 6 ? "aos" : "às";
+  const text = winners.length === 1
+    ? `${pct(max / films.length)} ${base} ${unit.many} foram ${when} ${WEEKDAYS_PLURAL[day]}.`
+    : `${plural(max, unit.one, unit.many)} em cada dia da semana em destaque.`;
+  return {
+    id: "semana", kicker: "RITMO", title: "Seu dia de cinema",
+    blocks: [
+      columns(days.map((d) => WEEKDAYS[d]), values),
+      { type: "lead", text },
+    ],
+  };
+}
+
+/** Só um ano com três meses ativos após o filtro de importações. O mínimo
+ * mede variedade de meses, tanto no diário quanto nos registros do watched.
+ * @param {Film[]} films @param {Summary} s @returns {Slide | null} */
+function meses(films, s) {
+  if (s.kind === "all") return null;
+  const counts = countBy(films, (f) => [String(f.month)]);
+  if (Object.keys(counts).length < 3) return null;
+  const values = MONTHS.map((_, i) => counts[i + 1] || 0);
+  const high = Math.max(...values);
+  const low = Math.min(...values);
+  const unit = timeUnit(s.dateSource);
+  const text = high === low
+    ? `${plural(high, unit.one, unit.many)} em cada mês do ano.`
+    : `${plural(high, unit.one, unit.many)} em ${MONTHS_LONG[values.indexOf(high)]} e ${fmtNum(low)} em ${MONTHS_LONG[values.indexOf(low)]}.`;
+  return { id: "meses", kicker: "CALENDÁRIO", title: "Mês a mês", blocks: [columns(MONTHS, values), { type: "lead", text }] };
+}
+
+/** Dez títulos com nota no diário ou watched, sem repetir a nota nas revisitas.
+ * No histórico ou com importação excluída no ano anterior, omite a comparação
+ * pois ratingByYear não permite descontar dias. Sem linhas não há distribuição.
+ * @param {Source} source @param {Film[]} films @param {Summary} s @returns {Slide | null} */
+function regua(source, films, s) {
+  const unique = uniqueFilms(films);
+  const rated = unique.filter((f) => f.rating !== null);
+  if (rated.length < 10 || s.avgRating === null) return null;
+  const counts = countBy(rated, (f) => [String(f.rating)]);
+  const stars = Array.from({ length: 10 }, (_, i) => (i + 1) / 2);
+  const labels = stars.map((n) => Number.isInteger(n) ? String(n) : (n < 1 ? "½" : Math.floor(n) + "½"));
+  const previous = String(Number(s.title) - 1);
+  const avg = source.ratingByYear[previous];
+  const excluded = !s.bulk.included && [...source.bulk.suspected].some((d) => d.startsWith(previous + "-"));
+  let text = `${fmtStars(s.avgRating)} foi sua média.`;
+  if (s.kind === "year" && avg != null && !excluded) {
+    const delta = Math.round((s.avgRating - avg) * 100) / 100;
+    text += delta ? ` ${fmtSigned(delta, 2)} em relação a ${previous}.` : ` A mesma de ${previous}.`;
+  }
+  /** @type {Block[]} */
+  const blocks = [columns(labels, stars.map((n) => counts[n] || 0)), { type: "lead", text }];
+  if (rated.length < unique.length) blocks.push({ type: "note", text: `Você deu nota a ${fmtNum(rated.length)} dos ${films_(unique.length)}.` });
+  return { id: "regua", kicker: "ESTRELAS", title: "Sua régua", blocks };
+}
+
+/** Só no diário detalhado, no ano ou no histórico após o filtro de importações.
+ * Dois títulos já permitem comparar retornos, mesmo com só uma sessão marcada.
+ * @param {Film[]} films @param {Summary} s @returns {Slide | null} */
+function revisitas(films, s) {
+  if (s.dateSource !== "diary") return null;
+  const counts = countBy(films, (f) => [f.key]);
+  const marked = new Set(films.filter((f) => f.rewatch).map((f) => f.key));
+  const repeated = uniqueFilms(films).filter((f) => counts[f.key] >= 2 || marked.has(f.key));
+  if (repeated.length < 2) return null;
+  repeated.sort((a, b) => counts[b.key] - counts[a.key]);
+  const items = repeated.slice(0, 4).map((f) => ({
+    label: plural(counts[f.key], "sessão", "sessões"), value: f.name, meta: f.year,
+  }));
+  return {
+    id: "revisitas", kicker: "REVISITAS", title: "De volta",
+    blocks: [{ type: "items", items }, { type: "note", text: "Sessões no período, incluindo as que você marcou como revisita no diário." }],
+  };
+}
+
 /** @param {Film[]} films */
 function destaque(films) {
   const rated = uniqueFilms(films).filter((f) => f.rating !== null);
@@ -210,8 +308,10 @@ function idade(films) {
     return Number.isInteger(y) && y >= 1870 && y <= 2100 ? [y] : [];
   });
   if (years.length < 5) return null;
-  const oldest = unique.find((f) => Number(f.year) === Math.min(...years));
-  const newest = unique.find((f) => Number(f.year) === Math.max(...years));
+  const firstYear = Math.min(...years);
+  const lastYear = Math.max(...years);
+  const oldest = unique.find((f) => Number(f.year) === firstYear);
+  const newest = unique.find((f) => Number(f.year) === lastYear);
   /** @type {Block[]} */
   const blocks = [
     { type: "big", value: String(median(years)) },
@@ -222,8 +322,13 @@ function idade(films) {
   if (oldest) edges.push({ label: "Mais antigo", value: oldest.name, meta: oldest.year });
   if (newest && newest !== oldest) edges.push({ label: "Mais recente", value: newest.name, meta: newest.year });
   if (edges.length) blocks.push({ type: "items", items: edges });
+  const recent = unique.filter((f) => {
+    const age = Number(f.wy) - Number(f.year);
+    return Number(f.year) >= 1870 && (age === 0 || age === 1);
+  });
+  blocks.push({ type: "lead", text: `${pct(recent.length / years.length)} dos filmes saíram no ano do seu registro ou no anterior.` });
   if (years.length < unique.length) {
-    blocks.push({ type: "note", text: `Calculado sobre ${years.length} dos ${unique.length} filmes com ano de lançamento.` });
+    blocks.push({ type: "note", text: `Ano de lançamento disponível para ${fmtNum(years.length)} dos ${films_(unique.length)}.` });
   }
   return { id: "idade", kicker: "ACERVO", title: "Idade cinéfila", blocks };
 }
@@ -429,7 +534,7 @@ function final(s, films, year) {
 /* ---------------------------------------------------------------- montagem */
 
 /**
- * Os slides do periodo, na ordem de exibicao. Entre 7 e 12, conforme os dados disponiveis.
+ * Os slides do periodo, na ordem de exibicao. Até 14, conforme os dados disponiveis.
  * @param {Source} source
  * @param {Summary} summary
  * @param {string} year ano ("2024") ou "all"
@@ -441,20 +546,34 @@ export function buildSlides(source, summary, year, opts = {}) {
   const films = filmsIn(source, year, includeBulk);
   const detailed = films.length > 0;
 
+  const calendar = detailed ? meses(films, summary) : null;
+  const ratings = detailed ? regua(source, films, summary) : null;
+  const details = extras(ratings ? { ...summary, avgRating: null } : summary);
   const slides = [
     abertura(summary),
-    total(summary),
+    total(calendar ? { ...summary, peak: null } : summary),
     detailed ? horas(films) : null,
+    comparacao(source, summary, year, includeBulk),
+    detailed ? semana(films, summary) : null,
+    calendar,
+    detailed ? details : null,
+    ratings,
     detailed ? destaque(films) : null,
     detailed ? autoria(films) : null,
     detailed ? idade(films) : null,
     detailed ? arquetipo(films, year) : null,
     detailed ? descobertas(source, films, year, includeBulk) : null,
-    comparacao(source, summary, year, includeBulk),
+    detailed ? revisitas(films, summary) : null,
     pontas(summary, films),
-    extras(summary),
+    detailed ? null : details,
     detailed ? final(summary, films, year) : null,
   ].filter(/** @returns {slide is Slide} */ (slide) => slide !== null);
+
+  // Dê preferência ao próprio período antes de recorrer a outros anos.
+  for (const id of ["comparacao", "descobertas"]) {
+    const index = slides.findIndex((slide) => slide.id === id);
+    if (slides.length > 14 && index >= 0) slides.splice(index, 1);
+  }
 
   return slides.map((slide, i) => ({ ...slide, kicker: `ROLO ${String(i + 1).padStart(2, "0")} · ${slide.kicker}` }));
 }
@@ -467,17 +586,19 @@ export function buildSlides(source, summary, year, opts = {}) {
  *   historico por filme de proposito; ai nao ha o que avisar.
  */
 export function missingNotice(slides, films, origin = "site") {
+  if (origin === "public") return "";
   if (!films.length) {
     return origin === "site"
-      ? "Estes dados vieram de uma versão antiga do painel, sem o registro por filme: vários slides ficam de fora. Importe seu ZIP para ver os slides disponíveis."
+      ? "Esta versão antiga do painel não traz o histórico por filme. Importe seu ZIP para ver mais slides."
       : "";
   }
   const ids = new Set(slides.map((s) => s.id));
   const missing = [];
   if (!ids.has("horas")) missing.push("as horas de cinema");
-  if (!films.some((f) => f.directors.length)) missing.push("os diretores");
-  if (!films.some((f) => f.language)) missing.push("os idiomas");
+  if (!ids.has("autoria")) missing.push("o destaque de direção e gênero");
   if (!missing.length) return "";
-  const list = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} e ${missing[missing.length - 1]}` : missing[0];
-  return `Alguns slides ficaram de fora: ${list} vêm do cache da TMDB, que o export do Letterboxd não traz.`;
+  const reason = origin === "export"
+    ? "O export do Letterboxd não inclui esses dados da TMDB."
+    : "Faltam dados da TMDB para este período.";
+  return `Você não verá ${missing.join(" nem ")}. ${reason}`;
 }

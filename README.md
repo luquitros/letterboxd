@@ -133,7 +133,7 @@ o tamanho e a ausencia de requisicao externa, no desktop e no celular.
 
 ### Wrapped
 
-`docs/wrapped_generator.html` e um projetor: de 8 a 12 slides sobre o ano escolhido (ou o
+`docs/wrapped_generator.html` mostra até 14 slides sobre o ano escolhido (ou o
 histórico todo), em 9:16, com setas, teclado, arraste por mouse ou toque e `#rolo-3` na URL.
 
 - Abre com o histórico importado nesta aba ou, se não houver, com os dados de demonstração.
@@ -141,8 +141,20 @@ histórico todo), em 9:16, com setas, teclado, arraste por mouse ou toque e `#ro
 - O arquivo e lido so no navegador (com a [fflate](https://github.com/101arrowz/fflate), MIT, em `static/vendor/`): nada e enviado para servidor nenhum.
 - Exporta o slide atual em PNG 1080x1920, todos de uma vez num `.zip`, ou abre o
   compartilhamento do sistema (Web Share API) onde o navegador aceita.
-- Cada slide so aparece quando o dado existe. Duracao, diretores e idioma vem do cache da
-  TMDB, que o export do Letterboxd nao traz: sem eles a pagina avisa e mostra menos slides.
+- **Seu dia de cinema** destaca os dias da semana mais frequentes a partir de dez visualizações.
+  **Mês a mês** compara os doze meses quando há registros em pelo menos três deles no ano escolhido.
+  Sem diário, as datas de `watched.csv` indicam registros. Dias de importação em massa ficam de fora
+  por padrão e você pode incluí-los nos controles.
+- **Sua régua** mostra a distribuição e a média das notas a partir de dez títulos avaliados.
+  A comparação usa o ano civil anterior quando há média disponível e nenhum dia excluído naquele ano.
+- **De volta** reúne até quatro títulos do diário com mais sessões. É preciso ter pelo menos dois
+  títulos repetidos ou marcados como revisita. **Idade cinéfila** mostra, a partir de cinco títulos
+  com ano conhecido, a parcela lançada no ano do primeiro registro no período ou no anterior.
+- Esses slides usam só os dados por filme disponíveis na aba. A demonstração pública mantém os
+  agregados. Se a sequência ultrapassar 14 slides, saem primeiro **Comparado com antes** e depois
+  **Descobertas**. O aviso indica quando faltam as horas de cinema ou o destaque de direção e gênero.
+- Ao navegar, os blocos aparecem em sequência, os números contam e os gráficos crescem. Com a
+  preferência por movimento reduzido, você vê o resultado direto. O PNG sempre mostra o resultado final.
 - O **arquetipo cinefilo** (Classicista, Cacador de Lancamentos, Explorador do Cinema
   Mundial, Autorista, Do Contra) sai de regras contadas sobre os seus filmes, com a fracao
   exibida ao lado de cada regra. Uma regra precisa de pelo menos 5 filmes com o dado
