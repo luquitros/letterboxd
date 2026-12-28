@@ -4,6 +4,15 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Changed (movimento no hover)
+- Hover mais fluido onde antes era instantâneo: rótulos das barras e colunas deslizam alguns pixels, o esmaecer da seleção desliza, os dias do heatmap crescem, os cartões "ver filmes" e os botões sobem 2–3 px, e navegação, chips e pílulas trocam de cor com transição. Só com ponteiro de verdade (`hover: hover`), sem pedido de movimento reduzido, e animando só deslocamento, escala, opacidade e cor. `tests/e2e/motion.test.mjs` confere as regras e que nada se mexe com "reduzir movimento".
+
+### Fixed (importação no navegador, problemas menores)
+- Capa: o atalho "Ver com o seu histórico do Letterboxd", na primeira tela, leva até o botão de importar, que no celular fica a uma tela e meia do topo.
+- Capa: quando dias de importação em massa ficam fora das médias, uma linha sob os indicadores diz quantos registros e de que dia, com link para o Dashboard.
+- Erros de importação dizem o que foi escolhido: o `watchlist.csv`, o `ratings.csv` sozinho, um arquivo que não é do export ou um ZIP sem `diary.csv` nem `watched.csv`.
+- Com o histórico importado, o rodapé deixa de mostrar o crédito do dono do site (`letterboxd.com/luquitros`), e o da capa passa a dizer que o arquivo foi processado no navegador.
+
 ### Fixed (importação no navegador)
 - Wrapped: sem histórico importado, o botão **Importar meu histórico** aparece no topo, antes do primeiro slide. Antes, no celular, o seletor ficava a quase duas telas de rolagem, num bloco recolhido chamado "Outro export". O bloco passa a se chamar "Arquivo do Letterboxd, nome no rodapé e importações em massa", e o status deixa de dizer "abaixo".
 - Dashboard: com o histórico importado, um aviso explica que o mapa, os gêneros, os diretores, a duração e Padrões e vieses aparecem só na demonstração, porque vêm da TMDB. Antes, esses painéis sumiam sem explicação.
