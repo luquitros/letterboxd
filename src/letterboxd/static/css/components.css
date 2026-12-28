@@ -1505,3 +1505,38 @@ button.insight {
   #heroEyebrow { min-height: 3em; }
   #heroLead { min-height: 6.4em; }
 }
+
+/* Dica dos graficos (lib/tip.js): segue o ponteiro, sobre tudo, sem receber o mouse */
+.chart-tip {
+  position: fixed;
+  z-index: 50;
+  display: grid;
+  gap: 2px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 8px 12px;
+  border: 1px solid var(--bar-dim, var(--line));
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+  color: var(--text);
+  font-size: .875rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.chart-tip[hidden] { display: none; }
+
+/* faixa do ponto apontado na linha (o mensal tem o proprio cursor) */
+:not(.month-plot) > .chart-svg rect:not([data-omitted]):hover { fill: rgb(255 255 255 / 5%); }
+.chart-tip-label { font: 500 .75rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.chart-tip-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chart-tip-share { color: var(--text-3); font-size: .8125rem; }
+.chart-tip-hint { margin-top: 2px; font: .75rem var(--font-mono); color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .chart-tip:not([hidden]) { animation: tip-in 120ms ease-out; }
+}
+
+@keyframes tip-in {
+  from { opacity: 0; }
+}
