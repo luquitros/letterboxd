@@ -62,7 +62,9 @@ certo. O Dashboard não tem nenhum.
 
 *Sugestão:* reusar no Dashboard o mesmo aviso do Wrapped, uma linha só, logo depois da faixa de importação.
 
-### 3. Na capa do celular, o botão de importar fica a uma tela e meia de distância (gravidade 2)
+### 3. Na capa do celular, o botão de importar fica a uma tela e meia de distância (gravidade 2, corrigido)
+
+**Corrigido em 28/12:** atalho "Ver com o seu histórico do Letterboxd" na primeira tela, que rola até o botão e o foca.
 
 No computador, "Importar meu histórico" aparece na primeira tela (y = 678 de 820). No celular ele fica
 em y = 1.259, depois dos cartões do Dashboard e do Wrapped, logo acima dos Créditos. A primeira tela só
@@ -71,7 +73,9 @@ histórico. É exatamente a T0 do plano ("de quem são esses números?").
 
 *Sugestão:* uma linha na primeira tela ("Veja com o seu Letterboxd →") que rola até a faixa de importação.
 
-### 4. Sem diário, a capa e o Dashboard mostram números que não batem (gravidade 2)
+### 4. Sem diário, a capa e o Dashboard mostram números que não batem (gravidade 2, corrigido)
+
+**Corrigido em 28/12:** a capa mostra, sob os indicadores, quantos registros e de que dia ficaram fora das médias, com link para o Dashboard.
 
 No perfil sem diário, o título diz "780 filmes.", e logo abaixo aparecem "179 registros", "média por ano
 60" e "mês recorde 11". A diferença é a importação em massa, que fica fora por padrão. O aviso explica,
@@ -81,14 +85,18 @@ mas só no Dashboard e depois dos números: na capa, os indicadores aparecem sem
 registros de 10 mar 2023 ficaram fora (importação em massa)". É a hipótese P3 do plano: vale observar
 nas sessões se o aviso do Dashboard basta.
 
-### 5. Arquivo certo do lugar errado: mensagem genérica (gravidade 1)
+### 5. Arquivo certo do lugar errado: mensagem genérica (gravidade 1, corrigido)
+
+**Corrigido em 28/12:** mensagens próprias para `watchlist.csv`, `ratings.csv` sozinho, arquivo que não é do export e ZIP sem `diary.csv` nem `watched.csv`.
 
 Com `watchlist.csv` sozinho, um ZIP sem `watched.csv` ou um PDF, a mensagem é a mesma: "Não encontrei
 filmes com datas válidas. Escolha o ZIP do Letterboxd, diary.csv ou watched.csv." Ela é correta. Para o
 caso da watchlist, que é o erro mais provável entre quem abre o ZIP e escolhe um CSV, dava para dizer
 "Esse é o watchlist.csv (filmes que você quer ver). Escolha o ZIP inteiro ou o watched.csv."
 
-### 6. A marca do dono continua no histórico de outra pessoa (gravidade 1)
+### 6. A marca do dono continua no histórico de outra pessoa (gravidade 1, corrigido em parte)
+
+**Corrigido em parte em 28/12:** o crédito do dono sai do rodapé quando há histórico importado. O nome do site no cabeçalho continua, por ser o nome do site, não um crédito.
 
 Com o histórico importado, o cabeçalho segue "luquitros · cinema" e o rodapé "luquitros ·
 letterboxd.com/luquitros". A linha "seu histórico · nesta aba" ajuda, e os slides exportados não levam o

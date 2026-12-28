@@ -36,6 +36,7 @@
       <p class="eyebrow" id="heroEyebrow">cinema em escala pessoal</p>
       <h1 class="display" id="heroTitle"><span class="total-slot" data-total="{{CATALOG_TOTAL}}"><span id="heroTotal">&mdash;</span></span> <span id="heroUnit">filmes.</span></h1>
       <p class="lead" id="coverLead">Um recorte vivo do Letterboxd: ritmo, gêneros, diretores, notas, mapa de produção e um wrapped pronto para compartilhar.</p>
+      <a class="import-jump" id="importJump" href="#webImport">Ver com o seu histórico do Letterboxd<span aria-hidden="true">&darr;</span></a>
     </div>
     <dl class="kpis">
       <div class="kpi"><dt>anos com registros</dt><dd id="kpiYears">&mdash;</dd></div>
@@ -43,6 +44,7 @@
       <div class="kpi"><dt>ano mais intenso</dt><dd id="kpiBestYear">&mdash;</dd></div>
       <div class="kpi"><dt id="kpiExtraLabel">nota média</dt><dd class="is-accent" id="kpiExtra">&mdash;</dd></div>
     </dl>
+    <p class="cover-note" id="coverNote" hidden></p>
   </section>
 
   <section class="entry-cards" aria-label="Escolha uma página">
@@ -72,8 +74,8 @@
     <p>Países, gêneros, equipe, elenco e pôsteres vêm da TMDB. As visualizações vêm do export do Letterboxd.</p>
   </section>
   <div class="container">
-    <span>luquitros &middot; letterboxd.com/luquitros</span>
-    <span>gerado a partir do export do Letterboxd e da TMDB</span>
+    <span id="ownerCredit">luquitros &middot; letterboxd.com/luquitros</span>
+    <span id="footerDate">gerado a partir do export do Letterboxd e da TMDB</span>
   </div>
 </footer>
 

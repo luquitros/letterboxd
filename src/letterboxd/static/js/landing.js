@@ -2,12 +2,12 @@
 // Landing: numeros principais.
 
 import { logo } from "./lib/charts.js";
-import { fmtDate } from "./lib/format.js";
+import { fmtDate, fmtNum } from "./lib/format.js";
 import { connectImport } from "./lib/session.js";
 import { isPublicStats, publicView } from "./lib/public.js";
-import { html, mount } from "./lib/html.js";
-import { countUp, revealAll } from "./lib/motion.js";
-import { loadStats, timelineView } from "./lib/stats.js";
+import { html, mount, setVisible } from "./lib/html.js";
+import { countUp, prefersReducedMotion, revealAll } from "./lib/motion.js";
+import { loadStats, statsBulk, timelineView } from "./lib/stats.js";
 
 /** Cada indicador aponta para o gráfico que explica aquele número.
  * @param {string} id @param {string} href @param {string} label */
@@ -27,14 +27,44 @@ function linkMetric(id, href, label) {
   cell.replaceChildren(link);
 }
 
+/** No celular a faixa de importação fica abaixo dos cartões: o atalho da primeira tela leva até ela. */
+function connectJump() {
+  const jump = document.getElementById("importJump");
+  jump?.addEventListener("click", (event) => {
+    const target = document.getElementById("webImport");
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+    document.getElementById("pickExport")?.focus({ preventScroll: true });
+  });
+}
+
+/**
+ * Com dias de importação em massa fora da conta, os indicadores não batem com o total do título.
+ * Uma linha diz o que ficou de fora, antes de a pessoa abrir o Dashboard.
+ * @param {import("./lib/stats.js").Stats} s
+ */
+function renderCoverNote(s) {
+  const bulk = statsBulk(s);
+  if (!bulk.suspected.size) return;
+  const first = bulk.report.candidates.find((d) => d.suspected);
+  const days = bulk.suspected.size;
+  const when = days === 1 && first ? `de ${fmtDate(first.iso)}` : `de ${fmtNum(days)} dias`;
+  mount("coverNote", html`${fmtNum(bulk.records)} registros ${when} ficaram fora das médias: parecem importação em massa. <a href="dashboard.html">Ver no Dashboard</a>`);
+  setVisible("coverNote", true);
+}
+
 async function main() {
   mount("brandLogo", logo());
   const personal = connectImport();
+  setVisible("importJump", !personal);
+  connectJump();
   const s = personal || await loadStats();
   if (personal) {
     mount("coverLead", "Seu histórico do Letterboxd, com os dias de cinema, as notas e os filmes que marcaram cada ano.");
     mount("dashboardCopy", "Explore seu histórico por ano, mês, dia da semana, década e nota. Abra os gráficos para ver os filmes.");
     mount("wrappedCopy", "Escolha um ano do seu histórico, personalize as cores e baixe seus slides em 1080×1920.");
+    mount("footerDate", "Seu arquivo do Letterboxd · processado no navegador");
   }
   if (s) {
     // indicadores de tempo sem os dias de importacao suspeita (como no dashboard)
@@ -48,6 +78,7 @@ async function main() {
       linkMetric("kpiYears", "#annual", "Ver registros por ano");
       linkMetric("kpiAvg", "#tempo", "Explorar o ritmo mensal");
     }
+    if (personal) renderCoverNote(s);
     countUp(document.getElementById("heroTotal"), s.total);
     countUp(document.getElementById("kpiYears"), v.activeYears);
     countUp(document.getElementById("kpiAvg"), v.avgPerYear);

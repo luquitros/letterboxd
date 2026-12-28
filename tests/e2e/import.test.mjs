@@ -157,6 +157,27 @@ test("no celular, o Wrapped oferece a importação antes do primeiro slide e o D
   }, { viewport: { width: 390, height: 844 } });
 });
 
+test("capa explica a importação em massa, esconde o crédito do dono e erros dizem qual arquivo veio", async () => {
+  // 30 filmes marcados num único dia e 12 espalhados: o dia em massa sai das médias
+  let rows = "Date,Name,Year,Letterboxd URI\n";
+  for (let i = 0; i < 30; i++) rows += `2023-03-10,Em massa ${i},1990,u${i}\n`;
+  for (let i = 0; i < 12; i++) rows += `2024-${String(i + 1).padStart(2, "0")}-05,Avulso ${i},2001,v${i}\n`;
+  await visit("index.html", async (page) => {
+    assert.equal(await page.locator("#importJump").isVisible(), true);
+    assert.equal(await page.locator("#ownerCredit").isVisible(), true);
+    await page.locator("#exportInput").setInputFiles({ name: "watchlist.csv", mimeType: "text/csv", buffer: Buffer.from("Date,Name,Year\n2026-01-01,Quero ver,2020\n") });
+    await page.locator("#importStatus.is-error").waitFor();
+    assert.match(await page.locator("#importStatus").innerText(), /watchlist\.csv/);
+    await page.locator("#exportInput").setInputFiles({ name: "notas.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    await page.waitForFunction(() => /não é do export/.test(document.querySelector("#importStatus")?.textContent || ""));
+    await page.locator("#exportInput").setInputFiles(csv(rows));
+    await page.locator("#useSiteData").waitFor();
+    assert.equal(await page.locator("#importJump").isVisible(), false);
+    assert.equal(await page.locator("#ownerCredit").isVisible(), false);
+    assert.match(await page.locator("#coverNote").innerText(), /30 registros de 10 mar\.? 2023 ficaram fora das médias/);
+  }, { viewport: { width: 390, height: 844 } });
+});
+
 test("arrastar CSV, trocar por arquivo inválido e preservar os dados anteriores", async () => {
   await visit("dashboard.html", async (page) => {
     await page.locator("#dropzone").evaluate((zone) => {
