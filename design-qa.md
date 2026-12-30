@@ -4,22 +4,18 @@
 
 O teste usou o editor em português, o ano de 2024 e o quarto slide, “Mês a mês”. O ZIP sintético contém 80 filmes e 94 sessões. As contagens do gráfico vêm do diário de teste, inclusive as três sessões em agosto e as 14 em dezembro.
 
-| Evidência | Caminho no ambiente | Dimensões |
-| --- | --- | --- |
-| Referência escolhida | `/workspace/generated_images/exec-9682507d-44b1-490e-9723-630c3318d95e.png` | 1487 × 1058 |
-| Implementação em Chromium | `/workspace/wrapped-preview/desktop.png` | 1487 × 1058 |
-| Implementação com emulação de toque | `/workspace/wrapped-preview/celular.png` | 390 × 844 |
-| Ajustes no celular | `/workspace/wrapped-preview/celular-ajustes.png` | 390 × 844 |
-| Índice no celular | `/workspace/wrapped-preview/celular-index.png` | 390 × 844 |
-| Exportação do slide | `/workspace/wrapped-preview/story.png` | 1080 × 1920 |
-
-A referência e a captura de desktop têm as mesmas dimensões. Cada captura de navegador usa um pixel por pixel CSS, sem moldura. A referência mostra o desktop. A versão móvel é uma adaptação verificada com Playwright em Chromium.
+| Evidência | Dimensões |
+| --- | --- |
+| [Editor no desktop e no celular](reports/redesign/wrapped.png) | 1440 × 960 e 390 × 844 |
+| [Ajustes no celular](reports/redesign/slide-celular-ajustes.png) | 390 × 844 |
+| [Índice no celular](reports/redesign/slide-celular-index.png) | 390 × 844 |
+| [Exportação do slide](reports/redesign/slide-story.png) | 1080 × 1920 |
 
 ## Comparação com a referência
 
-Em `/workspace/wrapped-preview/qa.jpg`, as duas telas foram reduzidas na mesma escala. A prévia fica à esquerda, os controles à direita, a navegação abaixo do filme e a ação principal em verde. O story segue a proporção de exportação 9∶16. Por isso, o quadro mede 468 × 832 px na captura grande e é mais estreito que o do conceito.
+A referência e a captura de conferência do desktop usaram a mesma área de 1487 × 1058 px. A versão móvel foi verificada com emulação de toque no Chromium. A prévia fica à esquerda, os controles à direita, a navegação abaixo do filme e a ação principal em verde. O story segue a proporção de exportação 9∶16. Por isso, o quadro mede 468 × 832 px na captura grande e é mais estreito que o do conceito.
 
-O recorte `/workspace/wrapped-preview/ajustes-comparacao.png` compara a coluna de ajustes em escala 1∶1. Os campos têm a mesma largura, as quatro cores têm alvos circulares de 48 px e as ações compartilham a linha de base. O indicador de seleção combina cor e marca de verificação.
+Os campos têm a mesma largura, as quatro cores têm alvos circulares de 48 px e as ações compartilham a linha de base. O indicador de seleção combina cor e marca de verificação.
 
 ## Antes e depois
 
@@ -30,7 +26,7 @@ O recorte `/workspace/wrapped-preview/ajustes-comparacao.png` compara a coluna d
 | O nome ficava junto dos ajustes de importação. | Nome e cor aparecem ao lado do slide no desktop e em “Personalizar” no celular. A prévia reflete as mudanças imediatamente. |
 | O resumo sob o gráfico usava corpo de texto pequeno. | A primeira quantidade recebe a cor do slide e a frase tem peso de título, inclusive no PNG. |
 
-As capturas de antes e depois estão em `/workspace/wrapped-preview/desktop-comparacao.png` e `/workspace/wrapped-preview/celular-comparacao.png`. Cada par compara a mesma área inicial de 1440 × 1024 ou 390 × 844 px, com o mesmo histórico de teste.
+O [PDF de comparação](reports/redesign/Letterboxd.pdf) mostra o editor com o mesmo histórico de teste nas páginas 4 e 8.
 
 ## Especificações
 
@@ -51,7 +47,7 @@ A verificação cobriu 20 larguras entre 320 e 1487 px, com demonstração e his
 
 Testei teclado, toque, arraste, abertura do índice, troca de ano, edição de cor e nome, importação válida e inválida, cancelamento e confirmação da remoção. O ZIP de teste gerou 12 PNGs de 1080 × 1920. Não houve erros de console nem requisições externas nas capturas. A revisão usou um navegador emulado e não abrangeu aparelhos físicos ou o menu nativo de compartilhamento.
 
-**final result**: passed
+**Resultado do Wrapped** — aprovado.
 
 # Revisão do site completo
 
@@ -75,14 +71,14 @@ Usei o editor da opção 2 como referência para o restante do site. Mantive o f
 
 ## Evidências e correções
 
-As capturas estão em `/workspace/site-preview/`. O arquivo `Letterboxd.pdf` compara a área inicial de 1440 × 960 px com a de 390 × 844 px no Chromium. Cada página tem um link para a versão correspondente. O conjunto público foi gerado com 1.300 filmes sintéticos. O slide usa o ZIP sintético descrito na revisão do Wrapped.
+O [PDF de comparação](reports/redesign/Letterboxd.pdf) compara a área inicial de 1440 × 960 px com a de 390 × 844 px no Chromium. Cada página tem um link para a versão correspondente. O conjunto público foi gerado com 1.300 filmes sintéticos. O slide usa o ZIP sintético descrito na revisão do Wrapped.
 
-| Tela | Antes | Depois |
+| Desktop e celular | Página anterior no PDF | Página atual no PDF |
 | --- | --- | --- |
-| Início | `before-inicio-{desktop,celular}.png` | `site-inicio-{desktop,celular}.png` |
-| Dashboard | `before-painel-{desktop,celular}.png` | `site-painel-{desktop,celular}.png` |
-| Mapa | `before-mapa-{desktop,celular}.png` | `site-mapa-{desktop,celular}.png` |
-| Wrapped | `/workspace/wrapped-audit/03-meses-{1440,390}.png` | `slide-{desktop,celular}.png` |
+| [Início](reports/redesign/inicio.png) | 5 | 1 |
+| [Dashboard](reports/redesign/painel.png) | 6 | 2 |
+| [Mapa](reports/redesign/mapa.png) | 7 | 3 |
+| [Wrapped](reports/redesign/wrapped.png) | 8 | 4 |
 
 1. Reservei a altura do gráfico e dos indicadores antes da contagem. A verificação de estabilidade da capa com animações ativas não registrou deslocamentos em 390, 412, 1100 e 1280 px.
 2. O nome acessível de cada coluna agora segue a ordem visual de quantidade e ano. O botão “Redefinir” anuncia também a função de zoom.
