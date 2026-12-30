@@ -23,6 +23,46 @@
   svg.querySelectorAll(".has > title").forEach((node) => node.remove());
   tools.hidden = false;
 
+  // O arquivo também funciona sozinho. No painel, o título já fica fora do iframe.
+  const countries = /** @type {HTMLElement} */ (document.querySelector(".countries"));
+  const atlas = /** @type {HTMLElement} */ (document.querySelector(".atlas"));
+  const rows = new Map();
+  if (window.self === window.top) {
+    const back = /** @type {HTMLAnchorElement} */ (document.getElementById("back"));
+    const source = document.referrer && new URL(document.referrer);
+    if (source && source.origin === location.origin && source.pathname === new URL("dashboard.html", location.href).pathname) {
+      source.hash = "mapa";
+      back.href = source.href;
+      back.hidden = false;
+    }
+    const total = Object.keys(data).length;
+    document.querySelector(".overview")?.removeAttribute("hidden");
+    const count = document.getElementById("countryCount");
+    if (count) count.textContent = total === 1 ? "1 país" : total + " países";
+    if (total) {
+      document.body.classList.add("standalone");
+      countries.classList.remove("visually-hidden");
+      for (const row of countries.querySelectorAll("tr[data-country]")) {
+        const node = document.getElementById(row.getAttribute("data-country") || "");
+        const cell = row.querySelector("th");
+        if (!cell || !node) continue;
+        const button = document.createElement("button");
+        button.textContent = cell.textContent;
+        button.setAttribute("aria-pressed", "false");
+        button.addEventListener("click", () => {
+          if (pinned === node) return unpin();
+          zoom = 1;
+          apply();
+          pinned = node;
+          show(node);
+          if (atlas.getBoundingClientRect().top < 0) atlas.scrollIntoView();
+        });
+        cell.replaceChildren(button);
+        rows.set(node, button);
+      }
+    }
+  }
+
   /** @param {number} value @param {number} lo @param {number} hi */
   const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 
@@ -57,15 +97,15 @@
       tip.style.transform = "";
       return;
     }
-    const box = stage.getBoundingClientRect();
+    const box = atlas.getBoundingClientRect();
     const w = tip.offsetWidth;
     const h = tip.offsetHeight;
-    let left = cx - box.left + 14;
+    let left = cx - box.left + 16;
     let top = cy - box.top + 16;
-    if (left + w > box.width - 6) left = cx - box.left - w - 14;
-    if (top + h > box.height - 6) top = cy - box.top - h - 16;
-    left = clamp(left, 6, Math.max(6, box.width - w - 6));
-    top = clamp(top, 6, Math.max(6, box.height - h - 6));
+    if (left + w > box.width - 8) left = cx - box.left - w - 16;
+    if (top + h > box.height - 8) top = cy - box.top - h - 16;
+    left = clamp(left, 8, Math.max(8, box.width - w - 8));
+    top = clamp(top, 8, Math.max(8, box.height - h - 8));
     tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 
@@ -73,7 +113,11 @@
   function show(node, cx, cy) {
     if (!fill(node)) return;
     tip.hidden = false;
-    if (active && active !== node) active.classList.remove("is-active");
+    if (active && active !== node) {
+      active.classList.remove("is-active");
+      rows.get(active)?.setAttribute("aria-pressed", "false");
+    }
+    rows.get(node)?.setAttribute("aria-pressed", String(node === pinned));
     active = node;
     node.classList.add("is-active");
     if (cx === undefined || cy === undefined) {
@@ -87,6 +131,7 @@
   function hide() {
     tip.hidden = true;
     tip.replaceChildren(); // no celular o cartao fica no layout: sem isso o pais anterior apareceria junto da dica
+    rows.get(active)?.setAttribute("aria-pressed", "false");
     active?.classList.remove("is-active");
     active = null;
   }
@@ -275,6 +320,7 @@
 
   // tocar no fundo (fora de qualquer pais) solta o tooltip fixado
   document.addEventListener("click", (event) => {
+    if (event.target instanceof Node && countries.contains(event.target)) return;
     if (!(event.target instanceof Node) || !svg.contains(event.target)) {
       if (!tip.contains(/** @type {Node} */ (event.target))) unpin();
     }

@@ -1,0 +1,174 @@
+/* A capa combina um fotograma do histórico e o resumo do período. */
+.page {
+  max-width: 1184px;
+  min-height: calc(100svh - var(--header));
+  justify-content: center;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: repeat(3, auto);
+  gap: 32px 48px;
+  align-items: center;
+}
+
+.hero-copy, .kpis, .entry-cards { grid-column: 2; }
+.hero-copy { align-self: end; }
+.display { font-size: clamp(48px, 6vw, 80px); margin-block: 12px; }
+.lead { font-size: 22px; line-height: 32px; }
+.eyebrow { font-weight: 500; }
+.year-frame {
+  grid-area: 1 / 1 / 4 / 2;
+  background: var(--film);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  padding: 48px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* As mesmas perfurações laterais do rolo do Wrapped. */
+.year-frame::before {
+  content: "";
+  position: absolute;
+  inset: 16px 0;
+  pointer-events: none;
+  border-top: 2px solid var(--accent);
+  background: repeating-linear-gradient(#1a1f27 0 16px, transparent 16px 32px)
+      left 8px top 16px / 12px calc(100% - 32px) no-repeat,
+    repeating-linear-gradient(#1a1f27 0 16px, transparent 16px 32px)
+      right 8px top 16px / 12px calc(100% - 32px) no-repeat;
+}
+
+.year-frame h2 { font: 700 32px/40px var(--font-display); letter-spacing: -.04em; }
+.year-frame .meta { font-size: 14px; color: var(--text-3); }
+.year-frame p { color: var(--text-3); font-size: 14px; margin-top: 24px; }
+#yearPreview {
+  display: flex;
+  gap: 4px;
+  margin-top: 24px;
+  padding-top: 48px;
+  border-top: 1px solid var(--edge);
+  container-type: inline-size;
+  overflow-x: auto;
+}
+
+#yearPreview a {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: max(4ch, var(--count-width));
+  max-width: 96px;
+  text-decoration: none;
+  text-align: center;
+  font-size: clamp(12px, 3cqw, 16px);
+  font-variant-numeric: tabular-nums;
+  gap: 8px;
+}
+
+.column, #yearPreview:empty::before { height: clamp(176px, 48cqw, 264px); }
+#yearPreview:empty::before { content: ""; margin-bottom: 24px; }
+.column { display: flex; align-items: end; justify-content: center; }
+.column i {
+  display: block;
+  position: relative;
+  width: 72%;
+  max-width: 56px;
+  background: var(--muted);
+  transform-origin: bottom;
+}
+.column b {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-style: normal;
+}
+.year { color: var(--text-3); font-size: max(12px, .94em); }
+.peak, .peak .year, #yearPreview a:is(:hover,:focus-visible) { color: var(--accent); }
+.peak .column i, #yearPreview a:is(:hover,:focus-visible) i { background: var(--accent); }
+#yearPreview a:is(:hover,:focus-visible) .year { text-decoration: underline; text-underline-offset: 4px; }
+
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpi { padding: 16px 0; border-top: 1px solid var(--line); position: relative; }
+.kpi dt { font-size: 16px; line-height: 24px; color: var(--text-3); }
+.kpi dd { min-height: 1lh; font: 700 36px/40px var(--font-display); margin-top: 4px; letter-spacing: -.04em; }
+.metric-link { text-decoration: none; }
+.metric-link::after { content: ""; position: absolute; inset: 0; }
+.metric-link::before {
+  content: "";
+  position: absolute;
+  right: 16px;
+  bottom: 24px;
+  width: 20px;
+  height: 20px;
+  mask: url(../vendor/tabler/arrow-up-right.svg) center/contain;
+  background: var(--muted);
+}
+.metric-link:is(:hover, :focus-visible) { color: var(--accent); }
+.metric-link:is(:hover, :focus-visible)::before { background: currentColor; }
+
+.entry-cards { display: flex; gap: 16px; align-self: start; }
+.entry-card {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  gap: 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+.entry-card h2 { font: 700 18px/24px var(--font-body); }
+.entry-card:hover { border-color: var(--text); }
+.entry-card--accent { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.entry-card--accent:hover { background: #38ee7c; border-color: transparent; }
+.movie { --icon: url(../vendor/tabler/movie.svg); }
+.cover-note { grid-column: 1 / -1; color: var(--text-3); }
+.cover-note a { color: var(--accent); }
+.hero:has(.year-frame[hidden]) { display: flex; flex-direction: column; align-items: stretch; }
+.hero:has(.year-frame[hidden]) > * { align-self: stretch; }
+.js-pending .hero > :not(.hero-copy) { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .entry-card { transition: background-color 160ms, border-color 160ms; }
+  .hero:has(.entry-card--accent:is(:hover, :focus-visible)) .column i {
+    animation: grow-up 300ms ease-out var(--lag) backwards;
+  }
+  @keyframes grow-up { from { transform: scaleY(.8); } }
+}
+@media (max-width: 1000px) {
+  .hero { gap: 24px; }
+  .year-frame { padding: 32px; }
+  .year-frame h2 { font-size: 24px; line-height: 32px; }
+  .kpi dt { font-size: 14px; }
+  .kpi dd { font-size: 32px; line-height: 36px; }
+  .entry-card h2 { font-size: 16px; }
+}
+@media (max-width: 800px) {
+  .page { max-width: 576px; }
+  .hero { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+  .hero-copy, .entry-cards { align-self: stretch; }
+  .display { margin-block: 4px; font-size: clamp(40px, 12vw, 60px); }
+  .lead { font-size: 16px; line-height: 24px; }
+  .year-frame { padding: 32px 24px 24px; border-radius: 16px; }
+  .year-frame::before { inset: 12px 0; background-size: 8px calc(100% - 32px); }
+  .year-frame h2 { font-size: 20px; line-height: 24px; }
+  .year-frame .meta { font-size: 12px; }
+  .year-frame p { font-size: 13px; margin-top: 16px; }
+  #yearPreview { padding-top: 32px; margin-top: 12px; }
+  .column, #yearPreview:empty::before { height: clamp(112px, 18svh, 160px); }
+  .kpi { padding-block: 12px; }
+  .kpi dd { font-size: 28px; line-height: 32px; }
+  .entry-cards { gap: 12px; }
+  .entry-card { min-height: 48px; gap: 8px; }
+}
+@container (max-width: 360px) {
+  #yearPreview:has(a:nth-child(8)) .year span { position: absolute; clip-path: inset(50%); }
+  #yearPreview:has(a:nth-child(8)) a { min-width: max(3ch, var(--count-width)); }
+}
+#yearPreview a:focus-visible { outline-offset: -2px; }
+@container (max-width: 272px) {
+  #yearPreview:has(a:nth-child(9)) a { font-size: 11px; }
+}

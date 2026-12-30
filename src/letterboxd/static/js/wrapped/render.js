@@ -11,8 +11,8 @@ import { footerText } from "./card.js";
 /** @param {number} share */
 const width = (share) => `${Math.max(2, Math.min(100, Math.round(share * 100)))}%`;
 
-/** @param {Block} block */
-function renderBlock(block) {
+/** @param {Block} block @param {number} index @param {Block[]} blocks */
+function renderBlock(block, index, blocks) {
   switch (block.type) {
     case "big": {
       // a maior palavra decide o corpo maximo, para "2021-24" nao quebrar no meio
@@ -24,6 +24,10 @@ function renderBlock(block) {
       </p>`;
     }
     case "lead":
+      if (blocks[index - 1]?.type === "columns") {
+        const [number, ...rest] = block.text.split(" ");
+        return html`<p class="b-lead insight"><span>${number}</span> ${rest.join(" ")}</p>`;
+      }
       return html`<p class="b-lead">${block.text}</p>`;
     case "note":
       return html`<p class="b-note">${block.text}</p>`;
@@ -87,7 +91,7 @@ export function renderSlide(slide, opts) {
     ${opts.current ? "" : "hidden"}
   >
     <div class="slide-head">
-      <span class="slide-reel">${slide.kicker}</span>
+      <span class="slide-reel">${slide.kicker.split(" · ")[0]}</span>
       <span class="slide-mark" aria-hidden="true">W R A P P E D</span>
     </div>
     <h2 class="slide-title">${slide.title}</h2>
@@ -112,7 +116,7 @@ export function renderDeck(slides, current, opts = {}) {
 }
 
 /**
- * Os pontinhos de navegacao.
+ * Indice de slides.
  * @param {Slide[]} slides
  * @param {number} current
  */
@@ -127,7 +131,7 @@ export function renderDots(slides, current) {
       tabindex="${i === current ? "0" : "-1"}"
       aria-controls="slide-${slide.id}"
     >
-      <span class="visually-hidden">${i + 1}. ${slide.title}</span>
+      <span>${String(i + 1).padStart(2, "0")}</span> ${slide.title}
     </button>`,
   );
 }

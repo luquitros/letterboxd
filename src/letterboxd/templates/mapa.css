@@ -1,7 +1,8 @@
 /* Pagina do mapa (roda dentro de um iframe do dashboard). Cores iguais as de static/css/tokens.css. */
 :root {
   color-scheme: dark;
-  --bg: #0e1116;
+  --bg: #0a0d12;
+  --edge: #454e5c;
   --surface: #13171d;
   --land: #1a1f27;
   --line: #262c35;
@@ -22,7 +23,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -35,7 +36,8 @@ body {
   white-space: nowrap;
 }
 
-.map {
+.map { height: 100%; }
+.atlas {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -116,11 +118,11 @@ svg circle {
 
 .tools {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 16px;
+  right: 16px;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-direction: row;
+  gap: 8px;
 }
 
 .tools[hidden] {
@@ -128,14 +130,14 @@ svg circle {
 }
 
 .tools button {
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 48px;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--text);
-  font: 600 18px/1 inherit;
+  font: 500 24px/1 system-ui;
   cursor: pointer;
 }
 
@@ -145,9 +147,16 @@ svg circle {
   }
 }
 
-.tools button:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.tools [data-zoom="reset"] {
+  width: auto;
+  padding: 0 16px;
+  font: 600 14px/1 system-ui;
+  margin-left: auto;
 }
 
 .tools button:disabled {
@@ -161,9 +170,9 @@ svg circle {
   left: 0;
   z-index: 2;
   max-width: min(280px, calc(100% - 12px));
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
   background: var(--surface);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   pointer-events: none;
@@ -204,8 +213,9 @@ svg circle {
 .legend {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 6px 14px 10px;
+  gap: 16px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
 }
@@ -263,8 +273,8 @@ svg circle {
 @media (max-width: 520px) {
   .legend {
     flex-wrap: wrap;
-    gap: 2px 12px;
-    padding: 4px 12px 8px;
+    gap: 8px;
+    padding: 12px 16px;
   }
 
   .scale {
@@ -280,9 +290,12 @@ svg circle {
   .tip[hidden] {
     position: static;
     display: block;
-    min-height: 150px;
+    min-height: 56px;
+    max-height: 144px;
+    overflow-y: auto;
+    pointer-events: auto;
     max-width: none;
-    margin: 0 12px 6px;
+    margin: 12px 16px;
     box-shadow: none;
     transform: none !important;
   }
@@ -292,27 +305,28 @@ svg circle {
   }
 
   .tip[hidden]::before {
-    content: "Toque em um país para ver os filmes";
+    content: "Toque em um país para ver os dados.";
     color: var(--muted);
   }
 
   .tip ul {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0 14px;
+    gap: 0 16px;
   }
 
   /* os botoes saem de cima do mapa para uma faixa propria logo abaixo dele */
   .stage {
-    padding-bottom: 44px;
+    padding-bottom: 56px;
   }
 
   .tools {
     top: auto;
     right: auto;
     bottom: 4px;
-    left: 12px;
+    left: 16px;
     flex-direction: row;
+    right: 16px;
   }
 
   .tip strong,
@@ -334,4 +348,65 @@ svg circle {
   .has {
     transition: stroke-width 0.12s ease;
   }
+}
+
+/* Na página ampliada a tabela também serve de seletor para países pequenos. */
+.overview {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.overview[hidden] { display: none; }
+.overview h1 { margin: 0; font: 700 48px/1.1 system-ui; letter-spacing: -.04em; }
+#countryCount { color: var(--accent); font-size: 18px; font-weight: 600; }
+.standalone .map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(288px, 24%);
+  grid-template-rows: auto minmax(0, 1fr);
+  max-width: 1568px;
+  max-height: 960px;
+  min-height: 560px;
+  margin: auto;
+  padding: 48px;
+  column-gap: 32px;
+}
+#back { margin-left: auto; color: var(--text); font-weight: 600; text-underline-offset: 4px; }
+#back:hover { color: var(--accent); }
+.overview { grid-column: 1 / -1; }
+.standalone .atlas { border: 1px solid var(--line); border-radius: 16px; background: #0e1116; }
+.countries:not(.visually-hidden) { overflow: auto; scrollbar-color: var(--edge) var(--bg); }
+table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
+caption { position: absolute; clip-path: inset(50%); }
+th, td { padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
+td, th:last-child { text-align: right; }
+thead th { color: var(--muted); padding-block: 12px; background: var(--bg); position: sticky; top: 0; z-index: 1; }
+tbody button {
+  background: none;
+  border: none;
+  padding: 8px 0;
+  text-align: left;
+  width: 100%;
+  min-height: 48px;
+  font: 600 16px/1.4 system-ui;
+  color: var(--text);
+  cursor: pointer;
+}
+tbody button:focus-visible { outline-offset: -2px; }
+tbody button:hover, tbody button[aria-pressed="true"] { color: var(--accent); }
+@media (max-width: 960px) {
+  .standalone .map { display: block; padding: 24px; height: auto; }
+  .standalone .atlas { height: auto; }
+  .standalone .stage { flex: none; height: max(320px, 56vw); }
+  .overview h1 { font-size: 32px; }
+  #back:not([hidden]) { order: -1; flex-basis: 100%; padding-block: 8px; }
+  .countries:not(.visually-hidden) { margin-top: 16px; }
+}
+@media (max-width: 520px) {
+  .standalone .map { padding: 24px 16px; }
+  .overview { gap: 8px; margin-bottom: 16px; }
+  .overview h1 { font-size: 28px; }
+  #countryCount { font-size: 16px; }
+  .standalone .stage { height: calc(52vw + 56px); }
 }

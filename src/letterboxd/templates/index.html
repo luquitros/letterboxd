@@ -12,7 +12,7 @@
 <script>if (location.protocol !== "file:") document.documentElement.classList.add("js-pending");</script>
 <link rel="stylesheet" href="static/css/tokens.css">
 <link rel="stylesheet" href="static/css/base.css">
-<link rel="stylesheet" href="static/css/components.css">
+<link rel="stylesheet" href="static/css/landing.css">
 </head>
 <body data-user="luquitros">
 <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -24,46 +24,47 @@
       <a href="dashboard.html">Dashboard</a>
       <a href="wrapped_generator.html">Wrapped</a>
     </nav>
-    <span class="meta" id="updatedAt"></span>
+{{HISTORY_MENU}}
   </div>
 </header>
+<p id="importStatus" role="status"></p>
 
 <main class="container page awaits-js" id="main">
   <p class="notice" id="fileWarning" hidden>Abra o site publicado para importar seu histórico no navegador.</p>
 
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
-      <p class="eyebrow" id="heroEyebrow">cinema em escala pessoal</p>
+      <p class="eyebrow" id="heroEyebrow">Demonstração de luquitros</p>
       <h1 class="display" id="heroTitle"><span class="total-slot" data-total="{{CATALOG_TOTAL}}"><span id="heroTotal">&mdash;</span></span> <span id="heroUnit">filmes.</span></h1>
-      <p class="lead" id="coverLead">Um recorte vivo do Letterboxd: ritmo, gêneros, diretores, notas, mapa de produção e um wrapped pronto para compartilhar.</p>
-      <a class="import-jump" id="importJump" href="#webImport">Ver com o seu histórico do Letterboxd<span aria-hidden="true">&darr;</span></a>
+      <p class="lead" id="coverLead">Seu histórico do Letterboxd</p>
     </div>
+
+    <section class="year-frame" id="annualPreview" aria-labelledby="yearTitle">
+      <div class="section-head">
+        <h2 id="yearTitle">Sessões por ano</h2>
+        <span class="meta" id="yearRange"></span>
+      </div>
+      <div id="yearPreview"></div>
+      <p>Selecione um ano para explorar os meses.</p>
+    </section>
+
     <dl class="kpis">
-      <div class="kpi"><dt>anos com registros</dt><dd id="kpiYears">&mdash;</dd></div>
-      <div class="kpi"><dt>média por ano</dt><dd id="kpiAvg">&mdash;</dd></div>
-      <div class="kpi"><dt>ano mais intenso</dt><dd id="kpiBestYear">&mdash;</dd></div>
-      <div class="kpi"><dt id="kpiExtraLabel">nota média</dt><dd class="is-accent" id="kpiExtra">&mdash;</dd></div>
+      <div class="kpi"><dt>Anos ativos</dt><dd id="kpiYears">&mdash;</dd></div>
+      <div class="kpi"><dt>Média por ano</dt><dd id="kpiAvg">&mdash;</dd></div>
+      <div class="kpi"><dt>Ano mais intenso</dt><dd id="kpiBestYear">&mdash;</dd></div>
+      <div class="kpi"><dt id="kpiExtraLabel">Nota média</dt><dd id="kpiExtra">&mdash;</dd></div>
     </dl>
+
+    <div class="entry-cards">
+      <a class="entry-card entry-card--accent reveal" href="dashboard.html">
+        <h2>Dashboard</h2><span class="icon forward" aria-hidden="true"></span>
+      </a>
+      <a class="entry-card reveal" href="wrapped_generator.html">
+        <span class="icon movie" aria-hidden="true"></span><h2>Wrapped</h2>
+      </a>
+    </div>
     <p class="cover-note" id="coverNote" hidden></p>
   </section>
-
-  <section class="entry-cards" aria-label="Escolha uma página">
-    <a class="entry-card entry-card--accent reveal" href="dashboard.html">
-      <span class="meta" style="color: inherit">análise completa</span>
-      <span id="yearPreview" aria-hidden="true"></span>
-      <h2>Dashboard</h2>
-      <p id="dashboardCopy">Ritmo por mês e por dia, gêneros, diretores, tempo de tela, notas comparadas ao público e o mapa de produção.</p>
-      <span class="entry-foot"><span>abrir</span><span aria-hidden="true">&rarr;</span></span>
-    </a>
-    <a class="entry-card reveal" href="wrapped_generator.html">
-      <span class="meta">para compartilhar</span>
-      <span class="film-preview" aria-hidden="true"></span>
-      <h2>Wrapped</h2>
-      <p id="wrappedCopy">Um story 1080&times;1920 do ano que você escolher, pronto para baixar. Também funciona com o export de qualquer pessoa, direto no navegador.</p>
-      <span class="entry-foot"><span>gerar</span><span aria-hidden="true">&rarr;</span></span>
-    </a>
-  </section>
-  <div id="webImport"></div>
 </main>
 
 <footer class="site-footer">

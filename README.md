@@ -10,7 +10,7 @@
 
 ## Usar no navegador
 
-Abra o site e explore o histórico de demonstração ou use o seu. Para importar seus dados, baixe o ZIP em [Letterboxd → Settings → Data](https://letterboxd.com/settings/data/) e selecione **Importar meu histórico** na página inicial ou no Dashboard. Também é possível arrastar o arquivo sobre essa área ou importar pelo Wrapped.
+Abra o site e explore o histórico de demonstração ou use o seu. Para importar seus dados, baixe o ZIP em [Letterboxd → Settings → Data](https://letterboxd.com/settings/data/) e selecione **Importar meu histórico** no topo do Início, do Dashboard ou do Wrapped. No celular, o botão se chama **Importar**. A seta ao lado abre o menu para arrastar um arquivo, trocar de histórico ou remover os dados desta aba.
 
 - Use um ZIP ou selecione os CSVs juntos, até quatro arquivos e 32 MB no total. `diary.csv` fornece as sessões, `watched.csv` fornece o catálogo e `ratings.csv` é opcional. Só com a lista, as datas indicam quando você registrou cada título.
 - O site lê o arquivo em um Web Worker e usa `sessionStorage` para que as três páginas compartilhem os dados na mesma aba. O navegador precisa permitir esse armazenamento e ter espaço para o resumo. Não há envio do ZIP ou dos filmes ao servidor. Os dados incluem títulos, datas, revisitas e notas. O ZIP e o perfil ficam fora do armazenamento.
@@ -19,7 +19,9 @@ Abra o site e explore o histórico de demonstração ou use o seu. Para importar
 
 ### Explorar o histórico
 
-- Na capa, selecione **ano mais intenso** para abrir o Dashboard já filtrado naquele ano. Os demais indicadores também levam aos gráficos correspondentes.
+- No Início, selecione uma coluna do gráfico anual para ver os meses daquele ano no Dashboard. O gráfico mostra até 12 anos do histórico. Os quatro indicadores também levam aos gráficos correspondentes.
+- No Dashboard, use **Ir para seção** para pular para os gráficos disponíveis. **Sobre os dados** explica a origem das datas e as contagens protegidas da demonstração.
+- Em **Mapa de produção**, escolha **Ampliar mapa** e selecione um país no desenho ou na tabela. Para desfazer a seleção, pressione Esc ou selecione o mesmo país outra vez.
 - Em **Ritmo mensal**, percorra a linha com o mouse, toque ou setas. Com seu histórico importado, clique em um mês para fixá-lo e use **Ver filmes** ou Enter para consultar as sessões. No histórico público, a linha tracejada indica um valor protegido.
 - No Wrapped, arraste o slide para os lados ou navegue pelas setas. Os controles continuam funcionando com a preferência de movimento reduzido do sistema ativada.
 
@@ -137,6 +139,11 @@ o tamanho e a ausencia de requisicao externa, no desktop e no celular.
 histórico todo), em 9:16, com setas, teclado, arraste por mouse ou toque e `#rolo-3` na URL.
 
 - Abre com o histórico importado nesta aba ou, se não houver, com os dados de demonstração.
+- Escolha o período e use o contador entre as setas para abrir o índice de slides por título.
+  No computador, a cor e o nome no rodapé ficam ao lado da prévia. No celular, toque em **Personalizar**.
+  As alterações aparecem na prévia e nas imagens exportadas.
+- Em **Meu histórico**, você pode trocar o arquivo, incluir registros em massa quando houver
+  e consultar os slides indisponíveis. A remoção do histórico pede confirmação.
 - Aceita o export oficial do Letterboxd de qualquer pessoa: arraste o `.zip` (Settings > Data > Export your data) ou os CSVs soltos (`watched.csv`, `diary.csv`, `ratings.csv`).
 - O arquivo e lido so no navegador (com a [fflate](https://github.com/101arrowz/fflate), MIT, em `static/vendor/`): nada e enviado para servidor nenhum.
 - Exporta o slide atual em PNG 1080x1920, todos de uma vez num `.zip`, ou abre o
@@ -219,7 +226,7 @@ CSS e JavaScript puros, sem etapa de build e sem bibliotecas de graficos (barras
 
 ```text
 src/letterboxd/static/
-  css/      tokens.css (cores e fontes), base.css, components.css, wrapped.css
+  css/      tokens.css (cores e fontes), base.css, landing.css, components.css, wrapped.css
   js/
     lib/      html.js (template com escape), format.js, stats.js, charts.js, months.js, motion.js
               session.js (importação na aba), import-worker.js, import-stats.js
@@ -382,7 +389,7 @@ O que e conferido, no desktop e em 390x844:
   dialogo do dia, sem rolagem horizontal em 360px.
 - `public.test.mjs`: a versao publica (sem historico individual) passa na revisao de
   privacidade e as tres paginas funcionam so com os agregados.
-- `wrapped.test.mjs`: navegacao por setas, Home/End, botoes e pontos; ano, cor e nome; download
+- `wrapped.test.mjs`: navegacao por setas, Home/End, botões e índice de slides; ano, cor e nome; download
   do PNG 1080x1920; upload do export (CSV) sem rede; export invalido; mapa dentro da CSP.
 
 O axe-core e injetado com `page.evaluate`, entao a CSP da pagina continua ligada durante o teste.

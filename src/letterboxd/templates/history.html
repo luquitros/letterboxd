@@ -1,0 +1,18 @@
+    <div class="history">
+      <button type="button" class="btn import" id="pickExport" aria-describedby="privacyNote" hidden>
+        <span class="icon upload" aria-hidden="true"></span><span>Importar<span class="long-label"> meu histórico</span></span>
+      </button>
+      <details class="tweaks">
+        <summary aria-label="Meu histórico"><span id="historyLabel" hidden><span class="long-label">Meu </span>histórico</span><span class="icon down" aria-hidden="true"></span></summary>
+        <div class="history-panel">
+          <h2 id="sourceLabel">Histórico do Letterboxd</h2>
+          <label class="dropzone" id="dropzone">
+            <strong>Selecionar arquivo</strong>
+            <span>Arraste ou selecione o ZIP, diary.csv, watched.csv ou ratings.csv.</span>
+            <input id="exportInput" type="file" accept=".zip,.csv,application/zip,text/csv" multiple aria-describedby="privacyNote">
+          </label>
+          <p id="privacyNote">A leitura acontece no navegador. Seu histórico fica nesta aba e aparece no Início, no Dashboard e no Wrapped. <a href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener noreferrer">Obter meu ZIP</a></p>
+{{WRAPPED_OPTIONS}}          <button type="button" class="btn" id="useSiteData" hidden>Remover meus dados</button>
+        </div>
+      </details>
+    </div>

@@ -98,7 +98,7 @@ test("ZIP no celular passa por Início, Dashboard e Wrapped. Remover limpa a ses
     const requests = [];
     page.context().on("request", (request) => requests.push([request.method(), request.url(), request.postData()]));
     await page.locator("#exportInput").setInputFiles(archive);
-    await page.locator("#useSiteData").waitFor();
+    await page.locator("#historyLabel").waitFor();
     assert.equal(await page.locator("#heroTotal").innerText(), "2");
     const data = await page.evaluate(() => JSON.stringify(sessionStorage));
     assert.match(data, /FilmeSentinela/);
@@ -112,7 +112,7 @@ test("ZIP no celular passa por Início, Dashboard e Wrapped. Remover limpa a ses
     assert.match(await page.locator("#drill").innerText(), /FilmeSentinela/);
     await page.locator("#drillClose").click();
     await page.locator(".nav a[href*=wrapped]").click();
-    await page.locator("#useSiteData").waitFor();
+    await page.locator("#historyLabel").waitFor();
     assert.match(await page.locator("#status").innerText(), /2 filmes/);
     assert.match(await page.locator("#deck").textContent(), /3 sessões/);
     assert.doesNotMatch(await page.locator("#deck").textContent(), /luquitros|PERFILPRIVADO/);
@@ -120,7 +120,10 @@ test("ZIP no celular passa por Início, Dashboard e Wrapped. Remover limpa a ses
     assert.equal(await page.locator("#cardName").inputValue(), "");
     assert.ok(requests.every(([method]) => method === "GET"));
     assert.doesNotMatch(JSON.stringify(requests), /FilmeSentinela|PERFILPRIVADO|TAGPRIVADA/);
+    await page.locator("details.tweaks summary").click();
+    page.once("dialog", (dialog) => dialog.accept());
     await page.locator("#useSiteData").click();
+    await page.locator("#pickExport").waitFor();
     await page.locator("#useSiteData").waitFor({ state: "hidden" });
     assert.equal(await page.evaluate(() => sessionStorage.length), 0);
     await page.goBack({ waitUntil: "networkidle" });
@@ -145,9 +148,12 @@ test("no celular, o Wrapped oferece a importação antes do primeiro slide e o D
     assert.doesNotMatch(await page.locator("#status").innerText(), /abaixo/);
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), pick.click()]);
     await chooser.setFiles(archive);
-    await page.locator("#useSiteData").waitFor();
+    await page.locator("#historyLabel").waitFor();
     assert.equal(await pick.isVisible(), false);
-    assert.match(await page.locator("#status").innerText(), /Seu histórico nesta aba · 2 filmes/);
+    assert.equal(await page.locator("#status").innerText(), "2 filmes · 3 sessões");
+    await page.locator("details.tweaks summary").click();
+    assert.equal(await page.locator("#sourceLabel").innerText(), "Seu histórico nesta aba");
+    await page.keyboard.press("Escape");
     await page.locator(".nav a[href*=dashboard]").click();
     await page.locator("#tmdbMissing").waitFor();
     assert.match(await page.locator("#tmdbMissing").innerText(), /mapa de produção.*TMDB/s);
@@ -163,7 +169,7 @@ test("capa explica a importação em massa, esconde o crédito do dono e erros d
   for (let i = 0; i < 30; i++) rows += `2023-03-10,Em massa ${i},1990,u${i}\n`;
   for (let i = 0; i < 12; i++) rows += `2024-${String(i + 1).padStart(2, "0")}-05,Avulso ${i},2001,v${i}\n`;
   await visit("index.html", async (page) => {
-    assert.equal(await page.locator("#importJump").isVisible(), true);
+    assert.equal(await page.locator("#pickExport").isVisible(), true);
     assert.equal(await page.locator("#ownerCredit").isVisible(), true);
     await page.locator("#exportInput").setInputFiles({ name: "watchlist.csv", mimeType: "text/csv", buffer: Buffer.from("Date,Name,Year\n2026-01-01,Quero ver,2020\n") });
     await page.locator("#importStatus.is-error").waitFor();
@@ -171,10 +177,23 @@ test("capa explica a importação em massa, esconde o crédito do dono e erros d
     await page.locator("#exportInput").setInputFiles({ name: "notas.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
     await page.waitForFunction(() => /não é do export/.test(document.querySelector("#importStatus")?.textContent || ""));
     await page.locator("#exportInput").setInputFiles(csv(rows));
-    await page.locator("#useSiteData").waitFor();
-    assert.equal(await page.locator("#importJump").isVisible(), false);
+    await page.locator("#historyLabel").waitFor();
+    assert.equal(await page.locator("#pickExport").isVisible(), false);
     assert.equal(await page.locator("#ownerCredit").isVisible(), false);
     assert.match(await page.locator("#coverNote").innerText(), /30 registros de 10 mar\.? 2023 ficaram fora das médias/);
+    await page.locator("#coverNote a").click();
+    const bulk = page.locator("#bulkToggle");
+    assert.equal(await page.locator(".notice--bulk p").innerText(), "30 registros fora das médias.");
+    await page.locator("#sourceSummary").click();
+    assert.match(await page.locator("#dateNotice").innerText(), /10 mar\.? 2023 com 30 registros/);
+    await page.locator("#sourceSummary").click();
+    await bulk.click();
+    assert.equal(await bulk.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(".notice--bulk p").innerText(), "30 registros nas médias.");
+    assert.equal(await page.locator("#kpiYears").innerText(), "2");
+    await bulk.click();
+    assert.equal(await bulk.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.locator("#kpiYears").innerText(), "1");
   }, { viewport: { width: 390, height: 844 } });
 });
 
@@ -185,7 +204,7 @@ test("arrastar CSV, trocar por arquivo inválido e preservar os dados anteriores
       data.items.add(new File(["Date,Name,Year\n2024-01-01,Primeiro,2021"], "watched.csv"));
       zone.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
     });
-    await page.locator("#useSiteData").waitFor();
+    await page.locator("#historyLabel").waitFor();
     await page.locator("#timeline svg").waitFor();
     assert.equal(await page.locator("#heroTitle").textContent(), "1 filme.");
     assert.equal(await page.locator("#yearsTitle").innerText(), "Registros por ano");

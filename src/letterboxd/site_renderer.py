@@ -184,6 +184,10 @@ def render_docs_pages(stats_payload: str | None = None, *, config: AppConfig = C
         template_path = TEMPLATE_DIR / page_name
         output_path = config.docs_dir / page_name
         page = template_path.read_text(encoding="utf-8")
+        if "{{HISTORY_MENU}}" in page:
+            menu = (TEMPLATE_DIR / "history.html").read_text(encoding="utf-8")
+            options = (TEMPLATE_DIR / "wrapped-options.html").read_text(encoding="utf-8") if page_name == "wrapped_generator.html" else ""
+            page = page.replace("{{HISTORY_MENU}}", menu.replace("{{WRAPPED_OPTIONS}}", options))
         # A largura do título já nasce com o total formatado, antes da contagem animada.
         if "{{CATALOG_TOTAL}}" in page:
             total = stats.get("total")
