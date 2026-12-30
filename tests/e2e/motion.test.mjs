@@ -116,7 +116,7 @@ describe("movimento", () => {
       const year = years[Math.floor(years.length / 2)];
       await page.locator(`#filterYears button[data-value="${year}"]`).click();
       const now = await page.evaluate(() => ({ title: document.getElementById("heroEyebrow")?.textContent }));
-      assert.equal(now.title, `programa pessoal · ${year}`, "o titulo troca no mesmo quadro");
+      assert.equal(now.title, `Demonstração · ${year}`, "o titulo troca no mesmo quadro");
       const list = await running(page);
       assertRules(list, "troca de ano");
       const targets = list.map((a) => a.target);
@@ -165,16 +165,15 @@ describe("movimento", () => {
     }
   });
 
-  test("capa: o atalho da primeira tela leva ao botão de importar", async () => {
+  test("capa: o botão de importar abre o seletor na primeira tela", async () => {
     const { context, page, errors } = await open({ reducedMotion: "no-preference", viewport: { width: 390, height: 844 } }, "index.html");
     try {
-      const jump = page.locator("#importJump");
-      assert.ok((await jump.boundingBox()).y < 844, "atalho na primeira tela");
-      await jump.click();
-      await page.waitForFunction(() => document.activeElement?.id === "pickExport");
-      await page.waitForTimeout(900);
-      const box = await page.locator("#pickExport").boundingBox();
-      assert.ok(box.y >= 0 && box.y + box.height <= 844, `botão visível depois do atalho (y = ${box.y})`);
+      const pick = page.locator("#pickExport");
+      const box = await pick.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= 844, "importação na primeira tela");
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), pick.click()]);
+      assert.ok(chooser.isMultiple());
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "pickExport");
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -227,6 +226,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
       assert.equal(await page.locator(".b-counter").count(), 0);
       assert.deepEqual(await running(page), []);
       for (const [id, target] of [["semana", "I"], ["arquetipo", "bar-fill"]]) {
+        await page.locator("#browse").click();
         await page.locator(`[aria-controls="slide-${id}"]`).click();
         const list = await running(page);
         assertRules(list, id);

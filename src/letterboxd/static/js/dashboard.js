@@ -170,14 +170,14 @@ function renderHero(s, v, scope) {
   const selected = state.pubYear || state.filters.year;
   document.querySelector('.nav a[href^="wrapped_generator.html"]')?.setAttribute("href", selected ? "wrapped_generator.html?ano=" + selected : "wrapped_generator.html");
   const period = years.length > 1 ? years[0] + " — " + years.at(-1) : years[0];
-  mount("heroEyebrow", period ? "programa pessoal · " + period : "programa pessoal");
+  mount("heroEyebrow", [state.personal ? "Seu histórico" : "Demonstração", period].filter(Boolean).join(" · "));
   mount("heroUnit", total === 1 ? "filme." : "filmes.");
   const opts = { duration: state.firstPaint ? 420 : 0 };
   countUp(document.getElementById("heroTotal"), total, opts);
   countUp(document.getElementById("kpiYears"), v.activeYears, opts);
   countUp(document.getElementById("kpiAvg"), v.avgPerYear, opts);
   countUp(document.getElementById("kpiRating"), avg ?? null, { ...opts, decimals: 1, prefix: "★ " });
-  mount("kpiMonthLabel", month ? "mês recorde · " + monthLabel(month) : "mês recorde");
+  mount("kpiMonthLabel", month ? "Pico · " + monthLabel(month) : "Mês recorde");
   countUp(document.getElementById("kpiMonth"), month ? peak : null, opts);
   if (!state.firstPaint) {
     settle(document.getElementById("heroTitle"));
@@ -187,8 +187,7 @@ function renderHero(s, v, scope) {
   const lead = [plural(entries, unit.one, unit.many)];
   const rated = scope ? scope.rated : s.ratings?.total_avaliados;
   if (rated) lead.push(plural(rated, "nota dada", "notas dadas"));
-  mount("heroLead", html`<strong>${lead[0]}</strong>${lead.length > 1 ? " · " + lead[1] : ""}. Cada painel abaixo responde a uma pergunta sobre o seu jeito de ver filmes.`);
-  mount("updatedAt", state.personal ? "seu histórico · nesta aba" : "atualizado em " + fmtDate(s.gerado_em));
+  mount("heroLead", html`<strong>${lead[0]}</strong>${lead.length > 1 ? " · " + lead[1] : ""}`);
   mount("footerDate", state.personal ? "Seu arquivo do Letterboxd · processado no navegador" : `gerado em ${fmtDate(s.gerado_em)} a partir do export do Letterboxd`);
 }
 
@@ -241,7 +240,12 @@ function tmdbNotice() {
 
 /** @param {Stats} s @param {import("./lib/bulk.js").BulkInfo} bulk @param {boolean} include */
 function renderDateNotice(s, bulk, include) {
-  mount("dateNotice", html`${dateSourceNotice(s)}${bulkNotice(bulk, include)}${tmdbNotice()}`);
+  const diary = s.date_source === "diary";
+  const bulkInfo = bulkNotice(bulk, include);
+  mount("dateNotice", html`${diary ? dateSourceNotice(s) : ""}${state.pub ? bulkInfo : ""}`);
+  mount("warnings", html`${diary ? "" : dateSourceNotice(s)}${state.pub ? "" : bulkInfo}${tmdbNotice()}`);
+  const excluded = state.pub && bulk.records ? " · " + plural(bulk.records, "registro excluído", "registros excluídos") : "";
+  mount("sourceSummary", "Sobre os dados" + excluded);
   setVisible("dateNotice", true);
 }
 
@@ -1030,7 +1034,7 @@ function renderFilterBar() {
     setVisible("drillOpen", false);
     mount(
       "filtersHint",
-      `Escolha um ano aqui ou numa coluna de “${unit.Many} por ano”. No site público os números vêm agregados por ano: contagens abaixo de 3 aparecem como “—” ou somadas em “Outros”.`,
+      `Contagens públicas abaixo de 3 aparecem como “—” ou em “Outros”.`,
     );
     return;
   }
@@ -1100,6 +1104,12 @@ function refresh() {
   renderScopeNotes();
   renderSectionInfo(s);
   renderPatterns(s);
+  const jump = /** @type {HTMLSelectElement} */ (document.getElementById("jump"));
+  jump.length = 1;
+  for (const section of document.querySelectorAll("main > .section:not([hidden])")) {
+    const label = section.querySelector("h2")?.textContent;
+    if (label) jump.add(new Option(label, section.id));
+  }
 }
 
 const MAX_DRILL = 500;
@@ -1133,6 +1143,11 @@ function renderError() {
 }
 
 function bindEvents() {
+  document.getElementById("jump")?.addEventListener("change", (event) => {
+    const menu = /** @type {HTMLSelectElement} */ (event.target);
+    if (menu.value) location.hash = menu.value;
+    menu.value = "";
+  });
   document.getElementById("filterYears")?.addEventListener("change", (event) => {
     if (!(event.target instanceof HTMLSelectElement)) return;
     const year = event.target.value || null;
@@ -1156,7 +1171,7 @@ function bindEvents() {
       /** @type {HTMLElement | null} */ (document.querySelector(`#${key}Mode button[data-value="${state.rankMode[key]}"]`))?.focus();
     });
   }
-  document.getElementById("dateNotice")?.addEventListener("click", (event) => {
+  document.getElementById("warnings")?.addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("#bulkToggle");
     if (!button) return;
     state.includeBulk = !state.includeBulk;

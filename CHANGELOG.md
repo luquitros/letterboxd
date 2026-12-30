@@ -4,6 +4,15 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 
 ## [Unreleased]
 
+### Changed (navegação e estatísticas)
+- Início, Dashboard e Wrapped compartilham o menu de histórico no cabeçalho. A importação abre o seletor de arquivos na primeira tela.
+- No Início, o gráfico anual abre os meses do ano escolhido. No Dashboard, o filtro de ano e os atalhos para cada seção aparecem acima do ritmo mensal.
+- O mapa ampliado ganhou uma tabela ordenada por quantidade de filmes, seleção por país e controles de zoom de 48 px.
+
+### Changed (Wrapped)
+- O editor exibe a prévia ao lado dos ajustes no computador. No celular, **Personalizar** reúne a cor e o nome no rodapé. O período e os downloads ficam na tela principal.
+- O contador abre um índice com os títulos dos slides. Os gráficos de colunas destacam o número principal na prévia e no PNG. **Meu histórico** reúne os controles de importação e pede confirmação para remover dados.
+
 ### Added (Wrapped)
 - O Wrapped ganhou **Seu dia de cinema**, **Mês a mês**, **Sua régua** e **De volta**. As colunas mostram os valores na tela, na descrição acessível e no PNG. A idade cinéfila inclui a parcela de lançamentos recentes.
 - A sequência tem até 14 slides. O aviso identifica os slides que dependem de dados da TMDB. A animação ao navegar respeita a preferência por movimento reduzido e mantém o PNG estático.
@@ -12,7 +21,6 @@ Todas as mudancas relevantes deste projeto serao documentadas aqui.
 - Hover mais fluido onde antes era instantâneo: rótulos das barras e colunas deslizam alguns pixels, o esmaecer da seleção desliza, os dias do heatmap crescem, os cartões "ver filmes" e os botões sobem 2–3 px, e navegação, chips e pílulas trocam de cor com transição. Só com ponteiro de verdade (`hover: hover`), sem pedido de movimento reduzido, e animando só deslocamento, escala, opacidade e cor. `tests/e2e/motion.test.mjs` confere as regras e que nada se mexe com "reduzir movimento".
 
 ### Fixed (importação no navegador, problemas menores)
-- Capa: o atalho "Ver com o seu histórico do Letterboxd", na primeira tela, leva até o botão de importar, que no celular fica a uma tela e meia do topo.
 - Capa: quando dias de importação em massa ficam fora das médias, uma linha sob os indicadores diz quantos registros e de que dia, com link para o Dashboard.
 - Erros de importação dizem o que foi escolhido: o `watchlist.csv`, o `ratings.csv` sozinho, um arquivo que não é do export ou um ZIP sem `diary.csv` nem `watched.csv`.
 - Com o histórico importado, o rodapé deixa de mostrar o crédito do dono do site (`letterboxd.com/luquitros`), e o da capa passa a dizer que o arquivo foi processado no navegador.

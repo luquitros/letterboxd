@@ -29,7 +29,7 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 # Mesmas cores do site (static/css/tokens.css).
 MAP_COLORS = {
-    "bg": "#0e1116",
+    "bg": "#0a0d12",
     "surface": "#13171d",
     "land": "#1a1f27",
     "line": "#262c35",
@@ -323,7 +323,10 @@ def render_page(entries: Sequence[CountryEntry]) -> str:
         e.iso: {"n": e.name, "c": SMALL_LABEL if e.small else e.count, "t": list(e.titles), **({"x": e.extra} if e.extra else {})}
         for e in shown
     }
-    listing = "".join(f'<tr><th scope="row">{escape(e.name)}</th><td>{SMALL_LABEL if e.small else e.count}</td></tr>' for e in shown)
+    listing = "".join(
+        f'<tr data-country="{escape(e.iso)}"><th scope="row">{escape(e.name)}</th><td>{SMALL_LABEL if e.small else e.count}</td></tr>'
+        for e in sorted(shown, key=lambda entry: (-(0 if entry.small else entry.count), entry.name))
+    )
     parts = {
         "STYLE": (TEMPLATE_DIR / "mapa.css").read_text(encoding="utf-8").strip(),
         "SCRIPT": (TEMPLATE_DIR / "mapa.js").read_text(encoding="utf-8").strip(),

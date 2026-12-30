@@ -37,7 +37,7 @@ const FONT = {
 };
 
 /** Barra preta de letterbox em cima e embaixo. */
-const BAR = 96;
+const BAR = 54;
 const PAD = 112;
 const INNER = CARD_WIDTH - PAD * 2;
 /** Onde a pilha de blocos pode comecar e terminar. */
@@ -148,9 +148,10 @@ function roundRect(ctx, x, y, w, h, r) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {Block} block
  * @param {string} accent
+ * @param {boolean} emphasis
  * @returns {{ height: number, draw: (y: number) => void }}
  */
-function layout(ctx, block, accent) {
+function layout(ctx, block, accent, emphasis) {
   switch (block.type) {
     case "big": {
       const unitWidth = block.unit ? 260 : 0;
@@ -175,26 +176,44 @@ function layout(ctx, block, accent) {
       };
     }
     case "lead": {
-      ctx.font = `400 38px ${FONT.body}`;
-      const lines = wrapLines(ctx, block.text, INNER, 3);
+      if (emphasis) {
+        const fit = fitText(ctx, block.text, INNER, (z) => `700 ${z}px ${FONT.display}`, 96, 52, 4);
+        const step = fit.size * 1.08;
+        return {
+          height: fit.lines.length * step,
+          draw: (y) => {
+            ctx.font = `700 ${fit.size}px ${FONT.display}`;
+            const number = block.text.split(" ")[0];
+            ctx.fillStyle = accent;
+            ctx.fillText(number, PAD, y + fit.size);
+            const offset = ctx.measureText(number).width;
+            ctx.fillStyle = C.text;
+            fit.lines.forEach((line, i) => {
+              ctx.fillText(i ? line : line.slice(number.length), PAD + (i ? 0 : offset), y + fit.size + i * step);
+            });
+          },
+        };
+      }
+      ctx.font = `400 42px ${FONT.body}`;
+      const lines = wrapLines(ctx, block.text, INNER, 4);
       return {
-        height: lines.length * 52,
+        height: lines.length * 56,
         draw: (y) => {
-          ctx.font = `400 38px ${FONT.body}`;
+          ctx.font = `400 42px ${FONT.body}`;
           ctx.fillStyle = C.text2;
-          lines.forEach((line, i) => ctx.fillText(line, PAD, y + 38 + i * 52));
+          lines.forEach((line, i) => ctx.fillText(line, PAD, y + 42 + i * 56));
         },
       };
     }
     case "note": {
-      ctx.font = `500 23px ${FONT.mono}`;
-      const lines = wrapLines(ctx, block.text, INNER, 3);
+      ctx.font = `500 26px ${FONT.mono}`;
+      const lines = wrapLines(ctx, block.text, INNER, 4);
       return {
-        height: lines.length * 34,
+        height: lines.length * 38,
         draw: (y) => {
-          ctx.font = `500 23px ${FONT.mono}`;
+          ctx.font = `500 26px ${FONT.mono}`;
           ctx.fillStyle = C.muted;
-          lines.forEach((line, i) => ctx.fillText(line, PAD, y + 24 + i * 34));
+          lines.forEach((line, i) => ctx.fillText(line, PAD, y + 26 + i * 38));
         },
       };
     }
@@ -254,7 +273,7 @@ function layout(ctx, block, accent) {
     }
     case "columns": {
       const step = INNER / block.items.length;
-      const height = 480;
+      const height = 576;
       return {
         height,
         draw: (y) => {
@@ -266,9 +285,10 @@ function layout(ctx, block, accent) {
             const h = Math.min(1, Math.max(0, item.share)) * height * 0.8;
             ctx.fillStyle = item.on ? accent : C.muted;
             ctx.fillRect(x - step * 0.32, base - h, step * 0.64, h);
-            ctx.font = `500 28px ${FONT.mono}`;
+            ctx.font = `700 42px ${FONT.body}`;
             ctx.fillStyle = item.on ? accent : C.text2;
             ctx.fillText(item.value, x, base - h - 14, step - 6);
+            ctx.font = `600 34px ${FONT.body}`;
             ctx.fillText(item.label, x, base + 38, step - 6);
           });
           ctx.restore();
@@ -352,7 +372,7 @@ function drawFrame(ctx, accent) {
   ctx.fillStyle = "#070A0E";
   ctx.fillRect(0, 0, 78, CARD_HEIGHT);
   ctx.fillRect(CARD_WIDTH - 78, 0, 78, CARD_HEIGHT);
-  ctx.fillStyle = C.bg;
+  ctx.fillStyle = "#171C23";
   for (let y = BAR + 48; y < CARD_HEIGHT - BAR - 48; y += 108) {
     roundRect(ctx, 21, y, 36, 54, 10);
     ctx.fill();
@@ -365,7 +385,7 @@ function drawFrame(ctx, accent) {
   ctx.fillRect(0, 0, CARD_WIDTH, BAR);
   ctx.fillRect(0, CARD_HEIGHT - BAR, CARD_WIDTH, BAR);
   ctx.fillStyle = accent;
-  ctx.fillRect(0, BAR, CARD_WIDTH, 3);
+  ctx.fillRect(0, BAR, CARD_WIDTH, 6);
 }
 
 /**
@@ -395,16 +415,18 @@ export function drawSlide(ctx, slide, opts = {}) {
   drawFrame(ctx, accent);
 
   // cabecalho: rolo a esquerda, marca a direita
-  ctx.font = `500 26px ${FONT.mono}`;
+  ctx.font = `500 34px ${FONT.mono}`;
   ctx.fillStyle = accent;
-  ctx.fillText(clip(ctx, slide.kicker, INNER - 260), PAD, 190);
+  ctx.fillText(clip(ctx, slide.kicker.split(" · ")[0], INNER - 260), PAD, 144);
   ctx.fillStyle = C.muted;
   ctx.textAlign = "right";
-  ctx.fillText("W R A P P E D", CARD_WIDTH - PAD, 190);
+  ctx.fillText("W R A P P E D", CARD_WIDTH - PAD, 144);
   ctx.textAlign = "left";
 
   // titulo do slide
-  const title = fitText(ctx, slide.title, INNER, (z) => `700 ${z}px ${FONT.display}`, 68, 34, 2);
+  const chart = slide.blocks[0]?.type === "columns";
+  const titleSize = chart ? (slide.id === "semana" ? 92 : 116) : 76;
+  const title = fitText(ctx, slide.title, INNER, (z) => `700 ${z}px ${FONT.display}`, titleSize, 34, 2);
   ctx.font = `700 ${title.size}px ${FONT.display}`;
   ctx.fillStyle = C.text;
   title.lines.forEach((line, i) => ctx.fillText(line, PAD, 300 + i * title.size * 1.12));
@@ -412,10 +434,10 @@ export function drawSlide(ctx, slide, opts = {}) {
   ctx.fillRect(PAD, 356 + (title.lines.length - 1) * title.size * 1.12, INNER, 2);
 
   // Reduz a pilha inteira se necessário, sem perder o último bloco no PNG.
-  const gap = 34;
+  const gap = chart ? 88 : 34;
   const top = BODY_TOP + (title.lines.length - 1) * title.size * 1.12;
   const available = BODY_BOTTOM - top;
-  const all = slide.blocks.map((block) => layout(ctx, block, accent));
+  const all = slide.blocks.map((block) => layout(ctx, block, accent, chart));
   const used = all.reduce((sum, item) => sum + item.height + gap, -gap);
   const scale = used > available ? available / used : 1;
   ctx.save();
@@ -429,10 +451,10 @@ export function drawSlide(ctx, slide, opts = {}) {
   ctx.restore();
 
   // rodape, logo acima da barra de letterbox
-  const footerY = CARD_HEIGHT - BAR - 46;
-  ctx.font = `500 22px ${FONT.mono}`;
+  const footerY = CARD_HEIGHT - BAR - 64;
+  ctx.font = `500 32px ${FONT.mono}`;
   ctx.fillStyle = C.muted;
-  ctx.fillText(footerText(opts), PAD, footerY);
+  ctx.fillText(footerText(opts), PAD, footerY, INNER - 180);
   if (opts.index && opts.count) {
     ctx.textAlign = "right";
     ctx.fillText(`${String(opts.index).padStart(2, "0")} / ${String(opts.count).padStart(2, "0")}`, CARD_WIDTH - PAD, footerY);

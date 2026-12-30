@@ -2,14 +2,14 @@
 // Pagina do Wrapped: um projetor de slides sobre os dados do site ou sobre o export
 // que a pessoa enviar. Nada sai do navegador.
 
-import { renderPeriod } from "./lib/period.js";
+import { uniqueFilms } from "./lib/filters.js";
 import { logo } from "./lib/charts.js";
 import { fmtDate, fmtNum, plural } from "./lib/format.js";
 import { connectImport } from "./lib/session.js";
 import { html, mount, setVisible } from "./lib/html.js";
 import { revealAll } from "./lib/motion.js";
-import { loadStats } from "./lib/stats.js";
-import { ACCENTS, describeSlide } from "./wrapped/card.js";
+import { loadStats, timeUnit } from "./lib/stats.js";
+import { ACCENTS, describeSlide, footerText } from "./wrapped/card.js";
 import { availableYears, defaultYear, filmsIn, sourceFromStats, summarize } from "./wrapped/model.js";
 import { createReel } from "./wrapped/reel.js";
 import { renderDeck, renderDots } from "./wrapped/render.js";
@@ -21,6 +21,8 @@ import { buildSlides, missingNotice } from "./wrapped/slides.js";
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
+const yearSelect = /** @type {HTMLSelectElement} */ ($("year"));
+const browse = /** @type {HTMLButtonElement} */ ($("browse"));
 const deck = $("deck");
 const nameInput = /** @type {HTMLInputElement} */ ($("cardName"));
 const bulkInput = /** @type {HTMLInputElement} */ ($("includeBulk"));
@@ -48,13 +50,6 @@ function setStatus(message, error = false) {
   const el = $("status");
   el.textContent = message;
   el.classList.toggle("is-error", error);
-}
-
-/** @param {Source} source */
-function describeSource(source) {
-  const films = plural(source.totalFilms, "filme", "filmes");
-  const dates = source.dateSource === "diary" ? "datas do diário" : "datas de quando foram marcados";
-  return `${films} · ${dates}`;
 }
 
 /** Opcoes do card para o canvas e para o HTML. */
@@ -90,7 +85,11 @@ function showCurrent() {
     el.toggleAttribute("hidden", i !== state.current);
     el.toggleAttribute("inert", i !== state.current);
   });
-  // os pontos sao redesenhados: se o foco estava neles (teclado), volta para o ponto do slide atual
+  const position = String(state.current + 1).padStart(2, "0") + " de " + state.slides.length;
+  browse.disabled = !state.slides.length;
+  browse.setAttribute("aria-label", "Escolher slide, " + position);
+  $("position").textContent = position;
+  if (!state.busy) $("exportProgress").textContent = "";
   const dotsEl = $("dots");
   const hadFocus = dotsEl.contains(document.activeElement);
   mount("dots", renderDots(state.slides, state.current));
@@ -125,22 +124,16 @@ function readUrl(source) {
 
 /* ------------------------------------------------------------- renderizacao */
 
-function renderYearPills() {
-  const source = state.source;
-  setVisible("yearControl", Boolean(source));
-  if (!source) return;
-  const options = availableYears(source).map((y) => ({ value: y, label: y }));
-  options.push({ value: "all", label: "Tudo" });
-  renderPeriod("yearPills", options, state.year, "Período do wrapped");
-}
-
 function renderSwatches() {
   mount(
     "accentSwatches",
     ACCENTS.map(
       (a) => html`<div class="swatch" style="--swatch: ${a.color}">
         <input type="radio" name="accent" id="accent-${a.id}" value="${a.id}" ${a.id === state.accent.id ? "checked" : ""}>
-        <label for="accent-${a.id}">${a.label}</label>
+        <label for="accent-${a.id}" title="${a.label}">
+          <span class="icon check" aria-hidden="true"></span>
+          <span class="visually-hidden">${a.label}</span>
+        </label>
       </div>`,
     ),
   );
@@ -167,7 +160,15 @@ function rebuild(keepIndex = 0) {
   writeUrl();
 
   const origin = source.public ? "public" : source.origin;
-  const notice = missingNotice(state.slides, filmsIn(source, state.year, bulkInput.checked), origin);
+  const films = filmsIn(source, state.year, bulkInput.checked);
+  const count = source.detailed ? films.length : summary.films;
+  const unit = timeUnit(source.dateSource);
+  const sessions = plural(count, unit.one, unit.many);
+  const distinct = origin === "export" && summary.kind === "year" ? uniqueFilms(films).length : summary.films;
+  const titles = plural(distinct, "filme", "filmes");
+  setStatus(origin === "export" ? titles + " · " + sessions : "Demonstração · " + (summary.kind === "all" ? titles : sessions));
+
+  const notice = missingNotice(state.slides, films, origin);
   const noticeEl = $("missingNotice");
   noticeEl.textContent = notice;
   setVisible(noticeEl, Boolean(notice));
@@ -195,7 +196,9 @@ function useSource(source, fromUrl = false) {
   const url = fromUrl ? readUrl(source) : { year: null, slide: 0 };
   state.year = url.year || defaultYear(source);
   nameInput.value = source.user;
-  renderYearPills();
+  yearSelect.replaceChildren(...availableYears(source).map((year) => new Option(year, year)), new Option("Tudo", "all"));
+  yearSelect.value = state.year;
+  yearSelect.disabled = false;
   rebuild(url.slide);
 }
 
@@ -207,6 +210,8 @@ function setBusy(busy, message = "") {
   downloadButton.disabled = busy || !state.slides.length;
   downloadAllButton.disabled = busy || !state.slides.length;
   shareButton.disabled = busy;
+  yearSelect.disabled = busy;
+  bulkInput.disabled = busy;
   $("exportProgress").textContent = message;
 }
 
@@ -261,16 +266,25 @@ function bindNavigation() {
   prevButton.addEventListener("click", () => goTo(state.current - 1));
   nextButton.addEventListener("click", () => goTo(state.current + 1));
 
+  $("dots").addEventListener("toggle", () => {
+    const tab = $("dots").querySelector('[aria-selected="true"]');
+    if (tab instanceof HTMLElement && $("dots").matches(":popover-open")) tab.focus();
+  });
   $("dots").addEventListener("click", (event) => {
     const button = /** @type {HTMLElement} */ (event.target).closest("button[data-go]");
-    if (button instanceof HTMLElement && button.dataset.go) goTo(Number(button.dataset.go));
+    if (!(button instanceof HTMLElement) || !button.dataset.go) return;
+    goTo(Number(button.dataset.go));
+    $("dots").hidePopover();
+    browse.focus();
   });
 
   document.addEventListener("keydown", (event) => {
     const target = /** @type {HTMLElement | null} */ (event.target);
     if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-    if (event.key === "ArrowRight") goTo(state.current + 1);
-    else if (event.key === "ArrowLeft") goTo(state.current - 1);
+    if ($("appearance").matches(":popover-open") || document.querySelector(".tweaks[open]")) return;
+    const choosing = $("dots").contains(target);
+    if (event.key === "ArrowRight" || (choosing && event.key === "ArrowDown")) goTo(state.current + 1);
+    else if (event.key === "ArrowLeft" || (choosing && event.key === "ArrowUp")) goTo(state.current - 1);
     else if (event.key === "Home") goTo(0);
     else if (event.key === "End") goTo(state.slides.length - 1);
     else return;
@@ -279,27 +293,28 @@ function bindNavigation() {
 }
 
 function bindControls() {
-  $("yearPills").addEventListener("change", (event) => {
-    if (!(event.target instanceof HTMLSelectElement)) return;
-    state.year = event.target.value;
-    renderYearPills();
-    rebuild(0);
-  });
-  $("yearPills").addEventListener("click", (event) => {
-    const button = /** @type {HTMLElement} */ (event.target).closest("button[data-value]");
-    if (!(button instanceof HTMLElement) || !button.dataset.value) return;
-    state.year = button.dataset.value;
-    renderYearPills();
-    rebuild(0);
+  const mobile = matchMedia("(max-width: 800px)");
+  const syncAppearance = () => { $("appearance").popover = mobile.matches ? "auto" : null; };
+  syncAppearance();
+  mobile.addEventListener("change", syncAppearance);
+
+  yearSelect.addEventListener("change", () => {
+    state.year = yearSelect.value;
+    rebuild();
   });
 
   $("accentSwatches").addEventListener("change", (event) => {
     const input = /** @type {HTMLInputElement} */ (event.target);
     state.accent = ACCENTS.find((a) => a.id === input.value) || ACCENTS[0];
     deck.style.setProperty("--accent", state.accent.color);
+    if (!state.busy) $("exportProgress").textContent = "";
   });
 
-  nameInput.addEventListener("input", () => rebuild(state.current));
+  nameInput.addEventListener("input", () => {
+    const name = footerText(cardOpts());
+    if (!state.busy) $("exportProgress").textContent = "";
+    for (const el of deck.querySelectorAll(".slide-foot span:first-child")) el.textContent = name;
+  });
   bulkInput.addEventListener("change", () => rebuild(0));
   downloadButton.addEventListener("click", () => void downloadCurrent());
   downloadAllButton.addEventListener("click", () => void downloadAll());
@@ -319,9 +334,7 @@ async function main() {
     const source = sourceFromStats(stats, personal ? "" : document.body.dataset.user || "");
     if (personal) source.origin = "export";
     useSource(source, true);
-    setStatus(personal ? "Seu histórico nesta aba · " + describeSource(source) : "Dados de luquitros · " + describeSource(source) + ". Importe o seu para ver o seu ano.");
   } else {
-    renderYearPills();
     setStatus("Envie o export do Letterboxd para montar os slides.");
   }
   deck.dataset.ready = "";

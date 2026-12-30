@@ -20,8 +20,8 @@ export function connectMonths(host, points, unit, open) {
   mount(controls, html`
     <div class="month-tools">
       <div class="month-step">
-        <button type="button" aria-label="Mês anterior" class="btn">←</button>
-        <button type="button" aria-label="Próximo mês" class="btn">→</button>
+        <button type="button" aria-label="Mês anterior" class="btn"><span class="icon back" aria-hidden="true"></span></button>
+        <button type="button" aria-label="Próximo mês" class="btn"><span class="icon forward" aria-hidden="true"></span></button>
       </div>
       <span class="month-value"></span>
       ${open ? html`<button type="button" class="month-films btn" aria-haspopup="dialog">Ver filmes</button>` : ""}

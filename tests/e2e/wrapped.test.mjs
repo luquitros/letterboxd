@@ -33,7 +33,7 @@ async function open(page, query = "") {
   await page.locator(".slide").first().waitFor({ state: "attached" });
 }
 
-test("navegacao: setas, Home/End, botoes e pontos; o foco nao se perde", async () => {
+test("navegacao: setas, Home/End, botoes e indice; o foco nao se perde", async () => {
   const { context, page, errors } = await instrumentedPage(browser);
   try {
     await open(page);
@@ -54,12 +54,13 @@ test("navegacao: setas, Home/End, botoes e pontos; o foco nao se perde", async (
     await page.locator("#next").click();
     assert.equal(await currentSlide(page), "2");
 
-    // pontos: padrao de abas (so o ativo no Tab) e o foco acompanha a troca
+    await page.locator("#browse").click();
+    // indice: padrao de abas (so o ativo no Tab) e o foco acompanha a troca
     assert.equal(await page.locator('#dots [role="tab"][tabindex="0"]').count(), 1);
-    await page.locator('#dots [role="tab"][aria-selected="true"]').focus();
+    await page.locator('#dots [role="tab"][aria-selected="true"]:focus').waitFor();
     await page.keyboard.press("ArrowRight");
     assert.equal(await currentSlide(page), "3");
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")), "true", "o foco fica no ponto do slide atual");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")), "true", "o foco fica na aba do slide atual");
 
     const violations = await runAxe(page);
     assert.equal(violations.length, 0, formatViolations(violations));
@@ -73,12 +74,11 @@ test("ano, cor de destaque e nome mudam os slides", async () => {
   const { context, page, errors } = await instrumentedPage(browser);
   try {
     await open(page);
-    const pills = page.locator("#yearPills button");
-    assert.ok((await pills.count()) >= 2, "seletor de ano com o historico e os anos");
-    const year = pills.nth(1);
-    const label = (await year.textContent())?.trim();
-    await year.click();
-    assert.equal(await year.getAttribute("aria-pressed"), "true");
+    const years = page.locator("#year option");
+    assert.ok((await years.count()) >= 2, "seletor de ano com o historico e os anos");
+    const label = await years.nth(1).textContent();
+    await page.locator("#year").selectOption({ index: 1 });
+    assert.equal(await page.locator("#year").inputValue(), label);
     assert.match(page.url(), new RegExp(String(label)));
 
     const before = await page.evaluate(() => getComputedStyle(/** @type {HTMLElement} */ (document.getElementById("deck"))).getPropertyValue("--accent"));
@@ -87,7 +87,6 @@ test("ano, cor de destaque e nome mudam os slides", async () => {
     const afterAccent = await page.evaluate(() => getComputedStyle(/** @type {HTMLElement} */ (document.getElementById("deck"))).getPropertyValue("--accent"));
     assert.notEqual(afterAccent, before);
 
-    await page.locator("details.tweaks summary").click();
     await page.locator("#cardName").fill("Fulana");
     await page.waitForFunction(() => document.querySelector(".slide:not([hidden]) .slide-foot")?.textContent?.includes("Fulana"));
     assert.deepEqual(errors, []);
@@ -121,12 +120,19 @@ test("export enviado: le os CSVs no navegador e volta para os dados do site", as
     const dataDir = `${SITE}-data`;
     await page.locator("details.tweaks summary").click();
     await page.locator("#exportInput").setInputFiles(["watched.csv", "diary.csv", "ratings.csv"].map((f) => join(dataDir, f)));
+    await page.locator("#historyLabel").waitFor();
+    await page.locator("details.tweaks summary").click();
     await page.locator("#useSiteData").waitFor({ state: "visible" });
     assert.match((await page.locator("#status").textContent()) || "", /\d/);
     assert.ok((await page.locator(".slide").count()) >= 8);
     assert.deepEqual(external, [], "o export nao sai do navegador");
 
+    page.once("dialog", (dialog) => dialog.dismiss());
     await page.locator("#useSiteData").click();
+    assert.ok(await page.evaluate(() => sessionStorage.length));
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#useSiteData").click();
+    await page.locator("#pickExport").waitFor();
     await page.locator("#useSiteData").waitFor({ state: "hidden" });
     assert.deepEqual(errors, []);
   } finally {
@@ -140,7 +146,7 @@ test("export invalido mostra erro em texto, sem quebrar a pagina", async () => {
     await open(page);
     await page.locator("details.tweaks summary").click();
     await page.locator("#exportInput").setInputFiles({ name: "watched.csv", mimeType: "text/csv", buffer: Buffer.from("isto,nao\ne,um export\n") });
-    await page.waitForFunction(() => /** @type {HTMLElement} */ (document.getElementById("status")).textContent !== "Carregando dados…");
+    await page.locator("#status.is-error").waitFor();
     assert.ok((await page.locator("#status").textContent())?.length);
     assert.ok((await page.locator(".slide").count()) >= 1, "os slides anteriores continuam na tela");
   } finally {
@@ -152,7 +158,8 @@ test("pagina inicial e mapa: o iframe do mapa carrega dentro da CSP", async () =
   const { context, page, errors } = await instrumentedPage(browser);
   try {
     await page.goto(`${server.url}/dashboard.html`, { waitUntil: "networkidle" });
-    // o iframe e loading="lazy": so carrega perto da area visivel, como para quem rola a pagina
+    const loaded = await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith("/mapa_cinema.html")));
+    assert.equal(loaded, false, "o mapa aguarda a rolagem até perto da seção");
     await page.locator("iframe.map-frame").scrollIntoViewIfNeeded();
     const frame = page.frameLocator("iframe.map-frame");
     await frame.locator("svg#world").waitFor({ state: "attached" });
@@ -213,6 +220,11 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await page.locator("#exportInput").setInputFiles(yearZip());
       await page.locator("#useSiteData").waitFor({ state: "attached" });
       await page.waitForFunction(() => !document.getElementById("useSiteData").hidden);
+      assert.equal(await page.locator("#status").innerText(), "80 filmes · 94 sessões");
+      for (const selector of ["#year", "#deck", "#browse", "#download", "#downloadAll"]) {
+        const box = await page.locator(selector).boundingBox();
+        assert.ok(box.y >= 0 && box.y + box.height <= viewport.height, selector);
+      }
       const ids = await page.locator(".slide").evaluateAll((els) => els.map((el) => el.dataset.id));
       assert.equal(ids.length, 12, ids.join(", "));
       const charts = { semana: 7, meses: 12, regua: 10, revisitas: 0 };
@@ -246,3 +258,33 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     }
   });
 }
+
+
+test("celular: índice por título e personalização sem perder o slide", async () => {
+  const { context, page, errors } = await instrumentedPage(browser, {
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  });
+  try {
+    await open(page);
+    await page.locator("#browse").tap();
+    await page.locator("#dots button").nth(2).tap();
+    assert.equal(await currentSlide(page), "3");
+    assert.equal(await page.locator("#dots").isVisible(), false);
+    await page.locator("#customize").tap();
+    await page.locator("#accentSwatches label").nth(2).tap();
+    await page.locator("#cardName").fill("Ana");
+    const violations = await runAxe(page);
+    assert.equal(violations.length, 0, formatViolations(violations));
+    await page.getByRole("button", { name: "Concluir" }).tap();
+    assert.equal(await page.locator("#appearance").isVisible(), false);
+    assert.equal(await currentSlide(page), "3");
+    assert.match(await page.locator(".slide:visible .slide-foot").innerText(), /Ana · cinema/);
+    assert.ok(await page.locator("#accent-azul").isChecked());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator("#appearance").waitFor();
+    assert.equal(await page.locator("#cardName").inputValue(), "Ana");
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

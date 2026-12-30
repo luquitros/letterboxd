@@ -20,7 +20,7 @@ export function renderPeriod(id, options, selected, label, filter) {
   mount(root, html`
     ${pills(options, selected, label, filter)}
     <select class="period-select" aria-label="${label}">
-      ${options.map((o) => html`<option value="${o.value}" ${selected === o.value ? "selected" : ""}>${o.label}</option>`)}
+      ${options.map((o) => html`<option value="${o.value}" ${selected === o.value ? "selected" : ""}>${filter === "year" && !o.value ? "Todos os anos" : o.label}</option>`)}
     </select>
   `);
   root.dataset.selected = selected;

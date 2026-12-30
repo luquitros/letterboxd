@@ -57,7 +57,7 @@ function panelState(page) {
 function expectedPanel(year) {
   const a = stats.years[year];
   return {
-    title: `programa pessoal · ${year}`,
+    title: `Demonstração · ${year}`,
     total: a.films == null ? "—" : fmt(a.films),
     entries: sessions(a.viewings),
     status: `${sessions(a.viewings)} · ${titles(a.films)} em ${year}`,
@@ -84,6 +84,48 @@ describe("amostra publica de 1.300 filmes", () => {
     assert.ok(stats.total >= 1000, `catalogo: ${stats.total}`);
     assert.ok(years.length >= 5, `anos publicos: ${years.length}`);
   });
+
+  for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
+    test(`capa, ano, seção e mapa ampliado em ${viewport.width}px`, async () => {
+      const touch = viewport.width < 600;
+      const { context, page, errors, external } = await instrumentedPage(browser, { viewport, isMobile: touch, hasTouch: touch });
+      try {
+        const year = years.at(-2) || years[0];
+        await page.goto(server.url + "/index.html");
+        const bar = page.locator(`#yearPreview a[href$="ano=${year}#tempo"]`);
+        if (touch) await bar.tap();
+        else await bar.press("Enter");
+        await page.waitForURL(`**/dashboard.html?ano=${year}#tempo`);
+        await page.locator("#filterYears select").waitFor({ state: "attached" });
+        assertPanel(await panelState(page), year, "atalho anual");
+
+        await page.locator("#jump").selectOption("mapa");
+        assert.equal(new URL(page.url()).hash, "#mapa");
+        await page.locator(".map-link").click();
+        await page.waitForURL("**/mapa_cinema.html");
+        const country = page.locator(".countries tbody button").first();
+        if (touch) await country.tap();
+        else await country.press("Enter");
+        assert.equal(await country.getAttribute("aria-pressed"), "true");
+        assert.equal(await page.locator("#tip strong").textContent(), await country.textContent());
+        assert.equal(await page.locator(".has.is-active").count(), 1);
+        await page.keyboard.press("Escape");
+        assert.equal(await country.getAttribute("aria-pressed"), "false");
+        const world = page.locator("#world");
+        const initial = await world.getAttribute("viewBox");
+        await page.locator("[data-zoom=in]").click();
+        assert.notEqual(await world.getAttribute("viewBox"), initial);
+        await page.locator("[data-zoom=reset]").click();
+        assert.equal(await world.getAttribute("viewBox"), initial);
+        await page.locator("#back").click();
+        await page.waitForURL(`**/dashboard.html?ano=${year}#mapa`);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(external, []);
+      } finally {
+        await context.close();
+      }
+    });
+  }
 
   test("capa e painel concordam sobre o ano mais intenso e os 12 pontos divulgados ou protegidos", async () => {
     const year = years.reduce((a, b) => stats.years[a].viewings >= stats.years[b].viewings ? a : b);
@@ -124,7 +166,7 @@ describe("amostra publica de 1.300 filmes", () => {
     try {
       await page.goto(`${server.url}/dashboard.html`, { waitUntil: "networkidle" });
       const start = await panelState(page);
-      assert.equal(start.title, "programa pessoal · " + years[0] + " — " + years.at(-1));
+      assert.equal(start.title, "Demonstração · " + years[0] + " — " + years.at(-1));
       assert.equal(start.total, fmt(stats.total), "sem ano: titulos do catalogo");
       assert.equal(start.search, "");
 
@@ -147,7 +189,7 @@ describe("amostra publica de 1.300 filmes", () => {
       // de volta ao historico
       await page.locator('#filterYears button[data-value=""]').click();
       const back = await panelState(page);
-      assert.equal(back.title, "programa pessoal · " + years[0] + " — " + years.at(-1));
+      assert.equal(back.title, "Demonstração · " + years[0] + " — " + years.at(-1));
       assert.equal(back.total, fmt(stats.total));
       assert.equal(back.search, "");
       assert.deepEqual(errors, []);

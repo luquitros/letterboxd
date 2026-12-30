@@ -11,7 +11,6 @@
 <link rel="preload" href="static/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="static/css/tokens.css">
 <link rel="stylesheet" href="static/css/base.css">
-<link rel="stylesheet" href="static/css/components.css">
 <link rel="stylesheet" href="static/css/wrapped.css">
 </head>
 <body data-user="luquitros">
@@ -24,91 +23,58 @@
       <a href="dashboard.html">Dashboard</a>
       <a href="wrapped_generator.html" aria-current="page">Wrapped</a>
     </nav>
-    <span class="meta">story 1080&times;1920</span>
+{{HISTORY_MENU}}
   </div>
 </header>
 
-<main class="container page wrapped-page" id="main">
-  <p class="notice" id="fileWarning" hidden>Abra o site publicado para importar seu histórico no navegador.</p>
+<main class="editor" id="main">
+  <section class="intro" aria-labelledby="pageTitle">
+    <h1 id="pageTitle">Seu Wrapped</h1>
+    <p id="fileWarning" hidden>Abra o site publicado para importar seu histórico no navegador.</p>
+    <p id="status" role="status">Carregando dados…</p>
+  </section>
+  <div class="period">
+    <label id="yearControl" for="year">
+      <span>Período</span>
+      <select id="year" disabled></select>
+      <span class="icon down" aria-hidden="true"></span>
+    </label>
+    <button class="btn mobile" id="customize" popovertarget="appearance" aria-label="Personalizar slide">
+      <span class="icon adjustments" aria-hidden="true"></span>Personalizar
+    </button>
+  </div>
+  <div id="appearance">
+    <div class="mobile panel-heading">
+      <h2>Personalizar</h2>
+      <button class="btn" popovertarget="appearance" popovertargetaction="hide" aria-label="Fechar ajustes"><span class="icon close" aria-hidden="true"></span></button>
+    </div>
+    <fieldset>
+      <legend>Cor do slide</legend>
+      <div id="accentSwatches"></div>
+    </fieldset>
+    <label for="cardName">Nome no rodapé
+      <input id="cardName" type="text" maxlength="40" autocomplete="off" placeholder="meu · cinema">
+    </label>
+    <button class="mobile btn primary" popovertarget="appearance" popovertargetaction="hide">Concluir</button>
+  </div>
 
-  <section class="wrapped-intro" aria-labelledby="pageTitle">
-    <p class="eyebrow">wrapped</p>
-    <h1 class="display" id="pageTitle">Seu ano no cinema, rolo a rolo.</h1>
-    <p class="lead">Arraste os slides ou use as setas. Baixe seus favoritos e compartilhe. Tudo montado aqui no navegador.</p>
+  <section class="projector" aria-roledescription="carrossel" aria-label="Slides do Wrapped">
+    <div class="deck" id="deck" role="group" aria-live="polite"></div>
+    <div class="reel-nav">
+      <button type="button" class="btn" id="prev" aria-label="Slide anterior" disabled><span class="icon back" aria-hidden="true"></span></button>
+      <button type="button" id="browse" aria-label="Escolher slide" popovertarget="dots" disabled>
+        <span class="icon grid" aria-hidden="true"></span><span id="position"></span>
+      </button>
+      <button type="button" class="btn" id="next" aria-label="Próximo slide" disabled><span class="icon forward" aria-hidden="true"></span></button>
+    </div>
+    <div id="dots" class="panel" popover role="tablist" aria-orientation="vertical" aria-label="Ir para um slide"></div>
   </section>
 
-  <div class="wrapped-layout">
-    <div class="wrapped-side">
-      <p class="status" id="status" role="status" aria-live="polite">Carregando dados&hellip;</p>
-      <button type="button" class="btn" id="pickExport" aria-describedby="privacyNote" hidden>
-        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10 13V2m-4 4 4-4 4 4M3 12v5h14v-5"/>
-        </svg>
-        Importar meu histórico
-      </button>
-      <button type="button" class="btn" id="useSiteData" hidden>Remover meus dados</button>
-      <p class="notice" id="missingNotice" hidden></p>
-
-      <div class="deck-bar reveal">
-        <div class="control" id="yearControl" hidden>
-          <span class="control-label" id="yearLabel">Período</span>
-          <div id="yearPills" aria-labelledby="yearLabel"></div>
-        </div>
-        <fieldset class="control">
-          <legend class="control-label">Cor de destaque</legend>
-          <div class="swatches" id="accentSwatches"></div>
-        </fieldset>
-      </div>
-
-  <details class="tweaks reveal">
-    <summary>Arquivo do Letterboxd, nome no rodapé e importações em massa</summary>
-    <div class="tweaks-grid">
-      <div class="control">
-        <span class="control-label" id="sourceLabel">Seu export do Letterboxd</span>
-        <label class="dropzone" id="dropzone">
-          <strong>Arraste o .zip do Letterboxd</strong>
-          <span>ou clique para escolher. Também aceita <code>watched.csv</code>, <code>diary.csv</code> e <code>ratings.csv</code> soltos.</span>
-          <input id="exportInput" type="file" accept=".zip,.csv,application/zip,text/csv" multiple aria-describedby="privacyNote">
-        </label>
-        <p class="privacy" id="privacyNote">O arquivo é lido no navegador. Seu histórico fica nesta aba e também aparece no Início e no Dashboard. <a href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener noreferrer">Obter meu ZIP</a></p>
-      </div>
-
-      <div class="control">
-        <label class="control-label" for="cardName">Nome no rodapé</label>
-        <input class="input" id="cardName" type="text" maxlength="40" autocomplete="off">
-
-        <div class="control" id="bulkControl" hidden>
-          <label class="check">
-            <input type="checkbox" id="includeBulk">
-            <span>Incluir registros em massa</span>
-          </label>
-          <p class="privacy" id="bulkHint"></p>
-        </div>
-      </div>
-    </div>
-  </details>
-    </div>
-
-    <div class="projector">
-      <section class="stage" aria-roledescription="carrossel" aria-label="Slides do wrapped">
-        <button type="button" class="reel-arrow" id="prev" aria-label="Slide anterior" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <div class="deck" id="deck" role="group" aria-live="polite"></div>
-        <button type="button" class="reel-arrow" id="next" aria-label="Próximo slide" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </section>
-
-      <div class="dots" id="dots" role="tablist" aria-label="Ir para um slide"></div>
-
-      <div class="actions">
-        <button type="button" class="btn btn--primary" id="download" disabled>Baixar este slide</button>
-        <button type="button" class="btn" id="downloadAll" disabled>Baixar todos (ZIP)</button>
-        <button type="button" class="btn" id="share" hidden>Compartilhar</button>
-      </div>
-      <p class="privacy export-progress" id="exportProgress" role="status" aria-live="polite"></p>
-    </div>
+  <div class="actions">
+    <button type="button" class="btn primary" id="download" disabled><span class="icon download" aria-hidden="true"></span>Baixar PNG</button>
+    <button type="button" class="btn" id="downloadAll" disabled>Todos em ZIP</button>
+    <button type="button" class="btn" id="share" hidden>Compartilhar</button>
+    <p id="exportProgress" role="status"></p>
   </div>
 </main>
 

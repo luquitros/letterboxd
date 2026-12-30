@@ -3,7 +3,10 @@
   color-scheme: dark;
 
   /* superficies */
-  --bg: #0e1116;
+  --bg: #0a0d12;
+  --film: #0e1116;
+  --edge: #454e5c;
+  --floating-shadow: 0 16px 48px #0009;
   --surface: #13171d;
   --surface-2: #1a1f27;
   --line: #262c35;
@@ -35,7 +38,8 @@
 
   /* medidas */
   --radius: 16px;
-  --radius-sm: 10px;
-  --gap: 20px;
+  --radius-sm: 8px;
+  --header: 72px;
+  --gap: 24px;
   --container: 1280px;
 }
