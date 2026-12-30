@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { ensurePublic1300Site, instrumentedPage, launch, PUBLIC_1300_SITE, startServer } from "./helpers.mjs";
+import { ensurePublic1300Site, ensureSite, instrumentedPage, launch, PUBLIC_1300_SITE, startServer } from "./helpers.mjs";
 
 const PHONE = { width: 412, height: 823 }; // tela emulada pelo Lighthouse
 const SCRIPT_DELAY = 800; // ms de atraso em cada .js: a primeira pintura acontece antes deles
@@ -15,18 +15,22 @@ const MAX_SHIFT = 0.025; // o CI reprova acima de 0,1; aqui a folga avisa antes
 
 /** @type {Awaited<ReturnType<typeof startServer>>} */
 let server;
+/** @type {Awaited<ReturnType<typeof startServer>>} */
+let localServer;
 /** @type {import("playwright").Browser} */
 let browser;
 
 before(async () => {
   ensurePublic1300Site();
   server = await startServer(PUBLIC_1300_SITE);
+  localServer = await startServer(ensureSite());
   browser = await launch();
 });
 
 after(async () => {
   await browser?.close();
   await server?.close();
+  await localServer?.close();
 });
 
 /**
@@ -34,7 +38,7 @@ after(async () => {
  * instante em que a pagina saiu de js-pending (montagem pronta).
  * @param {string} path
  */
-async function loadWithLateScripts(path) {
+async function loadWithLateScripts(path, base = server) {
   const { context, page, errors, external } = await instrumentedPage(browser, { viewport: PHONE });
   await page.route("**/*.js", async (route) => {
     await new Promise((done) => setTimeout(done, SCRIPT_DELAY));
@@ -67,7 +71,7 @@ async function loadWithLateScripts(path) {
         watch();
       }).observe(document, { childList: true });
   });
-  await page.goto(`${server.url}/${path}`);
+  await page.goto(`${base.url}/${path}`);
   await page.waitForFunction(() => /** @type {any} */ (window).__paint.ready !== null, null, { timeout: 15000 });
   // deixa o navegador pintar e registrar o que a montagem mudou
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200)))));
@@ -87,23 +91,25 @@ const STEADY = {
 
 describe("primeira pintura (como o Lighthouse do CI)", () => {
   for (const [path, steady] of Object.entries(STEADY)) {
-    test(`${path}: a montagem por JS nao desloca o que ja foi pintado e nao cria um LCP tardio`, async () => {
-      const r = await loadWithLateScripts(path);
-      assert.deepEqual(r.errors, [], "sem erros de console");
-      assert.deepEqual(r.external, [], "sem requisicoes externas");
-      assert.ok(r.pending !== null, "a pagina comeca em js-pending");
-      assert.ok(r.fcp !== null && r.fcp < r.ready, `a primeira pintura (${Math.round(r.fcp)} ms) vem antes da montagem (${Math.round(r.ready)} ms)`);
+    for (const local of [false, true]) {
+      test(`${path} (${local ? "local" : "público"}): a montagem por JS nao desloca o que ja foi pintado e nao cria um LCP tardio`, async () => {
+        const r = await loadWithLateScripts(path, local ? localServer : server);
+        assert.deepEqual(r.errors, [], "sem erros de console");
+        assert.deepEqual(r.external, [], "sem requisicoes externas");
+        assert.ok(r.pending !== null, "a pagina comeca em js-pending");
+        assert.ok(r.fcp !== null && r.fcp < r.ready, `a primeira pintura (${Math.round(r.fcp)} ms) vem antes da montagem (${Math.round(r.ready)} ms)`);
 
-      const cls = r.shifts.reduce((sum, /** @type {{ value: number }} */ s) => sum + s.value, 0);
-      assert.ok(cls < MAX_SHIFT, `CLS ${cls.toFixed(4)} >= ${MAX_SHIFT}: ${JSON.stringify(r.shifts)}`);
-      const moved = r.shifts.flatMap((/** @type {{ nodes: string[] }} */ s) => s.nodes).filter((/** @type {string} */ n) => steady.includes(n));
-      assert.deepEqual(moved, [], `o topo ficou parado: ${JSON.stringify(r.shifts)}`);
+        const cls = r.shifts.reduce((sum, /** @type {{ value: number }} */ s) => sum + s.value, 0);
+        assert.ok(cls < MAX_SHIFT, `CLS ${cls.toFixed(4)} >= ${MAX_SHIFT}: ${JSON.stringify(r.shifts)}`);
+        const moved = r.shifts.flatMap((/** @type {{ nodes: string[] }} */ s) => s.nodes).filter((/** @type {string} */ n) => steady.includes(n));
+        assert.deepEqual(moved, [], `o topo ficou parado: ${JSON.stringify(r.shifts)}`);
 
-      // candidato a LCP pintado depois da montagem: o LCP passaria a depender dos scripts
-      const late = r.lcp.filter((/** @type {{ at: number }} */ e) => e.at >= r.ready);
-      assert.deepEqual(late, [], `LCP antes da montagem: ${JSON.stringify(r.lcp)}`);
-      assert.ok(r.lcp.length > 0, "algum conteudo entra na primeira pintura");
-    });
+        // candidato a LCP pintado depois da montagem: o LCP passaria a depender dos scripts
+        const late = r.lcp.filter((/** @type {{ at: number }} */ e) => e.at >= r.ready);
+        assert.deepEqual(late, [], `LCP antes da montagem: ${JSON.stringify(r.lcp)}`);
+        assert.ok(r.lcp.length > 0, "algum conteudo entra na primeira pintura");
+      });
+    }
   }
 
   test("sem JS ou aberto do disco, nada fica escondido a espera do script", async () => {

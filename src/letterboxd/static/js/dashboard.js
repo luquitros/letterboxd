@@ -201,7 +201,7 @@ function dateSourceNotice(s) {
 }
 
 /**
- * Aviso de importacao em massa, com o botao para incluir/excluir esses dias.
+ * Explicação da importação em massa para a seção "Sobre os dados".
  * @param {import("./lib/bulk.js").BulkInfo} bulk
  * @param {boolean} include
  */
@@ -226,9 +226,15 @@ function bulkNotice(bulk, include) {
   const status = include
     ? html`Eles <strong>estão incluídos</strong> nos gráficos e indicadores de tempo.`
     : html`Esses ${plural(bulk.records, "registro fica", "registros ficam")} <strong>fora</strong> dos gráficos e indicadores de tempo (os dados originais não mudam).`;
+  return html`<p class="notice">${warnIcon()}<span>${days} importação em massa: ${fmtDate(first.iso)} com ${fmtNum(first.count)} registros (${describeReasons(first.reasons)})${suspected.length > 1 ? `, entre outros` : ""}. ${status}${keptText}</span></p>`;
+}
+
+/** @param {number} records @param {boolean} include */
+function bulkControl(records, include) {
+  if (state.pub || !records) return "";
   return html`<div class="notice notice--bulk">${warnIcon()}<div>
-      <p>${days} importação em massa: ${fmtDate(first.iso)} com ${fmtNum(first.count)} registros (${describeReasons(first.reasons)})${suspected.length > 1 ? `, entre outros` : ""}. ${status}${keptText}</p>
-      ${state.pub ? "" : html`<button type="button" class="btn" id="bulkToggle" aria-pressed="${String(include)}">${include ? "Excluir registros em massa" : "Incluir registros em massa"}</button>`}
+      <p>${plural(records, "registro", "registros")} ${include ? "nas médias" : "fora das médias"}.</p>
+      <button type="button" class="btn" id="bulkToggle" aria-pressed="${String(include)}">${include ? "Excluir registros em massa" : "Incluir registros em massa"}</button>
     </div></div>`;
 }
 
@@ -241,9 +247,9 @@ function tmdbNotice() {
 /** @param {Stats} s @param {import("./lib/bulk.js").BulkInfo} bulk @param {boolean} include */
 function renderDateNotice(s, bulk, include) {
   const diary = s.date_source === "diary";
-  const bulkInfo = bulkNotice(bulk, include);
-  mount("dateNotice", html`${diary ? dateSourceNotice(s) : ""}${state.pub ? bulkInfo : ""}`);
-  mount("warnings", html`${diary ? "" : dateSourceNotice(s)}${state.pub ? "" : bulkInfo}${tmdbNotice()}`);
+  // O aviso longo fica nos detalhes. A contagem e a ação continuam visíveis antes dos gráficos.
+  mount("dateNotice", html`${diary ? dateSourceNotice(s) : ""}${bulkNotice(bulk, include)}`);
+  mount("warnings", html`${diary ? "" : dateSourceNotice(s)}${bulkControl(bulk.records, include)}${tmdbNotice()}`);
   const excluded = state.pub && bulk.records ? " · " + plural(bulk.records, "registro excluído", "registros excluídos") : "";
   mount("sourceSummary", "Sobre os dados" + excluded);
   setVisible("dateNotice", true);

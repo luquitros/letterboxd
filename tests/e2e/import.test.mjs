@@ -183,8 +183,13 @@ test("capa explica a importação em massa, esconde o crédito do dono e erros d
     assert.match(await page.locator("#coverNote").innerText(), /30 registros de 10 mar\.? 2023 ficaram fora das médias/);
     await page.locator("#coverNote a").click();
     const bulk = page.locator("#bulkToggle");
+    assert.equal(await page.locator(".notice--bulk p").innerText(), "30 registros fora das médias.");
+    await page.locator("#sourceSummary").click();
+    assert.match(await page.locator("#dateNotice").innerText(), /10 mar\.? 2023 com 30 registros/);
+    await page.locator("#sourceSummary").click();
     await bulk.click();
     assert.equal(await bulk.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(".notice--bulk p").innerText(), "30 registros nas médias.");
     assert.equal(await page.locator("#kpiYears").innerText(), "2");
     await bulk.click();
     assert.equal(await bulk.getAttribute("aria-pressed"), "false");
